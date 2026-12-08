@@ -8,6 +8,10 @@ import { CELL, N } from "../core/constants";
 import type { Sim } from "../core/contracts";
 import type { Shared } from "./uniforms";
 import { shadeFragment, shadeVertex, smoothFragment } from "./shaders/shade";
+import { TILE_CELLS } from "./shaders/common";
+
+/** Tiles a side (the plot mesh is drawn tile by tile, see terrain.ts). */
+export const TILES = N / TILE_CELLS;
 
 export interface PlotData {
   heightTex: THREE.DataTexture;
@@ -21,6 +25,10 @@ export interface PlotData {
   /** Re-bake shadows and occlusion if the ground or the sun moved. */
   bakeShade(gl: THREE.WebGLRenderer, sunMoved: boolean): void;
   setShadeQuality(q: number): void;
+  /** The plot mesh's step per tile (in half cells: 1 full detail, 2, 4 or 16), TILES x TILES. */
+  readonly tiles: Float32Array;
+  /** Counts up whenever `tiles` changed. */
+  readonly tilesVersion: number;
   dispose(): void;
 }
 
@@ -43,6 +51,50 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
   const surfaceTex = mk(surface, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter);
   const waterTex = mk(water, THREE.RGBAFormat, THREE.FloatType, THREE.NearestFilter);
   const siltTex = mk(f.silt, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter);
+
+  // ---- Mesh density per tile, from what the sand holds: full (two vertices per cell) where it is
+  // built, packed or steep, coarser where it is gently shaped, very coarse on untouched sand. The
+  // same on every quality level (only high spends full density on gently built sand too), so a wall
+  // is a wall everywhere. Recomputed for the tiles a change touches.
+  const tiles = new Float32Array(TILES * TILES).fill(16);
+  const tilesTex = new THREE.DataTexture(tiles, TILES, TILES, THREE.RedFormat, THREE.FloatType);
+  tilesTex.magFilter = tilesTex.minFilter = THREE.NearestFilter;
+  tilesTex.generateMipmaps = false;
+  tilesTex.needsUpdate = true;
+  u.uTiles.value = tilesTex;
+  let tilesVersion = 0;
+  let tileQ = 1;
+  function tileStepOf(tx: number, ty: number): number {
+    const g = f.ground, b = f.base, p = f.pack;
+    const M = 2;   // margin (cells): the vertex snapping looks a cell or two out
+    const i0 = Math.max(0, tx * TILE_CELLS - M), i1 = Math.min(N - 2, (tx + 1) * TILE_CELLS - 1 + M);
+    const j0 = Math.max(0, ty * TILE_CELLS - M), j1 = Math.min(N - 2, (ty + 1) * TILE_CELLS - 1 + M);
+    let need = 16;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const k = j * N + i;
+        const d = Math.max(Math.abs(g[k + 1] - g[k]), Math.abs(g[k + N] - g[k]));
+        const built = Math.abs(g[k] - b[k]);
+        if (d > 0.012 || (p[k] > 0.3 && d > 0.004)) return 1;
+        if (d > 0.004 || built > 0.004) need = Math.min(need, 2);
+        else if (d > 0.0015 || built > 0.001) need = Math.min(need, 4);
+      }
+    }
+    if (need === 2 && tileQ === 2) need = 1;
+    // The outermost ring meets the beach, whose edge has a vertex every 8 cm.
+    if (tx === 0 || ty === 0 || tx === TILES - 1 || ty === TILES - 1) need = Math.min(need, 4);
+    return need;
+  }
+  function updateTiles(i0: number, j0: number, i1: number, j1: number): void {
+    const t0x = Math.max(0, Math.floor((i0 - 2) / TILE_CELLS)), t1x = Math.min(TILES - 1, Math.floor((i1 + 2) / TILE_CELLS));
+    const t0y = Math.max(0, Math.floor((j0 - 2) / TILE_CELLS)), t1y = Math.min(TILES - 1, Math.floor((j1 + 2) / TILE_CELLS));
+    let changed = false;
+    for (let ty = t0y; ty <= t1y; ty++) for (let tx = t0x; tx <= t1x; tx++) {
+      const st = tileStepOf(tx, ty);
+      if (tiles[ty * TILES + tx] !== st) { tiles[ty * TILES + tx] = st; changed = true; }
+    }
+    if (changed) { tilesVersion++; tilesTex.needsUpdate = true; }
+  }
 
   u.uHeight.value = heightTex;
   u.uSurface.value = surfaceTex;
@@ -131,6 +183,8 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
   return {
     heightTex, surfaceTex, waterTex, siltTex,
     get maxHeight() { return maxHeight; },
+    tiles,
+    get tilesVersion() { return tilesVersion; },
     sync(full, waterEvery) {
       frame++;
       let changed = false;
@@ -141,6 +195,7 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
         const i1 = Math.min(N - 1, d.i1 + 1), j1 = Math.min(N - 1, d.j1 + 1);
         const moved = updateRect(i0, j0, i1, j1);
         surfaceTex.needsUpdate = true;
+        updateTiles(i0, j0, i1, j1);
         if (moved || full) {
           markSmooth(i0, j0, i1, j1);
           heightTex.needsUpdate = true;
@@ -183,7 +238,9 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
       gl.setRenderTarget(prev);
     },
     setShadeQuality(q) {
-      const sres = q === 0 ? N : N * 2;
+      if (q !== tileQ) { tileQ = q; updateTiles(0, 0, N - 1, N - 1); }
+      // The smoothed ground at twice the grid on every level: the cut faces need it.
+      const sres = N * 2;
       if (sres !== smoothRes) {
         smoothRes = sres;
         smoothRT.dispose();
@@ -191,7 +248,7 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
         u.uSmooth.value = smoothRT.texture;
       }
       smoothDirty = { i0: 0, j0: 0, i1: N - 1, j1: N - 1 };
-      const res = q === 0 ? 192 : N * 2;
+      const res = q === 0 ? N : N * 2;
       shadeMat.uniforms.uSteps.value = q === 0 ? 18 : q === 1 ? 36 : 52;
       shadeMat.uniforms.uAoDirs.value = q === 0 ? 4 : 8;
       if (res !== shadeRes) {
