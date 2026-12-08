@@ -20,7 +20,7 @@ export function createTitle(ctx: Ctx): { el: HTMLElement; update(s: GameState): 
   const go = (name: PanelName, arg?: unknown) => () => { ctx.sound("open"); ctx.open(name, arg); };
 
   // ---- The big sign ----
-  // ---- Shells on a tag, hanging from the sign ----
+  // ---- Shells on a tag, hanging in the top right corner on its own ----
   const shellN = shells(num(game.state.profile.shells), "title__shellcount");
   const shellTag = h("div.title__shells", hang(h("div.price-tag", { role: "status", "aria-label": t("ui.shells.aria", { n: game.state.profile.shells }) }, shellN), { ropes: "one", length: 40, cls: "sway" }));
 
@@ -35,7 +35,7 @@ export function createTitle(ctx: Ctx): { el: HTMLElement; update(s: GameState): 
   ), "logo");
   const sub = peel(h("p.logo-sub.painted.board.p-white", h("span.paint-ink", t("ui.title.sub"))), "sub");
   const subHang = hang(sub, { ropes: "up", length: 16, eyes: [22, 78], cls: "logo-sub-hang" });
-  const signWrap = h("div.title__sign", hang(h("div.logo-swing", logo, subHang, shellTag), { ropes: "up", length: 400, eyes: [16, 84], cls: "title__logo-hang swing-in" }));
+  const signWrap = h("div.title__sign", hang(h("div.logo-swing", logo, subHang), { ropes: "up", length: 400, eyes: [16, 84], cls: "title__logo-hang swing-in" }));
 
   // ---- Signpost ----
   const daily = game.daily();
@@ -75,7 +75,7 @@ export function createTitle(ctx: Ctx): { el: HTMLElement; update(s: GameState): 
     plate("gear", t("ui.menu.settings"), "settings", "var(--teal)", "var(--bone)", 4),
   );
 
-  const el = h("div.title", signWrap, post, row);
+  const el = h("div.title", signWrap, post, row, shellTag);
 
   let lastShells = game.state.profile.shells;
   return {

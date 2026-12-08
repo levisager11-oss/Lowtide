@@ -14,10 +14,13 @@ import type { SimThing } from "./things";
 import type { History } from "./history";
 
 export const NN = N * N;
-/** Faces between columns: (N + 1) per row. */
-export const NU = (N + 1) * N;
-/** Faces between rows: N per row, N + 1 rows of faces. */
-export const NW = N * (N + 1);
+/** Water cells per side: the water grid has two sand cells a side. */
+export const WM = N >> 1;
+export const WNN = WM * WM;
+/** Faces between water columns: (WM + 1) per row. */
+export const WNU = (WM + 1) * WM;
+/** Faces between water rows: WM per row, WM + 1 rows of faces. */
+export const WNW = WM * (WM + 1);
 /** Moisture and packing steps of the angle-of-repose table. */
 export const REPOSE_MQ = 64;
 export const REPOSE_PQ = 16;
@@ -50,8 +53,6 @@ export class World {
   readonly fields: SimFields;
 
   // ---- Internal fields ----
-  /** Sand carried by the water, as metres of sand height over the cell. */
-  readonly sed = new Float32Array(NN);
   /** Damage to steep faces from water at their foot; at 1 the face gives way. */
   readonly undercut = new Float32Array(NN);
   /** 0 at the plot's outermost cells .. 1 from EDGE_FADE cells in: how much edits and erosion count. */
@@ -63,38 +64,54 @@ export class World {
   /** Ground just beyond the seaward edge (outside the plot), per column. */
   readonly seaGround = new Float32Array(N);
 
-  // ---- Water solver ----
-  /** Velocity on faces between columns (index j*(N+1)+i is the face left of cell i). */
-  u = new Float32Array(NU);
-  /** Velocity on faces between rows (index j*N+i is the face above cell (i, j), towards -z). */
-  w = new Float32Array(NW);
+  // ---- Water solver: its own grid of WM × WM cells, two sand cells a side (see water.ts) ----
+  /** Water per water cell: its volume over the cell's area (m). */
+  readonly hv = new Float32Array(WNN);
+  /** Water surface height of each water cell (m), from hv and the sand under it. */
+  readonly eta = new Float32Array(WNN);
+  /** Sand carried by the water, as metres of sand height over the water cell. */
+  readonly sed = new Float32Array(WNN);
+  /** Foam on each water cell (0..1). */
+  readonly cfoam = new Float32Array(WNN);
+  /** Mean velocity of each water cell (m/s). */
+  readonly cvx = new Float32Array(WNN);
+  readonly cvz = new Float32Array(WNN);
+  /** How many of the four sand cells under a water cell hold a heavy thing (4: closed to water). */
+  readonly csolid = new Uint8Array(WNN);
+  /** Velocity on faces between columns (index J*(WM+1)+I is the face left of water cell I). */
+  u = new Float32Array(WNU);
+  /** Velocity on faces between rows (index J*WM+I is the face above water cell (I, J), towards -z). */
+  w = new Float32Array(WNW);
   /** Second buffers for the velocities (the solver writes the new ones here, then swaps). */
-  u2 = new Float32Array(NU);
-  w2 = new Float32Array(NW);
-  /** Per cell: how much of its outflow may leave this step (so no cell goes below empty). */
-  readonly outScale = new Float32Array(NN);
-  /** Per cell: silt concentration at the start of the step. */
-  readonly conc = new Float32Array(NN);
-  /** 1 / water depth of wet cells, worked out once per step for the friction (0 where dry). */
-  readonly invH = new Float32Array(NN);
-  /** Per cell: foam at the start of the step. */
-  readonly foamC = new Float32Array(NN);
-  /** Per column: wave height arriving at the seaward edge this step. */
+  u2 = new Float32Array(WNU);
+  w2 = new Float32Array(WNW);
+  /** Depth of water each face carries this step (m), from the upwind surface and the sand at the face. */
+  readonly du = new Float32Array(WNU);
+  readonly dw = new Float32Array(WNW);
+  /** Per water cell: how much of its outflow may leave this step (so no cell goes below empty). */
+  readonly outScale = new Float32Array(WNN);
+  /** Per water cell: silt and foam concentration at the start of the step. */
+  readonly conc = new Float32Array(WNN);
+  readonly foamC = new Float32Array(WNN);
+  /** Per sand column: wave height arriving at the seaward edge this step. */
   readonly edgeEta = new Float32Array(N);
-  /** Rows the water solver works on: cell columns lo..hi (inclusive); lo > hi means none. */
-  readonly rowLo = new Int32Array(N);
-  readonly rowHi = new Int32Array(N);
-  /** Wet extent per row found by the last step. */
-  readonly wetLo = new Int32Array(N);
-  readonly wetHi = new Int32Array(N);
-  /** The ranges must be rebuilt from the water field (something outside the solver changed it). */
+  /** Water rows the solver works on: water columns lo..hi (inclusive); lo > hi means none. */
+  readonly rowLo = new Int32Array(WM);
+  readonly rowHi = new Int32Array(WM);
+  /** Wet extent per water row found by the last step. */
+  readonly wetLo = new Int32Array(WM);
+  readonly wetHi = new Int32Array(WM);
+  /** The sand-grid fields were last drawn for these water rows (lo > hi: none). */
+  readonly drawnLo = new Int32Array(WM);
+  readonly drawnHi = new Int32Array(WM);
+  /** The ranges must be rebuilt from the water (something outside the solver changed it). */
   waterDirty = true;
   /** False while the water is still: the solver rests. */
   waterAwake = true;
   /** Seconds the water has been nearly still. */
   stillTime = 0;
   maxSpeed = 0;
-  /** Sand the sea has carried out over the seaward edge since reset (m of height summed over cells). */
+  /** Sand the sea has carried out over the seaward edge since reset (m of height summed over sand cells). */
   sandOut = 0;
 
   // ---- Sand slumping: a list of cells that may need to slide ----
@@ -200,9 +217,10 @@ export class World {
     this.time = 0;
     this.random = rng(0x5eed ^ (beach.length * 7919));
     this.water.fill(0); this.vx.fill(0); this.vz.fill(0); this.foam.fill(0); this.silt.fill(0);
-    this.sed.fill(0); this.undercut.fill(0); this.solid.fill(0);
-    this.u.fill(0); this.w.fill(0); this.u2.fill(0); this.w2.fill(0);
-    this.rowLo.fill(0); this.rowHi.fill(-1);
+    this.undercut.fill(0); this.solid.fill(0);
+    this.hv.fill(0); this.sed.fill(0); this.cfoam.fill(0); this.cvx.fill(0); this.cvz.fill(0); this.csolid.fill(0);
+    this.u.fill(0); this.w.fill(0); this.u2.fill(0); this.w2.fill(0); this.du.fill(0); this.dw.fill(0);
+    this.rowLo.fill(0); this.rowHi.fill(-1); this.drawnLo.fill(0); this.drawnHi.fill(-1);
     this.slumpFlag.fill(0); this.slumpCount = 0;
     this.collapseCount = 0; this.collapses.length = 0;
     this.splashPower = 0; this.lastSplash = -1;
@@ -226,14 +244,38 @@ export class World {
     }
   }
 
-  /** Fill everything below the sea level with still water. */
+  /** Fill everything below the sea level with still water (and nothing else). */
   fillSea(): void {
+    const lvl = this.level;
     for (let k = 0; k < NN; k++) {
-      const d = this.level - this.ground[k];
+      const d = lvl - this.ground[k];
       this.water[k] = d > 0 && !this.solid[k] ? d : 0;
+    }
+    for (let J = 0; J < WM; J++) {
+      for (let I = 0; I < WM; I++) {
+        const k = 2 * J * N + 2 * I;
+        this.hv[J * WM + I] = 0.25 * (this.water[k] + this.water[k + 1] + this.water[k + N] + this.water[k + N + 1]);
+        this.sed[J * WM + I] = 0;
+      }
     }
     this.waterDirty = true;
     this.waterAwake = true;
+  }
+
+  /** Add (or take, if negative) water of depth dh on sand cell k: it goes into the water cell over it. */
+  addWater(k: number, dh: number): void {
+    const K = ((k >> 9) * WM) + ((k & (N - 1)) >> 1);
+    const before = this.hv[K];
+    let hv = before + dh * 0.25;
+    if (!(hv > 1e-7)) {
+      hv = 0;
+      // The sand it carried stays behind.
+      if (this.sed[K] > 0) { if (this.history.rec) this.history.touch(k, 2); this.ground[k] += this.sed[K] * 4; this.sed[K] = 0; this.markDirtyCell(k); }
+    }
+    this.hv[K] = hv;
+    const h = this.water[k] + dh;
+    this.water[k] = h > 0 ? h : 0;
+    if (before <= 0 && hv > 0) this.waterDirty = true;
   }
 
   buildTables(): void {

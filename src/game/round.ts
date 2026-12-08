@@ -3,7 +3,7 @@
 // script driving the sea; scoring, shells, bests and Toki scores. Also the free build's
 // invited tide, and what the player may put down in each mode.
 import { MOLDS, TOOLS, TREASURES, type BeachId, type ThingKind } from "../core/catalog";
-import { LITRE, LOW_TIDE } from "../core/constants";
+import {LOW_TIDE} from "../core/constants";
 import type { DailyInfo, Forecast, Metrics, Mode, RunSummary, TideResult } from "../core/contracts";
 import { seedOf } from "../core/noise";
 import { createBuilder } from "./builder";
@@ -12,10 +12,7 @@ import type { Ctx } from "./ctx";
 import { DAILY_TIDES, dailyPlan, dayNumber, forecastFor, levelAt, tideScript, utcDate, type TideScript } from "./forecast";
 import { DECORATIONS } from "./progress";
 import { scoreTide } from "./scoring";
-import {
-  BUCKET_START, BUCKET_START_MOIST, BURY, FREE_ALLOWANCE, IDLE_SEA, STAR_SHELLS, THING_ALLOWANCE, TIDE,
-  TREASURE_PLACE_CAP, WASHED,
-} from "./tables";
+import { BUCKET_START, BUCKET_START_MOIST, BURY, FREE_ALLOWANCE, IDLE_SEA, STAR_SHELLS, THING_ALLOWANCE, TIDE, TREASURE_PLACE_CAP, WASHED, TOY_LITRE, TOY_CM } from "./tables";
 
 export interface Round {
   startTide(beach: BeachId): void;
@@ -406,7 +403,7 @@ export function createRound(ctx: Ctx): Round {
       run.survived = n;
       run.tallest = Math.max(run.tallest, sc.tallestCm);
       P().progress.add("tidesTotal");
-      P().progress.max("moatBest", Math.round(after.moat / LITRE));
+      P().progress.max("moatBest", Math.round(after.moat / TOY_LITRE));
       if (run.mode === "tide") {
         const best = state.profile.best;
         best.tallest = Math.max(best.tallest, sc.tallestCm);
@@ -526,7 +523,7 @@ export function createRound(ctx: Ctx): Round {
     P().progress.check();
     const summary: RunSummary = {
       mode: "challenge", beach: def.beach, tides: run.challenge.tide && stars > 0 ? 1 : 0, score: 0,
-      shells, tallest: Math.round(sim.measure().tallest * 100), best: stars > had, stars,
+      shells, tallest: Math.round(sim.measure().tallest / TOY_CM), best: stars > had, stars,
     };
     state.summary = summary;
     ctx.profileChanged();

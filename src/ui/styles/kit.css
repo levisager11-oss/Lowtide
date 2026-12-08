@@ -97,27 +97,31 @@
     linear-gradient(180deg, rgba(255,255,255,.08), rgba(0,0,0,.1)),
     var(--paint, var(--bone));
   box-shadow: inset 0 0 0 var(--trim-gap, 0px) var(--paint, var(--bone)), inset 0 0 0 calc(var(--trim-gap, 0px) + var(--trim-w, 0px)) var(--trim, transparent);
-  -webkit-mask: var(--tex-peel) var(--peel-x, 0px) var(--peel-y, 0px) / var(--peel-size);
-          mask: var(--tex-peel) var(--peel-x, 0px) var(--peel-y, 0px) / var(--peel-size);
+  /* Wear stays at the edges: a soft zone round the lettering (--keep-*) keeps its paint, so the
+     chips never eat into the words. The peel and the zone are added together. */
+  --keep: radial-gradient(ellipse var(--keep-w, 46%) var(--keep-h, 40%) at var(--keep-x, 50%) var(--keep-y, 50%), #000 62%, transparent 100%);
+  -webkit-mask: var(--tex-peel) var(--peel-x, 0px) var(--peel-y, 0px) / var(--peel-size), var(--keep) 0 0 / 100% 100% no-repeat;
+          mask: var(--tex-peel) var(--peel-x, 0px) var(--peel-y, 0px) / var(--peel-size), var(--keep) 0 0 / 100% 100% no-repeat;
+  -webkit-mask-composite: source-over;
+          mask-composite: add;
 }
 .painted::after {
   content: ""; position: absolute; inset: var(--paint-inset, 3px); border-radius: inherit; z-index: -2; pointer-events: none;
   background: var(--tex-peel-rim) var(--peel-x, 0px) var(--peel-y, 0px) / var(--peel-size);
 }
 .painted.heavy::before {
-  -webkit-mask-image: var(--tex-peel-heavy); mask-image: var(--tex-peel-heavy);
+  -webkit-mask-image: var(--tex-peel-heavy), var(--keep); mask-image: var(--tex-peel-heavy), var(--keep);
 }
 .painted.heavy::after { background-image: var(--tex-peel-heavy-rim); }
 /* Small pieces wear less (and stay readable). */
-.painted.light::before { -webkit-mask-image: var(--tex-peel-ink); mask-image: var(--tex-peel-ink); }
+.painted.light::before { -webkit-mask-image: var(--tex-peel-ink), var(--keep); mask-image: var(--tex-peel-ink), var(--keep); }
 .painted.light::after { background: none; }
-/* Painted lettering chips too, but less. */
+/* Painted lettering. */
 .paint-ink {
   color: var(--ink);
   /* Room for umlauts over capitals: the mask paints only inside the box. */
   padding-block: 0.22em; margin-block: -0.22em;
-  -webkit-mask: var(--tex-peel-letters) calc(var(--peel-x, 0px) + 131px) calc(var(--peel-y, 0px) + 57px) / var(--ink-peel-size, 240px);
-          mask: var(--tex-peel-letters) calc(var(--peel-x, 0px) + 131px) calc(var(--peel-y, 0px) + 57px) / var(--ink-peel-size, 240px);
+  /* The letters themselves stay whole: worn paint shows round the edges of the board, never in the words. */
 }
 
 .p-red { --paint: var(--red); --ink: var(--bone); --trim: var(--bone); }

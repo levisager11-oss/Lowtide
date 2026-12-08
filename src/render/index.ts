@@ -13,8 +13,8 @@
 //   shaders/      GLSL, one file per material family
 import * as THREE from "three";
 import type { Bus } from "../core/bus";
-import { HALF } from "../core/constants";
-import type { BeachId, CrabShellId, MoldId, ThingKind } from "../core/catalog";
+import { HALF, MAX_HEIGHT } from "../core/constants";
+import { thingDef, type BeachId, type CrabShellId, type MoldId, type ThingKind } from "../core/catalog";
 import type { CameraMode, CursorSpec, FxSystem, PropSystem, Quality, RenderCtx, RenderEnv, Renderer, Sim } from "../core/contracts";
 import { createProps } from "./props";
 import { createFx } from "./fx";
@@ -28,7 +28,7 @@ import { CameraRig, createInput } from "./input";
 import { createCursor } from "./cursor";
 import { createPost } from "./post";
 import { createIcons, targetToCanvas } from "./icons";
-import { updateLights } from "./lights";
+import { darknessOf, updateLights } from "./lights";
 import { DIST_MIN, DIST_MAX, LENS } from "./input";
 import type { DofOpts, GradeOpts } from "./post";
 
@@ -105,76 +105,153 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   const post = createPost(gl, 1);
   const icons = createIcons(gl, () => props);
 
-  // ---- Shadows of things on the sand: a small depth map looking down the sun.
-  let shadowSize = 0;
-  let shadowRT: THREE.WebGLRenderTarget | null = null;
-  const shadowCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
-  shadowCam.layers.set(SHADOW_LAYER);
+  // ---- Shadows on the sand, from depth maps looking down the sun, in two cascades:
+  //   near  the plot and a margin (things, the castle area): crisp, redrawn every frame;
+  //   wide  the scenery around (the hut, trees, rocks, woodwork): redrawn only when the sun or
+  //         the scenery moved, so it costs nearly nothing (medium and high).
+  // Casters draw with a depth-only material, except where their own material shapes them: a
+  // customDepthMaterial, alpha-tested cut-outs (foliage), or a ShaderMaterial (wind, instancing).
+  interface Cascade { size: number; rt: THREE.WebGLRenderTarget | null; cam: THREE.OrthographicCamera; box: THREE.Box3; }
+  const mkCascade = (box: THREE.Box3): Cascade => {
+    const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+    cam.layers.set(SHADOW_LAYER);
+    return { size: 0, rt: null, cam, box };
+  };
+  const nearC = mkCascade(new THREE.Box3(new THREE.Vector3(-HALF - 1.4, -0.8, -HALF - 1.4), new THREE.Vector3(HALF + 1.4, MAX_HEIGHT + 2.6, HALF + 1.4)));
+  const wideC = mkCascade(new THREE.Box3(new THREE.Vector3(-HALF - 18, -1, -HALF - 16), new THREE.Vector3(HALF + 16, 12, HALF + 6)));
+  let wideDirty = true;
   const depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
-  // What the shadow map covers: the plot, the beach around it and the hut at the back.
-  const shadowBox = new THREE.Box3(new THREE.Vector3(-HALF - 6.5, -0.7, -HALF - 6), new THREE.Vector3(HALF + 4, 3.2, HALF + 3));
+  const cutMats = new WeakMap<THREE.Material, THREE.Material>();
   const corner = new THREE.Vector3();
+  const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
 
-  function setShadowSize(s: number): void {
-    if (s === shadowSize) return;
-    shadowSize = s;
-    shadowRT?.dispose();
-    if (!s) { shadowRT = null; u.uPropShadowOn.value = 0; return; }
+  function setShadowSize(c: Cascade, s: number): void {
+    if (s === c.size) return;
+    c.size = s;
+    c.rt?.dispose();
+    c.rt = null;
+    if (!s) return;
     const dt = new THREE.DepthTexture(s, s);
     dt.type = THREE.UnsignedIntType;
-    shadowRT = new THREE.WebGLRenderTarget(s, s, { depthTexture: dt, depthBuffer: true, type: THREE.UnsignedByteType });
-    u.uPropShadow.value = dt;
-    u.uPropShadowTexel.value.set(1 / s, 1 / s);
+    c.rt = new THREE.WebGLRenderTarget(s, s, { depthTexture: dt, depthBuffer: true, type: THREE.UnsignedByteType });
+  }
+  function syncShadowUniforms(): void {
+    u.uPropShadow.value = nearC.rt?.depthTexture ?? null;
+    u.uPropShadowTexel.value.set(1 / Math.max(1, nearC.size), 1 / Math.max(1, nearC.size));
+    u.uPropShadow2.value = wideC.rt?.depthTexture ?? null;
+    u.uPropShadowTexel2.value.set(1 / Math.max(1, wideC.size), 1 / Math.max(1, wideC.size));
+    if (!nearC.rt) u.uPropShadowOn.value = 0;
+    if (!wideC.rt) u.uPropShadowOn2.value = 0;
   }
 
-  function markCasters(root: THREE.Object3D): number {
+  /** The material a caster draws with in the shadow pass. */
+  function casterMat(m: THREE.Mesh): THREE.Material | null {
+    if (m.customDepthMaterial) return m.customDepthMaterial;
+    const mat = m.material as THREE.Material;
+    if (!mat || Array.isArray(mat)) return depthMat;
+    if ((mat as THREE.ShaderMaterial).isShaderMaterial) return null;   // its own: wind, instancing, discard
+    const mm = mat as THREE.MeshStandardMaterial;
+    if (mat.alphaTest > 0 && (mm.map || mm.alphaMap)) {
+      let c = cutMats.get(mat);
+      if (!c) {
+        c = new THREE.MeshBasicMaterial({ colorWrite: false, map: mm.map ?? null, alphaMap: mm.alphaMap ?? null, alphaTest: mat.alphaTest, side: THREE.DoubleSide });
+        cutMats.set(mat, c);
+      }
+      return c;
+    }
+    if (mat.onBeforeCompile && mat.onBeforeCompile.toString() !== THREE.Material.prototype.onBeforeCompile.toString()) return null;
+    return depthMat;
+  }
+
+  function markCasters(root: THREE.Object3D, own: boolean): number {
     let n = 0;
     root.traverseVisible((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       const mat = m.material as THREE.Material;
-      if (mat && !Array.isArray(mat) && mat.transparent && !mat.depthWrite) { m.layers.disable(SHADOW_LAYER); return; }
+      if ((mat && !Array.isArray(mat) && mat.transparent && !mat.depthWrite && !m.customDepthMaterial) || (own && m.castShadow === false)) { m.layers.disable(SHADOW_LAYER); return; }
       m.layers.enable(SHADOW_LAYER);
+      const cm = casterMat(m);
+      if (cm) { swapped.push([m, m.material]); m.material = cm; }
       n++;
     });
     return n;
   }
 
-  function propShadowPass(): void {
-    if (!shadowRT) return;
-    let n = 0;
-    if (props) n += markCasters(props.group);
-    for (const c of world.casters) n += markCasters(c);
-    if (!n || u.uSunDir.value.y <= 0.02) { u.uPropShadowOn.value = 0; return; }
+  function fitCascade(c: Cascade, box: THREE.Box3): void {
     const sd = u.uSunDir.value;
-    shadowCam.position.copy(sd).multiplyScalar(40);
-    shadowCam.up.set(0, 1, 0);
-    if (Math.abs(sd.y) > 0.98) shadowCam.up.set(0, 0, 1);
-    shadowCam.lookAt(0, 0, 0);
-    shadowCam.updateMatrixWorld();
-    const inv = shadowCam.matrixWorldInverse;
+    const cam = c.cam;
+    cam.position.copy(sd).multiplyScalar(60).add(box.getCenter(corner));
+    cam.up.set(0, 1, 0);
+    if (Math.abs(sd.y) > 0.98) cam.up.set(0, 0, 1);
+    cam.lookAt(box.getCenter(corner));
+    cam.updateMatrixWorld();
+    const inv = cam.matrixWorldInverse;
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < 8; i++) {
-      corner.set(i & 1 ? shadowBox.max.x : shadowBox.min.x, i & 2 ? shadowBox.max.y : shadowBox.min.y, i & 4 ? shadowBox.max.z : shadowBox.min.z).applyMatrix4(inv);
+      corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(inv);
       x0 = Math.min(x0, corner.x); x1 = Math.max(x1, corner.x); y0 = Math.min(y0, corner.y); y1 = Math.max(y1, corner.y);
       z0 = Math.min(z0, corner.z); z1 = Math.max(z1, corner.z);
     }
-    shadowCam.left = x0; shadowCam.right = x1; shadowCam.bottom = y0; shadowCam.top = y1;
-    shadowCam.near = Math.max(0.01, -z1 - 8); shadowCam.far = -z0 + 1;
-    shadowCam.updateProjectionMatrix();
-    u.uPropShadowMatrix.value.multiplyMatrices(shadowCam.projectionMatrix, shadowCam.matrixWorldInverse);
+    // Snap to whole texels so the map doesn't shimmer as the sun moves slowly.
+    const tx = (x1 - x0) / Math.max(1, c.size), ty = (y1 - y0) / Math.max(1, c.size);
+    x0 = Math.floor(x0 / tx) * tx; y0 = Math.floor(y0 / ty) * ty;
+    cam.left = x0; cam.right = x0 + tx * c.size; cam.bottom = y0; cam.top = y0 + ty * c.size;
+    cam.near = Math.max(0.01, -z1 - 20); cam.far = -z0 + 1;
+    cam.updateProjectionMatrix();
+  }
+
+  function drawCascade(c: Cascade, roots: [THREE.Object3D, boolean][]): boolean {
+    if (!c.rt) return false;
+    let n = 0;
+    for (const [r, own] of roots) n += markCasters(r, own);
+    if (!n) { restoreCasters(); return false; }
     const prevOverride = scene.overrideMaterial;
     const prevFog = scene.fog;
-    scene.overrideMaterial = depthMat;
+    const prevBg = scene.background;
+    scene.overrideMaterial = null;
     scene.fog = null;
     const prevTarget = gl.getRenderTarget();
-    gl.setRenderTarget(shadowRT);
+    gl.setRenderTarget(c.rt);
     gl.clear();
-    gl.render(scene, shadowCam);
+    gl.render(scene, c.cam);
     gl.setRenderTarget(prevTarget);
     scene.overrideMaterial = prevOverride;
     scene.fog = prevFog;
-    u.uPropShadowOn.value = 1;
+    scene.background = prevBg;
+    restoreCasters();
+    return true;
+  }
+  function restoreCasters(): void {
+    for (const [m, mat] of swapped) m.material = mat;
+    swapped.length = 0;
+  }
+
+  function propShadowPass(): void {
+    if (u.uSunDir.value.y <= 0.02) { u.uPropShadowOn.value = 0; u.uPropShadowOn2.value = 0; return; }
+    // Near: things on the plot and the scenery right next to it.
+    if (nearC.rt) {
+      fitCascade(nearC, nearC.box);
+      const roots: [THREE.Object3D, boolean][] = world.casters.map((c) => [c, false]);
+      if (props) roots.push([props.group, true]);
+      const ok = drawCascade(nearC, roots);
+      u.uPropShadowOn.value = ok ? 1 : 0;
+      if (ok) u.uPropShadowMatrix.value.multiplyMatrices(nearC.cam.projectionMatrix, nearC.cam.matrixWorldInverse);
+    }
+    // Wide: only the scenery, only when needed.
+    if (wideC.rt && (wideDirty || sunMovedWide())) {
+      wideDirty = false;
+      fitCascade(wideC, wideC.box);
+      const ok = drawCascade(wideC, world.casters.map((c) => [c, false]));
+      u.uPropShadowOn2.value = ok ? 1 : 0;
+      if (ok) u.uPropShadowMatrix2.value.multiplyMatrices(wideC.cam.projectionMatrix, wideC.cam.matrixWorldInverse);
+    }
+  }
+  const lastSunWide = new THREE.Vector3();
+  function sunMovedWide(): boolean {
+    const moved = lastSunWide.distanceToSquared(u.uSunDir.value) > 4e-6;
+    if (moved) lastSunWide.copy(u.uSunDir.value);
+    return moved;
   }
 
   // ---- State.
@@ -200,7 +277,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     const c = (hex: number) => new THREE.Color(hex);
     u.uSandDry.value.copy(c(look.sandDry)); u.uSandDamp.value.copy(c(look.sandDamp));
     u.uSandWet.value.copy(c(look.sandWet)); u.uSandSpeck.value.copy(c(look.sandSpeck));
-    u.uGrain.value = look.grain; u.uGlitter.value = look.glitter; u.uGlitterTint.value.copy(c(look.glitterTint));
+    u.uGrain.value = look.grain; u.uGlitter.value = look.glitter; u.uSheen.value = look.sheen ?? 0; u.uGlitterTint.value.copy(c(look.glitterTint));
     u.uWaterScatter.value.copy(c(look.waterScatter)); u.uAbsorb.value.set(...look.absorb);
     u.uFoamColor.value.copy(c(look.foam)); u.uSiltColor.value.copy(c(look.silt));
     u.uCloudCover.value = look.cloudCover; u.uCloudSharp.value = look.cloudSharp;
@@ -248,15 +325,29 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     sky.setQuality(q);
     world.build(beach, look, q);
     plotData.setShadeQuality(q);
-    setShadowSize(q === 0 ? 512 : q === 1 ? 1024 : 2048);
+    setShadowSize(nearC, q === 0 ? 1024 : q === 1 ? 1536 : 2048);
+    setShadowSize(wideC, q === 0 ? 0 : q === 1 ? 1024 : 2048);
+    syncShadowUniforms();
+    wideDirty = true;
     perfGrace = 4; perfSlow = 0;
     updateHut();
     resize();
   }
 
+  // The hut (and its deck, stairs and flag): the camera stays out of it and never looks through it.
+  const hutBounds = new THREE.Box3();
   function updateHut(): void {
     const b = world.hut.box;
     u.uHutMin.value.copy(b.min); u.uHutMax.value.copy(b.max);
+    world.hut.group.updateMatrixWorld(true);
+    hutBounds.setFromObject(world.hut.group).union(b);
+    if (hutBounds.isEmpty()) rig.obstacles = [];
+    else {
+      // The flagpole and lamps are thin: keep the solid part (a little below the very top).
+      hutBounds.max.y = Math.min(hutBounds.max.y, b.max.y + 0.6);
+      rig.obstacles = [hutBounds];
+    }
+    wideDirty = true;
   }
 
   function dprCap(): number {
@@ -341,13 +432,15 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
 
   // ---- Depth of field per camera mode, eased from one to the next.
   const DOF: Record<CameraMode, [number, number, number]> = {
-    // band (relative defocus kept sharp), blur scale and max (fractions of the picture height)
-    play: [0.22, 0.016, 0.012],
-    visit: [0.2, 0.02, 0.014],
-    title: [0.06, 0.05, 0.022],
-    photo: [0.1, 0.04, 0.02],
+    // half-depth kept sharp around the focus (m; title: the castle's own radius), blur scale and
+    // max (fractions of the picture height). Play keeps a whole 5 m castle sharp; the blur starts
+    // beyond it.
+    play: [3.4, 0.016, 0.012],
+    visit: [3.2, 0.02, 0.014],
+    title: [0, 0.12, 0.03],
+    photo: [2.4, 0.04, 0.02],
   };
-  const dofNow = { band: 0.22, scale: 0.016, max: 0.012 };
+  const dofNow = { band: 3.4, scale: 0.016, max: 0.012 };
   const dofOpts: DofOpts = { focus: 10, band: 0.2, scale: 0.02, max: 0.012 };
   const grade: GradeOpts = { saturation: 1, contrast: 0, split: 0, lift: 0, shadowTint: new THREE.Color(), highTint: new THREE.Color() };
   const fwd = new THREE.Vector3();
@@ -355,7 +448,8 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   function updateDof(dt: number): void {
     const want = DOF[rig.mode];
     const k = dt > 0 ? 1 - Math.exp(-dt * 3) : 1;
-    dofNow.band += (want[0] - dofNow.band) * k;
+    const band = rig.mode === "title" ? rig.titleRadius * 0.8 : want[0];
+    dofNow.band += (band - dofNow.band) * k;
     dofNow.scale += (want[1] - dofNow.scale) * k;
     dofNow.max += (want[2] - dofNow.max) * k;
   }
@@ -363,10 +457,49 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     if (q === 0) return null;
     cam.getWorldDirection(fwd);
     dofOpts.focus = Math.max(0.5, fwd.dot(rig.focus.clone().sub(cam.position)));
-    // Close up, the sharp zone widens (relative to the distance) so what you build on stays sharp.
-    dofOpts.band = dofNow.band * (1 + THREE.MathUtils.clamp(6 / dofOpts.focus - 0.4, 0, 2));
+    // The sharp zone in metres around the focus, as relative defocus; close up it never gets
+    // narrower than a third of the distance, so what you build on stays sharp.
+    dofOpts.band = Math.max(dofNow.band / dofOpts.focus, 0.33 * Math.min(1, 8 / dofOpts.focus));
     dofOpts.scale = dofNow.scale; dofOpts.max = dofNow.max;
     return dofOpts;
+  }
+
+  /** The title's framing: a lens shift so the focus sits off-centre (where the menu leaves room). */
+  function applyViewOffset(cam: THREE.PerspectiveCamera): void {
+    const ox = -rig.frameX / 2, oy = rig.frameY / 2;
+    if (Math.abs(ox) < 1e-4 && Math.abs(oy) < 1e-4) { if (cam.view?.enabled) { cam.clearViewOffset(); } return; }
+    // (setViewOffset sets the camera's aspect from the full size: give it the real shape.)
+    const a = cam.aspect;
+    cam.setViewOffset(a, 1, ox * a, oy, a, 1);
+  }
+
+  /** The things nearest the focus that stand on the sand or in the water, for the shaders. */
+  const thingSlots: { d: number; x: number; z: number; r: number; h: number }[] = [];
+  function updateThings(): void {
+    thingSlots.length = 0;
+    const fx = rig.focus.x, fz = rig.focus.z;
+    for (const t of sim.things) {
+      if (t.state === "buried" || t.state === "gone") continue;
+      let def;
+      try { def = thingDef(t.kind); } catch { continue; }
+      const sc = t.scale || 1;
+      const fallen = t.state === "fallen" || t.tilt > 0.6;
+      const r = def.radius * sc * (fallen ? 1.3 : 1);
+      const h = (fallen ? Math.min(def.height, def.radius * 2) : def.height) * sc * (t.integrity ?? 1);
+      if (r < 0.03 || h <= 0) continue;
+      // Hovering above the ground (carried, floating high): no contact.
+      let gy = t.y;
+      try { gy = sim.groundAt(t.x, t.z); } catch { /* */ }
+      const water = Math.max(0, (() => { try { return sim.waterAt(t.x, t.z); } catch { return 0; } })());
+      if (t.y - gy - water > 0.15) continue;
+      thingSlots.push({ d: Math.hypot(t.x - fx, t.z - fz), x: t.x, z: t.z, r, h: Math.max(0.01, h) });
+    }
+    thingSlots.sort((a, b) => a.d - b.d);
+    const arr = u.uThings.value;
+    for (let i = 0; i < arr.length; i++) {
+      const t = thingSlots[i];
+      if (t) arr[i].set(t.x, t.z, t.r, t.h); else arr[i].set(0, 0, 0, 0);
+    }
   }
 
   function renderScene(target: THREE.WebGLRenderTarget | null, forcePost: boolean): void {
@@ -390,6 +523,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     updateHut();
     applyLight();
     first = true;
+    wideDirty = true;
   }
 
   // ---- Start.
@@ -441,8 +575,11 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       applyLight();
       updateSea(dt);
 
+      rig.sun.copy(light.sunDir);
       rig.update(dt, camera, sim);
+      applyViewOffset(camera);
       updateDof(dt);
+      updateThings();
       sky.follow(camera);
       input.update(dt);
       const showCursor = inputOn && rig.mode === "play" && (!input.touch || input.toolActive);
@@ -458,11 +595,12 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
         }
       }
       if (fx) { try { fx.update(dt); } catch (e) { console.error("[render] fx.update", e); } }
+      // The shared darkness (DARKNESS in lights.ts): everything lights its flames by it.
+      const dark = darknessOf(light.sunDir.y, look.night);
+      u.uLightAmt.value = dark;
       world.update(time, look.wind[0], look.wind[1], { sun: light.sun, horizon: light.horizon, night: look.night });
 
       // Warm lights: stronger the darker it is.
-      const dark = Math.max(look.night, THREE.MathUtils.smoothstep(0.32, 0.02, light.sunDir.y) * 0.9);
-      u.uLightAmt.value = dark;
       updateLights(sim, time, dark, rig.focus, u.uLightPos.value, u.uLightCol.value);
 
       if (q > 0 || frameNo % 2 === 0) propShadowPass();
@@ -480,7 +618,13 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     async capture(w, h, type = "image/jpeg", quality = 0.9) {
       const restore = cursor.hideNow();
       const prevAspect = camera.aspect, prevFov = camera.fov;
+      // The picture's own shape: refit the lens and place the camera for it (no easing), without
+      // the title's lens shift.
       fitCamera(camera, w / h);
+      const fx = rig.frameX, fy = rig.frameY;
+      rig.frameX = 0; rig.frameY = 0;
+      rig.update(0, camera, sim);
+      applyViewOffset(camera);
       const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType });
       const p = icons.offPost();
       p.setSize(w, h);
@@ -492,7 +636,11 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       q = qWas;
       const c = targetToCanvas(gl, rt);
       rt.dispose();
-      camera.aspect = prevAspect; camera.fov = prevFov; camera.updateProjectionMatrix();
+      camera.aspect = prevAspect; camera.fov = prevFov;
+      fitCamera(camera, prevAspect);
+      rig.frameX = fx; rig.frameY = fy;
+      rig.update(0, camera, sim);
+      applyViewOffset(camera);
       restore();
       return new Promise<Blob>((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error("render: capture failed"))), type, quality));
     },
@@ -505,7 +653,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       try { props?.dispose(); } catch { /* */ }
       try { fx?.dispose(); } catch { /* */ }
       terrain.dispose(); sky.dispose(); world.dispose(); plotData.dispose(); post.dispose(); icons.dispose();
-      shadowRT?.dispose(); depthMat.dispose();
+      nearC.rt?.dispose(); wideC.rt?.dispose(); depthMat.dispose();
       gl.dispose();
     },
   };

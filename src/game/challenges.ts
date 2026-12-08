@@ -1,8 +1,9 @@
 // Challenges: short hand-made rounds, all data. Each sets up its beach with code, says which
 // tools, molds and things may be used, how much sand there is, what tide comes, and which
 // goals give one, two and three stars. The first three are the tutorial in disguise.
+import { TOY_LITRE, TOY_CM } from "./tables";
 import type { BeachId, MoldId, ThingKind, ToolId } from "../core/catalog";
-import { LITRE, clamp } from "../core/constants";
+import { TOY, clamp } from "../core/constants";
 import type { Forecast, GoalState, Metrics, Sim, Thing } from "../core/contracts";
 import type { Builder } from "./builder";
 
@@ -130,7 +131,7 @@ export const CHALLENGES: ChallengeDef[] = [
     // 6. A channel to the sea: bridge it and keep the bridge.
     id: "bridge_it", beach: "dunes", tools: WITH("trench", "wall", "smooth"), molds: ["bucket", "square"], things: { bridge: 1, flag: 1 },
     sand: 30, capacity: 70, time: 270, tide: tide(0.22, 0.3, 5),
-    setup: (b) => { b.path("trench", [[0, -3.6], [0, 0.4], [0.2, 2.6], [0.3, 4.4]], 0.13, 3); },
+    setup: (b) => { b.path("trench", [[0, -3.6], [0, 0.4], [0.2, 2.6], [0.3, 4.4]], 0.13 * TOY, 3); },
     goals: [
       { kind: "bridge", afterTide: true, star: 1 },
       { kind: "flag", afterTide: true, star: 2 },
@@ -269,10 +270,10 @@ export function evaluateGoal(g: GoalDef, f: GoalFacts): { progress: number; met:
   let met = false;
   switch (g.kind) {
     case "towers": progress = f.towers / Math.max(1, v); met = f.towers >= v; break;
-    case "tallest": { const cm = f.now.tallest * 100; progress = cm / Math.max(1, v); met = cm >= v; break; }
-    case "built": { const l = f.now.built / LITRE; progress = l / Math.max(1, v); met = l >= v; break; }
+    case "tallest": { const cm = f.now.tallest / TOY_CM; progress = cm / Math.max(1, v); met = cm >= v; break; }
+    case "built": { const l = f.now.built / TOY_LITRE; progress = l / Math.max(1, v); met = l >= v; break; }
     case "most": {
-      const l = (f.before ?? f.now).built / LITRE;
+      const l = (f.before ?? f.now).built / TOY_LITRE;
       met = l <= v;
       progress = met ? 1 : clamp(v / Math.max(l, 1e-6), 0, 1);
       break;
@@ -284,7 +285,7 @@ export function evaluateGoal(g: GoalDef, f: GoalFacts): { progress: number; met:
       progress = met ? 1 : 0;
       break;
     }
-    case "moat": { const l = f.now.moat / LITRE; progress = l / Math.max(1, v); met = l >= v; break; }
+    case "moat": { const l = f.now.moat / TOY_LITRE; progress = l / Math.max(1, v); met = l >= v; break; }
     case "lose": {
       if (!f.before || f.before.built <= 1e-6) { met = !f.tideDone; progress = met ? 1 : 0; break; }
       const lost = clamp(1 - f.now.built / f.before.built, 0, 1) * 100;

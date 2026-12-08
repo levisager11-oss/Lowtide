@@ -42,7 +42,7 @@ if (fake) {
 
 // things=1: lanterns and torches round the castle (to see the warm lights at dusk and night).
 if (qs.get("things") === "1") {
-  for (const [kind, x, z] of [["torch", -1.6, 0.2], ["torch", 1.6, 0.2], ["lantern", -0.4, 0.5], ["lantern", 2.6, -2.8], ["lantern", -2.7, -0.6]] as const) {
+  for (const [kind, x, z] of [["torch", -1.3, 1.45], ["torch", 1.3, 1.45], ["lantern", -0.5, 1.5], ["lantern", 3.0, -3.9], ["lantern", -2.9, 1.5], ["rock", 2.2, 4.4], ["flag", 0, -1.0]] as const) {
     try { sim.addThing({ kind, x, z }); } catch (e) { console.warn(e); }
   }
 }

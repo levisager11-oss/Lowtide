@@ -7,19 +7,39 @@
 //         wheel = zoom (towards the pointer). Keys: Q/E turn, arrow keys pan.
 // title:  drifts by itself and takes no input.
 import * as THREE from "three";
-import { HALF, N, cellX, cellZ, clamp } from "../core/constants";
+import { HALF, N, cellX, cellZ, clamp, smoothstep } from "../core/constants";
 import type { Bus } from "../core/bus";
 import type { CameraMode, Sim } from "../core/contracts";
 
 const DEG = Math.PI / 180;
 export const PITCH_MIN = 5 * DEG, PITCH_MAX = 88 * DEG;
-export const DIST_MIN = 1.7, DIST_MAX = 24;
+/** Zoom limits (m from the focus), at toy scale: close enough to pat a battlement, far enough to
+ *  see the whole plot with the shore and the garden. */
+export const DIST_MIN = 3.2, DIST_MAX = 34;
 /** The lens is longer than it used to be (30 instead of 42 degrees): distances given from outside
  *  in the old lens's terms are multiplied by this to keep the same framing. */
 export const LENS = Math.tan(21 * DEG) / Math.tan(15 * DEG);
-/** The default play view: a three-quarter look down at the plot with the sea beyond. */
-export const PLAY_PITCH = 38 * DEG, PLAY_DIST = 15.5;
-const PLAY_FOCUS_Z = 0.4;
+/** The default play view: a three-quarter look down at a castle of 4-6 m, with room around it, the
+ *  waterline beyond and a strip of the dune garden at the near edge. */
+export const PLAY_PITCH = 40 * DEG, PLAY_DIST = 21;
+const PLAY_FOCUS_Z = 0.2;
+/** How far the focus may leave the plot (m): enough to look along the shore and into the garden. */
+const FOCUS_OUT = 1.6;
+/** Keep the camera this far from obstacles (the hut's box). */
+const CLEAR = 0.7;
+
+/** Where on the screen the focus sits in the title view, per screen shape (NDC, -1..1). */
+function titleFraming(aspect: number): { x: number; y: number; fill: number } {
+  // Landscape: the sign hangs top centre, the signpost menu takes the right third, plates run
+  // along the bottom left: the castle goes centre-left, a little below the middle.
+  // Portrait: the sign on top and the menu filling the lower half: the castle in the band between.
+  const t = smoothstep(0.75, 1.25, aspect);
+  return { x: -0.34 * t, y: 0.47 * (1 - t) - 0.1 * t, fill: 0.56 * (1 - t) + 0.36 * t };
+}
+
+const _seg = new THREE.Ray();
+const _hit = new THREE.Vector3();
+const _box = new THREE.Box3();
 
 export class CameraRig {
   mode: CameraMode = "play";
@@ -29,13 +49,25 @@ export class CameraRig {
   tFocus = new THREE.Vector3(0, 0, PLAY_FOCUS_Z);
   /** Tall screens step back so the plot still fits across (set by the renderer from the aspect). */
   distScale = 1;
+  /** Where the focus sits on the screen (NDC), eased; the renderer turns it into a lens shift. */
+  frameX = 0; frameY = 0;
+  /** Boxes the camera must stay out of and never look through (the lifeguard hut). */
+  obstacles: THREE.Box3[] = [];
+  /** Direction towards the sun (the title picks its side of the castle by it). */
+  sun = new THREE.Vector3(0, 0.5, 0.8);
+  /** The title view's wish for the depth of field: the castle's radius (m), for the sharp band. */
+  titleRadius = 2.5;
   private shakeAmt = 0;
   private shakeT = 0;
   private focusY = 0;
   private titleT = 0;
   private titleScan = -1;
   private titleC = new THREE.Vector3(0, 0, -0.8);
-  private titleSize = 1.5;
+  private titleTop = 1;
+  private titleYaw = 1.1;
+  private snapNext = true;
+  private lift = 0;
+  private pull = 1e9;
 
   setMode(m: CameraMode): void {
     if (m === "title" && this.mode !== "title") { this.titleT = 0; this.titleScan = -1; }
@@ -43,8 +75,12 @@ export class CameraRig {
       this.tPitch = PLAY_PITCH; this.tDist = PLAY_DIST; this.tFocus.set(0, 0, PLAY_FOCUS_Z);
       this.tYaw = Math.round(this.yaw / (Math.PI * 2)) * Math.PI * 2;
     }
+    // The very first title starts in place instead of flying in from the play view.
+    if (m !== "title") this.snapNext = false;
     this.mode = m;
   }
+  /** Jump to where the camera is heading (no easing) on the next update. */
+  snap(): void { this.snapNext = true; }
   shake(a: number): void { this.shakeAmt = Math.max(this.shakeAmt, clamp(a, 0, 1)); }
   orbit(dYaw: number, dPitch: number): void {
     this.tYaw += dYaw;
@@ -69,11 +105,21 @@ export class CameraRig {
     this.clampFocus();
   }
   clampFocus(): void {
-    this.tFocus.x = clamp(this.tFocus.x, -HALF, HALF);
-    this.tFocus.z = clamp(this.tFocus.z, -HALF, HALF);
+    this.tFocus.x = clamp(this.tFocus.x, -HALF - FOCUS_OUT, HALF + FOCUS_OUT);
+    this.tFocus.z = clamp(this.tFocus.z, -HALF - FOCUS_OUT, HALF + FOCUS_OUT);
+    // Never inside an obstacle.
+    for (const b of this.obstacles) {
+      _box.copy(b).expandByScalar(CLEAR);
+      if (this.tFocus.x > _box.min.x && this.tFocus.x < _box.max.x && this.tFocus.z > _box.min.z && this.tFocus.z < _box.max.z) {
+        const dx0 = this.tFocus.x - _box.min.x, dx1 = _box.max.x - this.tFocus.x, dz0 = this.tFocus.z - _box.min.z, dz1 = _box.max.z - this.tFocus.z;
+        const m = Math.min(dx0, dx1, dz0, dz1);
+        if (m === dx0) this.tFocus.x = _box.min.x; else if (m === dx1) this.tFocus.x = _box.max.x;
+        else if (m === dz0) this.tFocus.z = _box.min.z; else this.tFocus.z = _box.max.z;
+      }
+    }
   }
 
-  /** Where the castle is: the centre and size of what was built (rescanned now and then on the title). */
+  /** Where the castle is: the centre, radius and height of what was built (rescanned now and then on the title). */
   private scanCastle(sim: Sim): void {
     let sx = 0, sz = 0, sw = 0, top = 0;
     try {
@@ -82,61 +128,126 @@ export class CameraRig {
       for (let j = 0; j < N; j += 2) for (let i = 0; i < N; i += 2) {
         const k = j * N + i;
         const h = g[k] - b[k];
-        if (h > 0.06) { const w = h * h; sx += cellX(i) * w; sz += cellZ(j) * w; sw += w; if (h > top) top = h; }
+        if (h > 0.1) { const w = h * h; sx += cellX(i) * w; sz += cellZ(j) * w; sw += w; if (h > top) top = h; }
       }
       if (sw > 0) {
         const cx = sx / sw, cz = sz / sw;
         let r2 = 0, rw = 0;
         for (let j = 0; j < N; j += 2) for (let i = 0; i < N; i += 2) {
           const k = j * N + i, h = g[k] - b[k];
-          if (h > 0.06) { const w = h * h; r2 += ((cellX(i) - cx) ** 2 + (cellZ(j) - cz) ** 2) * w; rw += w; }
+          if (h > 0.1) { const w = h; r2 += ((cellX(i) - cx) ** 2 + (cellZ(j) - cz) ** 2) * w; rw += w; }
         }
         this.titleC.set(cx, 0, cz);
-        this.titleSize = clamp(Math.sqrt(r2 / Math.max(rw, 1e-6)) * 1.6 + top * 0.8, 0.8, 4);
-        return;
-      }
-    } catch { /* sim not ready */ }
-    this.titleC.set(0, 0, -0.8);
-    this.titleSize = 1.5;
+        this.titleRadius = clamp(Math.sqrt(r2 / Math.max(rw, 1e-6)) * 1.45, 1.2, 4.6);
+        this.titleTop = clamp(top, 0.4, 3);
+      } else throw new Error("empty");
+    } catch {
+      this.titleC.set(0, 0, -0.8);
+      this.titleRadius = 2.2;
+      this.titleTop = 0.8;
+    }
+    // Pick the side to look from: from the land out over the sea, the sea to the left of the
+    // castle (the menu takes the right), and a pleasant three-quarter light (never flat front light,
+    // never straight into the sun).
+    const sx2 = this.sun.x, sz2 = this.sun.z, sl = Math.hypot(sx2, sz2) || 1;
+    let best = 1.1, bestS = -1;
+    for (let y = 0.55; y <= 1.3; y += 0.05) {
+      const fx = -Math.sin(y), fz = Math.cos(y);
+      const th = Math.acos(clamp((fx * sx2 + fz * sz2) / sl, -1, 1)) / DEG;   // 0: into the sun, 180: sun behind
+      const sc = Math.max(Math.exp(-(((th - 122) / 26) ** 2)), 0.85 * Math.exp(-(((th - 58) / 22) ** 2)))
+        + 0.5 * Math.exp(-(((y - 0.95) / 0.45) ** 2));   // a preference for the sea behind the castle
+      if (sc > bestS) { bestS = sc; best = y; }
+    }
+    if (this.titleScan < 0) this.titleYaw = best;
+    else this.titleYaw += (best - this.titleYaw) * 0.5;
+  }
+
+  /** The segment from the focus to the camera at (yaw, pitch, d): how far along it (0..1) the first obstacle starts (1: clear). */
+  private clearance(yaw: number, pitch: number, d: number): number {
+    if (!this.obstacles.length) return 1;
+    const cp = Math.cos(pitch);
+    _seg.origin.copy(this.focus);
+    _seg.direction.set(Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
+    let t = 1;
+    for (const b of this.obstacles) {
+      _box.copy(b).expandByScalar(CLEAR);
+      if (_box.containsPoint(this.focus)) continue;
+      const h = _seg.intersectBox(_box, _hit);
+      if (h) t = Math.min(t, _hit.distanceTo(this.focus) / d);
+    }
+    return t;
   }
 
   update(dt: number, cam: THREE.PerspectiveCamera, sim: Sim): void {
+    let fx = 0, fy = 0;
     if (this.mode === "title") {
       this.titleT += dt;
       if (this.titleScan < 0 || this.titleT - this.titleScan > 2.5) { this.scanCastle(sim); this.titleScan = this.titleT; }
-      // From the water's edge, looking back up the beach across the castle towards the hut: the
-      // castle large in front, the hut and the dunes behind, wet sand and the sea's edge in the
-      // foreground. A slow sway around that.
+      // Low over the sand from the land side, the castle large in the free part of the screen,
+      // the sea and its turquoise shallows behind it, the garden at the sides; a slow drift.
+      const fr = titleFraming(cam.aspect);
+      fx = fr.x; fy = fr.y;
       const sway = Math.sin(this.titleT * 0.045);
-      this.tYaw = 2.3 + sway * 0.32;
-      this.tPitch = (11 + 3 * Math.sin(this.titleT * 0.06 + 1)) * DEG;
-      this.tDist = clamp(this.titleSize * 3.6, 5.5, 11);
-      // Frame a little towards the hut so it joins the picture.
-      this.tFocus.set(this.titleC.x - 0.35, 0, this.titleC.z - 0.25);
+      this.tYaw = this.titleYaw + sway * 0.13;
+      this.tPitch = (13 + 2.5 * Math.sin(this.titleT * 0.06 + 1)) * DEG;
+      // Distance: the castle's width a share of the screen's width.
+      const tanH = Math.tan((cam.fov * DEG) / 2) * cam.aspect;
+      const want = (this.titleRadius * 1.05) / (fr.fill * tanH);
+      this.tDist = clamp(want * (1 + 0.04 * Math.sin(this.titleT * 0.05 + 2)), 5, 40) / this.distScale;
+      this.tFocus.set(this.titleC.x, 0, this.titleC.z);
     }
-    const k = 1 - Math.exp(-dt * (this.mode === "title" ? 1.2 : 7.5));
+    let k = 1 - Math.exp(-dt * (this.mode === "title" ? 1.2 : 7.5));
+    if (this.snapNext && this.mode === "title" && this.titleScan >= 0) { k = 1; this.snapNext = false; }
     this.yaw += (this.tYaw - this.yaw) * k;
     this.pitch += (this.tPitch - this.pitch) * k;
     this.dist += (this.tDist - this.dist) * k;
     this.focus.x += (this.tFocus.x - this.focus.x) * k;
     this.focus.z += (this.tFocus.z - this.focus.z) * k;
+    const kf = 1 - Math.exp(-dt * 2.5);
+    this.frameX += (fx - this.frameX) * (k === 1 ? 1 : kf);
+    this.frameY += (fy - this.frameY) * (k === 1 ? 1 : kf);
     // The focus rides on the sand under it (smoothly, so the camera doesn't jump over towers).
     let gy = 0;
     try { gy = Math.max(sim.groundAt(this.focus.x, this.focus.z), sim.sea.level); } catch { /* sim not ready */ }
-    if (this.mode === "title") gy += this.titleSize * 0.12;
-    this.focusY += (gy * 0.8 - this.focusY) * (1 - Math.exp(-dt * 2.5));
+    if (this.mode === "title") gy = this.titleTop * 0.42 + Math.max(0, gy);
+    this.focusY += (gy * 0.8 - this.focusY) * (k === 1 ? 1 : 1 - Math.exp(-dt * 2.5));
     this.focus.y = this.focusY;
 
-    const d = this.dist * this.distScale;
-    const cp = Math.cos(this.pitch);
+    let d = this.dist * this.distScale;
+    // Stay out of the hut (and anything else that stands tall): first look over it (a steeper
+    // view, up to 22 degrees more), else come closer in front of it. Eased both ways.
+    let pitch = this.pitch;
+    let liftWant = 0, pullWant = 1e9;
+    if (this.obstacles.length) {
+      if (this.clearance(this.yaw, pitch, d) < 1) {
+        let found = false;
+        for (let a = 2; a <= 22; a += 2) {
+          if (this.clearance(this.yaw, Math.min(PITCH_MAX, pitch + a * DEG), d) >= 1) { liftWant = a * DEG; found = true; break; }
+        }
+        if (!found) { liftWant = 0; pullWant = this.clearance(this.yaw, pitch, d) * d * 0.94; }
+      }
+    }
+    const kl = k === 1 ? 1 : 1 - Math.exp(-dt * (liftWant > this.lift ? 6 : 1.5));
+    this.lift += (liftWant - this.lift) * kl;
+    const pullTo = Math.min(pullWant, d);
+    if (this.pull > d) this.pull = d;
+    if (k === 1 || (pullWant >= 1e8 && this.pull >= d * 0.995)) this.pull = d;
+    else this.pull += (pullTo - this.pull) * (1 - Math.exp(-dt * (pullTo < this.pull ? 14 : 2)));
+    pitch = Math.min(PITCH_MAX, pitch + this.lift);
+    // Never through: whatever the easing, clamp to what is clear right now.
+    const clearNow = this.clearance(this.yaw, pitch, d);
+    d = Math.min(d, this.pull, clearNow < 1 ? clearNow * d * 0.94 : d);
+    d = Math.max(d, 0.8);
+
+    const cp = Math.cos(pitch);
     const pos = cam.position.set(
       this.focus.x + Math.sin(this.yaw) * cp * d,
-      this.focus.y + Math.sin(this.pitch) * d,
+      this.focus.y + Math.sin(pitch) * d,
       this.focus.z - Math.cos(this.yaw) * cp * d,
     );
     // Never under the sand or the water.
     let floor = -10;
-    try { floor = Math.max(sim.groundAt(pos.x, pos.z), sim.sea.level) + 0.25; } catch { /* */ }
+    try { floor = Math.max(sim.groundAt(pos.x, pos.z), sim.sea.level) + 0.35; } catch { /* */ }
     if (pos.y < floor) pos.y = floor;
     cam.lookAt(this.focus);
     if (this.shakeAmt > 0.001) {

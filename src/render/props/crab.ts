@@ -21,7 +21,7 @@ import {
 const SHELL = 0.14;
 
 /** A spiral shell with a colour function; mouth faces forward (+z) and down, spire back and up. */
-function spiralShell(color: (t: number, phi: number, th: number) => number[], bump?: (t: number, phi: number, th: number) => number, fin: "gloss" | "pearl" | "glaze" = "gloss"): THREE.Group {
+function spiralShell(color: (t: number, phi: number, th: number) => number[], bump?: (t: number, phi: number, th: number) => number, fin: "gloss" | "pearl" | "glaze" | "satin" = "gloss"): THREE.Group {
   const b = new Builder();
   const turns = 4.2;
   const g = shellSurface({ turns, growth: 2.6, coil: 0.8, drop: 1.25, squash: 1.05, seg: 130, ring: 20, bump });
@@ -41,14 +41,16 @@ function spiralShell(color: (t: number, phi: number, th: number) => number[], bu
 function makeShell(id: CrabShellId): THREE.Group {
   switch (id) {
     case "spiral": {
-      // Cream with bold caramel whorls that follow the coil, and a rosy mouth.
-      const cream = rgb(0xf6dfbd), caramel = rgb(0xc8682a), brown = rgb(0x7e3a1a), rose = rgb(0xffb49a);
+      // Warm caramel with cream zigzag flames running across each whorl, a dark seam where the
+      // whorls meet, and a rosy mouth. Satin, so the pattern is not lost in a white sheen.
+      const cream = rgb(0xfbe6c4), caramel = rgb(0xc9682a), brown = rgb(0x6e3216), rose = rgb(0xff9f86);
       return spiralShell((t, phi, th) => {
-        let c = mix(cream, caramel, sstep(-0.2, 0.2, Math.sin(phi * 2 - 0.6)));
-        c = mix(c, brown, sstep(0.55, 0.85, Math.sin(th * 3 + phi * 0.5)) * 0.7);
-        c = mix(c, rose, sstep(0.93, 1, t) * 0.8);
+        const zig = Math.sin(th * 5 + Math.sin(phi * 3) * 1.1);
+        let c = mix(caramel, cream, sstep(0.25, 0.45, zig));
+        c = mix(c, brown, sstep(0.75, 0.95, Math.cos(phi)) * 0.8);
+        c = mix(c, rose, sstep(0.93, 1, t) * 0.85);
         return shade(c, 0.94 + 0.08 * Math.sin(t * 140));
-      });
+      }, undefined, "satin");
     }
     case "striped": {
       const white = rgb(0xf6efe4), red = rgb(0xc8442f), navy = rgb(0x2a3558);
@@ -60,15 +62,16 @@ function makeShell(id: CrabShellId): THREE.Group {
     case "pearly":
       return spiralShell((t, phi, th) => mix(mix(rgb(0xf7efe6), rgb(0xe6d2e6), sat(Math.sin(phi * 2) * 0.5 + 0.5)), rgb(0xd2e2ee), sat(Math.sin(th * 1.5) * 0.5) * 0.6), undefined, "pearl");
     case "crown": {
-      // A royal shell: gold with ruby bands and knobbly crown points round each whorl.
-      const gold = rgb(0xf2b62a), deepGold = rgb(0xb06a12), ruby = rgb(0xc0163e);
+      // A royal shell: gold whorls with a darker band at each seam, and a ruby on every crown point.
+      const gold = rgb(0xf4bd2e), deepGold = rgb(0xa8600e), ruby = rgb(0xc4103a);
+      const knob = (phi: number, th: number) => Math.pow(Math.max(0, Math.sin(th * 4)), 6) * Math.pow(Math.max(0, Math.sin(phi + 0.7)), 4);
       return spiralShell(
         (t, phi, th) => {
-          let c = mix(gold, deepGold, sat(Math.sin(phi * 2) * 0.5 + 0.3));
-          c = mix(c, ruby, sstep(0.75, 0.9, Math.sin(phi * 1.5 + 0.5)));
-          return c;
+          let c = mix(gold, deepGold, sstep(0.55, 0.95, Math.cos(phi)) * 0.85);
+          c = shade(c, 0.9 + 0.12 * Math.sin(th * 4));
+          return mix(c, ruby, sstep(0.06, 0.2, knob(phi, th)));
         },
-        (t, phi, th) => 1 + 0.6 * Math.pow(Math.max(0, Math.sin(th * 4)), 6) * Math.pow(Math.max(0, Math.sin(phi + 0.7)), 4),
+        (t, phi, th) => 1 + 0.6 * knob(phi, th),
         "glaze",
       );
     }
@@ -299,13 +302,16 @@ export interface Crab {
   dispose(): void;
 }
 
-const WALK = 0.13, RUN = 0.34;
+/** The crab at toy scale: big enough to read from the play camera, not a monster. */
+const CS = 1.6;
+const WALK = 0.13 * CS, RUN = 0.34 * CS;
 const EDGE = HALF - 0.45;
 
 export function createCrab(ctx: RenderCtx): Crab {
   const rig = buildRig();
   const group = new THREE.Group();
   group.name = "hermitCrab";
+  rig.root.scale.setScalar(CS);
   group.add(rig.root);
   group.visible = false;
 
@@ -318,7 +324,7 @@ export function createCrab(ctx: RenderCtx): Crab {
   let x = 0, z = -HALF * 0.45, y = 0, heading = 0;
   let mode: Mode = "pause";
   let modeT = 0, modeDur = 1;
-  let tx = 0, tz = 0, lookX = 0, lookZ = 0, arriveDist = 0.05;
+  let tx = 0, tz = 0, lookX = 0, lookZ = 0, arriveDist = 0.05 * CS;
   let speed = 0, gait = 0;
   let hide = 0; // 0 out .. 1 fully in the shell
   let nextScratch = 20 + Math.random() * 20;
@@ -340,7 +346,7 @@ export function createCrab(ctx: RenderCtx): Crab {
   };
   const inBounds = (px: number, pz: number) => Math.abs(px) < EDGE && Math.abs(pz) < EDGE;
   const slope = (px: number, pz: number) => {
-    const e = 0.04;
+    const e = 0.04 * CS;
     return Math.hypot(ground(px + e, pz) - ground(px - e, pz), ground(px, pz + e) - ground(px, pz - e)) / (2 * e);
   };
   const wetNear = (px: number, pz: number, r: number) => {
@@ -357,19 +363,19 @@ export function createCrab(ctx: RenderCtx): Crab {
       if (t.state === "buried" || t.state === "gone") continue;
       const d = thingDef(t.kind);
       if (d.cls === "light" || d.cls === "float") continue;
-      const r = d.radius * t.scale + 0.05;
+      const r = d.radius * t.scale + 0.05 * CS;
       if ((px - t.x) ** 2 + (pz - t.z) ** 2 < r * r) return true;
     }
     return false;
   };
   const good = (px: number, pz: number) =>
-    inBounds(px, pz) && !wetNear(px, pz, 0.25) && slope(px, pz) < 0.85 && !blocked(px, pz)
+    inBounds(px, pz) && !wetNear(px, pz, 0.25 * CS) && slope(px, pz) < 0.85 && !blocked(px, pz)
     && moistAt(px, pz) < 0.6 && ground(px, pz) > sim().sea.level + 0.06;
 
   function setMode(m: Mode, dur = 1) {
     mode = m; modeT = 0; modeDur = dur; stuck = 0;
   }
-  function walkTo(px: number, pz: number, then: Mode, dist = 0.05) {
+  function walkTo(px: number, pz: number, then: Mode, dist = 0.05 * CS) {
     tx = px; tz = pz; afterArrive = then; arriveDist = dist;
     setMode("goto", 30);
   }
@@ -387,15 +393,15 @@ export function createCrab(ctx: RenderCtx): Crab {
     if (mode === "hide" || mode === "flee" || !on) return;
     const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz) || 1;
     if (d > 4.5) return; // too far to notice
-    const r = radius + 0.1;
+    const r = radius + 0.1 * CS;
     let sx = px + (dx / d) * r, sz = pz + (dz / d) * r;
     if (!inBounds(sx, sz)) { sx = clamp(sx, -EDGE, EDGE); sz = clamp(sz, -EDGE, EDGE); }
     lookX = px; lookZ = pz;
-    walkTo(sx, sz, "inspect", 0.06);
+    walkTo(sx, sz, "inspect", 0.06 * CS);
   }
   function scratchAt(px: number, pz: number) {
     lookX = px; lookZ = pz + 0.001;
-    walkTo(px + 0.06, pz - 0.05, "scratch", 0.05);
+    walkTo(px + 0.06 * CS, pz - 0.05 * CS, "scratch", 0.05 * CS);
   }
   function buriedTreasure(): Thing | null {
     let best: Thing | null = null, bd = Infinity;
@@ -431,7 +437,7 @@ export function createCrab(ctx: RenderCtx): Crab {
         return;
       }
       if (e.mood === "curious" && e.x !== undefined && e.z !== undefined) { inspect(e.x, e.z, 0.1); return; }
-      if (e.x !== undefined && e.z !== undefined) walkTo(clamp(e.x, -EDGE, EDGE), clamp(e.z, -EDGE, EDGE), "pause", 0.06);
+      if (e.x !== undefined && e.z !== undefined) walkTo(clamp(e.x, -EDGE, EDGE), clamp(e.z, -EDGE, EDGE), "pause", 0.06 * CS);
     }),
   ];
 
@@ -480,7 +486,7 @@ export function createCrab(ctx: RenderCtx): Crab {
     modeT += dt;
     speed = 0;
     // Water comes first: run uphill.
-    if (mode !== "hide" && mode !== "flee" && wetNear(x, z, 0.35)) {
+    if (mode !== "hide" && mode !== "flee" && wetNear(x, z, 0.35 * CS)) {
       let bx = x, bz = z - 1, best = -Infinity;
       for (let k = 0; k < 12; k++) {
         const a = (k / 12) * Math.PI * 2;
@@ -514,8 +520,8 @@ export function createCrab(ctx: RenderCtx): Crab {
       }
       case "flee": {
         const left = steerTo(tx, tz, dt, RUN);
-        if (left < 0.08 || modeT > modeDur || stuck > 0.6) {
-          if (wetNear(x, z, 0.35) && modeT < 12) { modeT = Math.min(modeT, modeDur - 1); stuck = 0; heading += Math.PI * 0.5; }
+        if (left < 0.08 * CS || modeT > modeDur || stuck > 0.6) {
+          if (wetNear(x, z, 0.35 * CS) && modeT < 12) { modeT = Math.min(modeT, modeDur - 1); stuck = 0; heading += Math.PI * 0.5; }
           else setMode("pause", 0.5);
         }
         break;
@@ -632,7 +638,7 @@ export function createCrab(ctx: RenderCtx): Crab {
       const wantRoll = Math.atan2(ground(x + fz * e, z - fx * e) - ground(x - fz * e, z + fx * e), 2 * e);
       pitch += (wantPitch - pitch) * Math.min(1, dt * 8);
       roll += (wantRoll - roll) * Math.min(1, dt * 8);
-      rig.root.position.set(x, y + 0.002, z);
+      rig.root.position.set(x, y + 0.002 * CS, z);
       rig.root.rotation.set(pitch, heading, roll, "YXZ");
     },
     dispose() {

@@ -9,11 +9,13 @@ import type { World } from "./world";
 import { CAPILLARY_HEIGHT, SLIDE_LAYER } from "./params";
 
 // ---- Feel: rates at strength 1 ------------------------------------------------------------
+// Toy scale (TOY = 2): pour, drip, rake and finger work at twice life size, so a poured heap
+// rises as fast under a brush twice as wide and grooves span whole 4 cm cells.
 
 /** Scoop: metres dug per second at the brush centre. */
 const SCOOP_RATE = 0.32;
 /** Pour: sand poured per second (m³), and how spread the heap is (fraction of the radius) for dry and wet sand. */
-const POUR_RATE = 0.006;
+const POUR_RATE = 0.02;
 const POUR_SPREAD_DRY = 0.38;
 const POUR_SPREAD_WET = 0.34;
 /** Pat: how fast it packs (per second) and how much it flattens (diffusion per second). */
@@ -35,13 +37,13 @@ const WATER_LEAVE = 0.006;
 /** Drip: drops per second (at strength 0 and the extra at 1), and a drop's peak height (m). */
 const DRIP_DROPS = 6;
 const DRIP_DROPS_MORE = 10;
-const DRIP_PEAK = 0.017;
+const DRIP_PEAK = 0.03;
 /** Rake: metres per second the tines cut, how deep the grooves get (m). */
 const RAKE_RATE = 0.25;
-const RAKE_DEPTH = 0.014;
+const RAKE_DEPTH = 0.02;
 /** Finger: metres per second, groove depth (m). */
 const FINGER_RATE = 0.35;
-const FINGER_DEPTH = 0.03;
+const FINGER_DEPTH = 0.05;
 
 const EMPTY: BrushResult = { taken: 0, takenMoist: 0, placed: 0 };
 
@@ -488,7 +490,7 @@ function watering(b: Ctx): BrushResult {
       const wgt = soft(q) * 1.4;
       if (wgt <= 0) continue;
       W.moist[k] += (1 - W.moist[k]) * Math.min(1, wet * wgt);
-      if (W.moist[k] > 0.85) W.water[k] += leave * wgt;
+      if (W.moist[k] > 0.85) W.addWater(k, leave * wgt);
     }
   }
   W.markDirty(rc.i0, rc.j0, rc.i1, rc.j1);
@@ -589,7 +591,7 @@ function rake(b: Ctx): BrushResult {
 
 function finger(b: Ctx): BrushResult {
   const W = b.W;
-  const half = clamp(b.r * 0.6, 0.6 * CELL, 0.045);
+  const half = clamp(b.r * 0.6, 0.6 * CELL, 0.09);
   const lipOut = half + 1.7 * CELL;
   const alongMax = Math.max(b.r, 0.75 * CELL);
   const rc = rectAround(b.x, b.z, lipOut + alongMax);

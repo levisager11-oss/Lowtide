@@ -1,5 +1,6 @@
 // One set of uniform objects shared by every Lowtide material: updated once per frame, seen by all.
 import * as THREE from "three";
+import { DARKNESS } from "./lights";
 
 const v3 = () => ({ value: new THREE.Vector3() });
 const col = () => ({ value: new THREE.Color() });
@@ -48,6 +49,11 @@ export function createShared() {
     uPropShadowMatrix: { value: new THREE.Matrix4() },
     uPropShadowOn: num(0),
     uPropShadowTexel: { value: new THREE.Vector2(1 / 1024, 1 / 1024) },
+    // The wide cascade: the scenery around the plot (the hut, trees), redrawn only when needed.
+    uPropShadow2: { value: null as THREE.Texture | null },
+    uPropShadowMatrix2: { value: new THREE.Matrix4() },
+    uPropShadowOn2: num(0),
+    uPropShadowTexel2: { value: new THREE.Vector2(1 / 1024, 1 / 1024) },
     // Sand.
     uSandDry: col(),
     uSandDamp: col(),
@@ -55,6 +61,7 @@ export function createShared() {
     uSandSpeck: col(),
     uGrain: num(1),
     uGlitter: num(1),
+    uSheen: num(0),
     uGlitterTint: col(),
     uCursor: { value: new THREE.Vector4() },
     uCursorColor: { value: new THREE.Color(1, 1, 1) },
@@ -76,7 +83,11 @@ export function createShared() {
     // Warm point lights (see lights.ts).
     uLightPos: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
     uLightCol: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
-    uLightAmt: num(0),
+    // Things standing on the sand nearest the camera's focus (see index.ts): x, z, footprint
+    // radius (m), height (m); w <= 0: unused. For contact shading on the sand and foam rings in water.
+    uThings: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
+    // The shared darkness (0 bright day .. 1 night): the same object as DARKNESS in lights.ts.
+    uLightAmt: DARKNESS,
   };
 }
 

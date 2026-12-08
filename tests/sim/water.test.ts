@@ -78,6 +78,64 @@ describe("water", { timeout: 120_000 }, () => {
     expect(most).toBeGreaterThan(0.003);
   });
 
+  it("a narrow trench (three sand cells wide) carries the sea inland and drains when the tide goes out", () => {
+    const r = rig();
+    // A 12 cm wide channel with a level floor 12 cm under the coming sea level, cut up the beach.
+    const i = N >> 1;
+    const j0 = cellAt(0, zAtHeight(r, -0.1)) >> 8, j1 = cellAt(0, zAtHeight(r, -0.3)) >> 8;
+    for (let j = j0; j <= j1; j++) {
+      for (let d = -4; d <= 4; d++) {
+        const k = j * N + i + d;
+        if (Math.abs(d) <= 1) r.W.ground[k] = Math.min(r.W.ground[k], -0.37);
+        // Its banks are damp and pressed, as a trench brush leaves them (dry sand would run in).
+        r.W.pack[k] = 0.9; r.W.moist[k] = 0.6; r.W.activate(k);
+      }
+    }
+    r.W.markDirty(i - 4, j0, i + 4, j1);
+    r.sim.setSea({ level: -0.25, rate: 0.05 });
+    run(r.sim, 20);
+    // The channel carries water inland past where the sea stops on the open beach beside it (the
+    // sea scours and slumps its floor into a ramp as it comes in, as a real one does).
+    const inChannel = () => {
+      let reach = 0, vol = 0;
+      for (let j = j0; j <= j1; j++) {
+        const k = j * N + i;
+        vol += r.W.water[k];
+        if (r.W.water[k] > 0.01 && r.W.water[k - 5] === 0 && r.W.water[k + 5] === 0) reach++;
+      }
+      return { reach, vol };
+    };
+    const full = inChannel();
+    expect(full.reach).toBeGreaterThanOrEqual(5); // at least 20 cm inland of the beach's waterline
+    r.sim.setSea({ level: -0.42, rate: 0.05 });
+    run(r.sim, 30);
+    expect(inChannel().vol).toBeLessThan(full.vol * 0.5);
+    expect(badNumber(r.sim, r.W)).toBeNull();
+  });
+
+  it("a wall one sand cell thick holds water back", () => {
+    const r = rig();
+    // A dry basin 0.8 m by 0.4 m, 20 cm deep, split by a one-cell wall; water poured into one half.
+    const c = cellAt(0, -2), i0 = (c & (N - 1)) - 10, j0 = (c >> 8) - 5;
+    for (let j = j0; j < j0 + 10; j++) for (let i = i0; i < i0 + 20; i++) {
+      const k = j * N + i;
+      r.W.ground[k] = i === i0 + 10 ? r.W.base[k] + 0.02 : r.W.base[k] - 0.2;
+      r.W.pack[k] = 1; r.W.moist[k] = 0.6;
+    }
+    // The wall runs on past the basin's ends, where its sides slump in.
+    for (let j = j0 - 4; j < j0 + 14; j++) { const k = j * N + i0 + 10; r.W.ground[k] = r.W.base[k] + 0.02; r.W.pack[k] = 1; r.W.moist[k] = 0.6; }
+    r.W.markDirty(i0, j0 - 4, i0 + 19, j0 + 13);
+    let poured = 0;
+    for (let j = j0; j < j0 + 10; j++) for (let i = i0; i < i0 + 10; i++) { r.W.addWater(j * N + i, 0.12); poured += 0.12; }
+    // (Soaked through, sand this thin sags within seconds: look while it still stands.)
+    run(r.sim, 1.5);
+    let left = 0, right = 0;
+    for (let j = j0; j < j0 + 10; j++) for (let i = i0; i < i0 + 10; i++) { left += r.W.water[j * N + i]; right += r.W.water[j * N + i + 11]; }
+    expect(right).toBeLessThan(0.01 * poured);
+    expect(left).toBeGreaterThan(0.75 * poured);
+    expect(badNumber(r.sim, r.W)).toBeNull();
+  });
+
   it("the sides let the sea in where the beach outside is under water", () => {
     const r = rig();
     r.sim.setSea({ level: 0.05, rate: 0.05 });

@@ -60,7 +60,7 @@ function patch(shader: THREE.WebGLProgramParametersWithUniforms, u: Record<strin
       // Molded sand, like the packed sand of the plot: a touch darker than dry, wetter at the
       // foot where it wicks water up, and soaked up to the waterline when it stands in water.
       float damp = 0.22 + 0.3 * (1.0 - smoothstep(0.0, 0.05, vSandPos.y));
-      float soaked = 1.0 - smoothstep(uWaterY + 0.005, uWaterY + 0.045, vSandWorldY);
+      float soaked = 1.0 - smoothstep(uWaterY + 0.01, uWaterY + 0.09, vSandWorldY);
       vec3 sand = mix(uSandDry, uSandWet, max(damp, soaked));
       // Grain: gentle, the same calm grain as the beach; thin layers like a cut through a mold.
       float g1 = sHash(floor(vSandPos * 900.0));

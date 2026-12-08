@@ -112,12 +112,12 @@ export function beachGeometry(beach: BeachId, M: number, coarse: boolean): THREE
 
 /** The far sea: a grid fine near the shore, coarse out to the horizon, with the bed height per vertex. */
 export function seaGeometry(beach: BeachId, coarse: boolean): THREE.BufferGeometry {
-  const k = coarse ? 1.8 : 1;
+  const k = coarse ? 2.6 : 1;
   const near = HALF + 14;
-  const xr = [0, ...grow(0, near, 0.22 * k, 1.0), ...grow(near, 3000, 0.22 * k * 1.5, coarse ? 1.11 : 1.07)];
+  const xr = [0, ...grow(0, near, 0.22 * k, 1.0), ...grow(near, 3000, 0.22 * k * 1.5, coarse ? 1.13 : 1.07)];
   const xs = [...xr.slice(1).map((x) => -x).reverse(), ...xr];
   const z0 = HALF - 7;
-  const zs = [z0, ...grow(z0, HALF + 4, 0.14 * k, 1.0), ...grow(HALF + 4, HALF + 3000, 0.14 * k * 1.3, coarse ? 1.09 : 1.055)];
+  const zs = [z0, ...grow(z0, HALF + 4, 0.14 * k, 1.0), ...grow(HALF + 4, HALF + 3000, 0.14 * k * 1.3, coarse ? 1.11 : 1.055)];
   const nx = xs.length, nz = zs.length;
   const pos = new Float32Array(nx * nz * 3);
   const bed = new Float32Array(nx * nz);
@@ -178,8 +178,9 @@ export function createTerrain(u: Shared): Terrain {
       if (key === built) return;
       const qualityChanged = built.slice(-1) !== String(q);
       built = key;
-      // The plot's mesh is finer than the 4 cm grid on medium and high: it follows the smoothed ground.
-      const M = q === 0 ? 128 : q === 1 ? 384 : 512;
+      // The plot's mesh: the 4 cm grid itself on medium (the fragment shader takes its normal from
+      // the smoothed ground, so shapes stay round), finer on high for crisper silhouettes, half on low.
+      const M = q === 0 ? 128 : q === 1 ? 256 : 512;
       const MW = q === 0 ? 128 : 256;
       const t0 = performance.now();
       plot.geometry.dispose(); plot.geometry = plotGeometry(M);

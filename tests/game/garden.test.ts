@@ -52,7 +52,8 @@ describe("the garden", () => {
   it("dresses the ready-made castles with garden things", () => {
     const used = new Set<string>();
     for (const pick of PICKS) {
-      const b = new Proxy({}, { get: (_t, name) => (name === "ring" ? () => [] : name === "thing" ? (k: string) => { used.add(k); return 0; } : () => 0) }) as unknown as Builder;
+      const sim = { moldInfo: () => ({ radius: 0.32, height: 0.6, volume: 0.13 }) };
+      const b = new Proxy({}, { get: (_t, name) => (name === "sim" ? sim : name === "ring" ? () => [] : name === "thing" ? (k: string) => { used.add(k); return 0; } : () => 0) }) as unknown as Builder;
       pick.build(b);
     }
     expect(GARDEN.filter((k) => used.has(k)).length).toBeGreaterThanOrEqual(10);

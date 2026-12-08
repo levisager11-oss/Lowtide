@@ -134,13 +134,14 @@ function demoCastle(cx: number, cz: number, withWall = true) {
   const brush = (kind: BrushKind, x: number, z: number, r: number, dx = 0, dz = 0, s = 1) =>
     sim.brush({ kind, x, z, radius: r, strength: s, dt: 1 / 30, dirX: dx, dirZ: dz, carried: Infinity, carriedMoist: 0.6 });
   sim.beginStroke();
-  sim.stamp({ mold: "keep", x: cx, z: cz, rot: 0, scale: 1.2, carried: Infinity });
-  for (const [dx, dz] of [[-0.5, 0.3], [0.5, 0.3]]) {
-    sim.stamp({ mold: "bucket", x: cx + dx, z: cz + dz, rot: 0, scale: 1.2, carried: Infinity });
-    sim.stamp({ mold: "bucket", x: cx + dx, z: cz + dz, rot: 0, scale: 1.0, carried: Infinity });
-  }
-  if (withWall) for (let x = -0.8; x <= 0.8; x += 0.04) brush("wall", cx + x, cz + 0.75, 0.12, 1, 0);
-  for (let x = -0.9; x <= 0.9; x += 0.04) brush("trench", cx + x, cz + 1.0, 0.12, 1, 0);
+  // Toy scale: the keep is about 1 m across, the bucket towers 0.62 m.
+  sim.stamp({ mold: "keep", x: cx, z: cz, rot: 0, scale: 1, carried: Infinity });
+  sim.stamp({ mold: "square", x: cx, z: cz, rot: 0, scale: 1, carried: Infinity });
+  sim.stamp({ mold: "spire", x: cx, z: cz, rot: 0, scale: 1, carried: Infinity });
+  for (const [dx, dz] of [[-0.95, 0.55], [0.95, 0.55]]) sim.stamp({ mold: "bucket", x: cx + dx, z: cz + dz, rot: 0, scale: 1, carried: Infinity });
+  sim.stamp({ mold: "wallblock", x: cx, z: cz + 0.75, rot: 0, scale: 1, carried: Infinity });
+  if (withWall) for (let x = -1.4; x <= 1.4; x += 0.04) brush("wall", cx + x, cz + 1.35, 0.2, 1, 0);
+  for (let x = -1.5; x <= 1.5; x += 0.04) brush("trench", cx + x, cz + 1.75, 0.2, 1, 0);
   sim.endStroke();
 }
 

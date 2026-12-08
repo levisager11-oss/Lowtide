@@ -35,7 +35,9 @@ export function run(sim: Sim, seconds: number): void {
 /** All sand on the plot (m³): the ground above the bed plus sand the water is carrying. */
 export function sandVolume(W: World): number {
   let v = 0;
-  for (let k = 0; k < N * N; k++) v += W.ground[k] - W.bed[k] + W.sed[k];
+  for (let k = 0; k < N * N; k++) v += W.ground[k] - W.bed[k];
+  // Carried sand is kept per water cell (four sand cells).
+  for (let k = 0; k < W.sed.length; k++) v += 4 * W.sed[k];
   return v * CELL * CELL;
 }
 
@@ -45,7 +47,7 @@ export function badNumber(sim: Sim, W: World): string | null {
     const a = arr as Float32Array;
     for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) return `${name}[${i}]`;
   }
-  for (const name of ["u", "w", "sed", "undercut"] as const) {
+  for (const name of ["u", "w", "sed", "hv", "eta", "undercut"] as const) {
     const a = W[name];
     for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) return `${name}[${i}]`;
   }

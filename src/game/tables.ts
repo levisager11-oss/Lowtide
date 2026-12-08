@@ -1,11 +1,23 @@
 // Every balance number of the game in one place, a line each on what it does, so they can be
 // tuned against the real simulation without hunting through the logic.
 import type { BeachId, BrushKind, ThingKind, Rarity } from "../core/catalog";
+import { LITRE, TOY } from "../core/constants";
+
+// ---- Toy scale ------------------------------------------------------------------------------
+// The plot is a miniature at TOY times life size (see constants.ts). Players see life-size
+// amounts: a bucket tower is "30 cm" and takes "16 litres", as a real one would, although in the
+// plot's metres it is TOY times taller and holds TOY³ times the sand. Every number shown to
+// players and every balance number in litres or centimetres below is in these life-size units.
+
+/** Plot m³ of sand (or water) per litre shown. */
+export const TOY_LITRE = LITRE * TOY ** 3;
+/** Plot metres per centimetre shown. */
+export const TOY_CM = 0.01 * TOY;
 
 // ---- Tools ---------------------------------------------------------------------------------
 
 export interface BrushFeel {
-  /** Radius (m) at brush size 0 and 1. */
+  /** Radius (m, life size: times TOY in the plot) at brush size 0 and 1. */
   rMin: number;
   rMax: number;
   /** 0..1 how hard the tool works (passed to the sim as strength). */
@@ -16,24 +28,24 @@ export interface BrushFeel {
 
 /** How each brush feels. Radius comes from the player's size setting between rMin and rMax. */
 export const BRUSH_FEEL: Record<BrushKind, BrushFeel> = {
-  scoop: { rMin: 0.08, rMax: 0.3, strength: 0.8, still: 1 },    // digs into the bucket, also while held still
-  pour: { rMin: 0.06, rMax: 0.24, strength: 0.75, still: 1 },    // pours a heap where the finger rests
-  pat: { rMin: 0.1, rMax: 0.4, strength: 0.7, still: 1 },        // packing works on the spot
-  smooth: { rMin: 0.1, rMax: 0.45, strength: 0.6, still: 0.6 },
-  carve: { rMin: 0.02, rMax: 0.08, strength: 0.9, still: 0.5 },  // a sharp blade: mostly by moving
-  level: { rMin: 0.15, rMax: 0.6, strength: 0.7, still: 0.7 },
-  trench: { rMin: 0.04, rMax: 0.14, strength: 0.8, still: 0.4 },
-  wall: { rMin: 0.05, rMax: 0.18, strength: 0.8, still: 0.6 },
-  water: { rMin: 0.12, rMax: 0.45, strength: 0.6, still: 1 },
-  drip: { rMin: 0.025, rMax: 0.08, strength: 0.7, still: 1 },    // drips stack best while still
-  rake: { rMin: 0.15, rMax: 0.5, strength: 0.5, still: 0 },      // only combs while moving
-  finger: { rMin: 0.012, rMax: 0.03, strength: 0.8, still: 0 },
+  scoop: { rMin: 0.08 * TOY, rMax: 0.3 * TOY, strength: 0.8, still: 1 },    // digs into the bucket, also while held still
+  pour: { rMin: 0.06 * TOY, rMax: 0.24 * TOY, strength: 0.75, still: 1 },    // pours a heap where the finger rests
+  pat: { rMin: 0.1 * TOY, rMax: 0.4 * TOY, strength: 0.7, still: 1 },        // packing works on the spot
+  smooth: { rMin: 0.1 * TOY, rMax: 0.45 * TOY, strength: 0.6, still: 0.6 },
+  carve: { rMin: 0.02 * TOY, rMax: 0.08 * TOY, strength: 0.9, still: 0.5 },  // a sharp blade: mostly by moving
+  level: { rMin: 0.15 * TOY, rMax: 0.6 * TOY, strength: 0.7, still: 0.7 },
+  trench: { rMin: 0.04 * TOY, rMax: 0.14 * TOY, strength: 0.8, still: 0.4 },
+  wall: { rMin: 0.05 * TOY, rMax: 0.18 * TOY, strength: 0.8, still: 0.6 },
+  water: { rMin: 0.12 * TOY, rMax: 0.45 * TOY, strength: 0.6, still: 1 },
+  drip: { rMin: 0.025 * TOY, rMax: 0.08 * TOY, strength: 0.7, still: 1 },    // drips stack best while still
+  rake: { rMin: 0.15 * TOY, rMax: 0.5 * TOY, strength: 0.5, still: 0 },      // only combs while moving
+  finger: { rMin: 0.012 * TOY, rMax: 0.03 * TOY, strength: 0.8, still: 0 },
 };
 
 /** Seconds without movement after which the stroke counts as "still" (direction 0, 0). */
 export const STILL_AFTER = 0.12;
 /** For game:stroke's amount: sand volume (m³) per m² of brush per second that counts as "full". */
-export const STROKE_FULL_RATE = 0.05;
+export const STROKE_FULL_RATE = 0.05 * TOY;
 
 /** Upgrades that change how tools feel. */
 export const SPADE_RADIUS = 1.25;  // "upgrade:spade": scoop's biggest radius times this
@@ -87,8 +99,8 @@ export const TIDE = {
   clockStep: 15,
   clockMin: 150,
   /** Highest still-water level for forecast height 0 and 1 (m); DESIGN: +0.1 at tide 1, ~0.75 at the top. */
-  peakLow: 0.1,
-  peakHigh: 0.75,
+  peakLow: 0.15,
+  peakHigh: 1.05,
   /** Forecast height: start, rise per tide, random wobble. Reaches 1 around tide 12. */
   height0: 0,
   heightStep: 0.085,
@@ -114,7 +126,7 @@ export const TIDE = {
   peakAt: 0.62,
   holdUntil: 0.9,
   /** Wave power: base + chop share, and how much a set's last wave adds. Capped at waveMax. */
-  wavePower: 0.28,
+  wavePower: 0.36,
   waveChop: 0.6,
   setGrowth: 0.18,
   waveMax: 1.15,
@@ -132,7 +144,7 @@ export const TIDE = {
   /** After the flag falls: seconds to watch before the result shows. */
   fallDelay: 2.5,
   /** Water depth (m) at the flag that counts as "the flag got wet". */
-  wet: 0.015,
+  wet: 0.015 * TOY,
 };
 
 /** The sea at rest (title screen, building, free build). */
@@ -190,7 +202,7 @@ export const WASHED = { min: 1, max: 3 };
 /** Chance that one of the finds of a round is a bottle. */
 export const BOTTLE_CHANCE = 0.14;
 /** Depth (m) treasures are buried at. */
-export const BURY_DEPTH = [0.04, 0.12];
+export const BURY_DEPTH = [0.04 * TOY, 0.12 * TOY];
 /** Seconds between the crab's scratching at a buried treasure (random in this range). */
 export const CRAB_DIG_EVERY = [25, 45];
 

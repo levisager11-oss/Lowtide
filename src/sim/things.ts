@@ -10,6 +10,7 @@ import { THINGS, type ThingClass, type ThingDef, type ThingKind } from "../core/
 import type { Thing, ThingSpec, ThingState } from "../core/contracts";
 import type { World } from "./world";
 import { groundAtW, sampleField } from "./queries";
+import { rebuildWaterSolid } from "./water";
 
 export class SimThing implements Thing {
   readonly id: number;
@@ -53,7 +54,7 @@ export function cloneThing(t: SimThing): SimThing {
 
 /** Sand in a piece (m³) at scale 1; returned to the beach when it crumbles. */
 export function pieceVolume(kind: ThingKind, scale: number): number {
-  const base = kind === "arch" ? 0.016 : kind === "bridge" ? 0.02 : (THINGS[kind] as ThingDef).radius * (THINGS[kind] as ThingDef).height * 0.08;
+  const base = kind === "arch" ? 0.128 : kind === "bridge" ? 0.16 : (THINGS[kind] as ThingDef).radius * (THINGS[kind] as ThingDef).height * 0.08;
   return base * scale * scale * scale;
 }
 
@@ -168,7 +169,8 @@ export function rebuildSolid(W: World): void {
     }
   }
   // Water can't stand inside a rock.
-  if (any) for (let k = 0; k < solid.length; k++) if (solid[k] && W.water[k] > 0) { W.water[k] = 0; W.sed[k] = 0; }
+  if (any) for (let k = 0; k < solid.length; k++) if (solid[k] && W.water[k] > 0) W.addWater(k, -W.water[k]);
+  rebuildWaterSolid(W);
   W.wakeWater();
 }
 
@@ -224,14 +226,15 @@ function look(W: World, x: number, z: number): Here {
 function burial(W: World, t: SimThing, g: number): boolean {
   const ht = t.def.height * t.scale;
   if (t.state === "buried") {
-    if (g <= t.y + ht * 0.45) {
+    // Dug down to within a few centimetres of its base (or half its height, for small things).
+    if (g <= t.y + Math.min(ht * 0.45, 0.06)) {
       t.state = "ok";
       t.y = Math.min(t.y, g);
       tell(W, t, "unearthed");
     }
     return true;
   }
-  if ((t.state === "ok" || t.state === "fallen") && g > t.y + Math.max(0.012, ht * 0.65)) {
+  if ((t.state === "ok" || t.state === "fallen") && g > t.y + Math.max(0.024, ht * 0.65)) {
     t.state = "buried";
     t.vx = t.vz = 0;
     tell(W, t, "buried");
@@ -240,6 +243,10 @@ function burial(W: World, t: SimThing, g: number): boolean {
   return false;
 }
 
+/** Sand lost from round a stake's foot before it falls (m), and the h·u² of water that knocks it over. */
+const STAKE_LOST = 0.12;
+const STAKE_PULL = 0.06;
+
 function stake(W: World, t: SimThing, dt: number): void {
   if (t.state === "fallen" || t.state === "floating") { loose(W, t, dt, false); fallTilt(t, dt); return; }
   const at = look(W, t.x, t.z);
@@ -247,8 +254,9 @@ function stake(W: World, t: SimThing, dt: number): void {
   // Sand going from under it makes it lean, then fall; so does deep fast water.
   const lost = t.plantY - at.g;
   const pull = at.h * at.sp * at.sp;
-  t.tilt = clamp(lost / 0.06, 0, 1) * 0.25;
-  if (lost > 0.06 || pull > 0.035) {
+  // Toy scale: stakes are planted about 12 cm deep and stand twice as tall as life size.
+  t.tilt = clamp(lost / STAKE_LOST, 0, 1) * 0.25;
+  if (lost > STAKE_LOST || pull > STAKE_PULL) {
     t.state = "fallen";
     const dir = at.sp > 0.2 ? Math.atan2(at.uz, at.ux) : downhill(W, t.x, t.z);
     t.tiltDir = dir;
@@ -274,11 +282,12 @@ function loose(W: World, t: SimThing, dt: number, floats: boolean): void {
   const moving = t.state === "floating";
   if (floats) {
     // Floats ride the surface once the water is deep enough.
-    if (!moving && at.h > ht * 0.5 + 0.008) { t.state = "floating"; tell(W, t, "floated"); }
-    else if (moving && at.h < ht * 0.35) { t.state = rest; t.vx = t.vz = 0; tell(W, t, "stranded"); }
+    if (!moving && at.h > ht * 0.35 + 0.012) { t.state = "floating"; tell(W, t, "floated"); }
+    else if (moving && at.h < ht * 0.12 + 0.008) { t.state = rest; t.vx = t.vz = 0; tell(W, t, "stranded"); }
   } else {
     // Light things are rolled along once the flow is fast enough for their size.
-    const need = 0.3 + 1.8 * def.radius * t.scale;
+    // Water speed is life size while the things are toys, so a toy twice as big rolls as easily as the real one.
+    const need = 0.3 + 0.9 * def.radius * t.scale;
     if (!moving && at.h > Math.max(0.006, ht * 0.25) && at.sp > need) { t.state = "floating"; tell(W, t, "floated"); }
     else if (moving) {
       const speed = Math.hypot(t.vx, t.vz);
@@ -329,14 +338,14 @@ function log(W: World, t: SimThing, dt: number): void {
       depth += sampleField(W, W.water, t.x + Math.cos(ang) * r, t.z - Math.sin(ang) * r);
     }
     depth *= 0.25;
-    if (depth > ht * 0.7) { t.state = "floating"; tell(W, t, "floated"); W.solidDirty = true; return; }
+    if (depth > ht * 0.5) { t.state = "floating"; tell(W, t, "floated"); W.solidDirty = true; return; }
     const g = groundAtW(W, t.x, t.z);
     if (g < t.y) t.y = g;
     return;
   }
   // Floating like any float, but it stops blocking; it strands when the water gets shallow.
   const at = look(W, t.x, t.z);
-  if (at.h < ht * 0.4) {
+  if (at.h < ht * 0.32) {
     t.state = "ok"; t.vx = t.vz = 0; t.y = at.g;
     tell(W, t, "stranded");
     W.solidDirty = true;
@@ -370,7 +379,7 @@ function piece(W: World, t: SimThing, dt: number): void {
   const wear = (ha * (1 + 4 * spa * spa) + b.h * (1 + 4 * b.sp * b.sp)) * 0.9;
   if (wear > 0) t.integrity = Math.max(0, t.integrity - wear * dt);
   const lostA = t.footA - ga, lostB = t.footB - b.g;
-  if (lostA > 0.05 || lostB > 0.05 || t.integrity < 0.35) {
+  if (lostA > 0.1 || lostB > 0.1 || t.integrity < 0.35) {
     t.state = "fallen";
     t.tiltDir = lostA > lostB ? Math.atan2(az - t.z, ax - t.x) : Math.atan2(bz - t.z, bx - t.x);
     t.tilt = 0.4;
@@ -385,7 +394,7 @@ function crumble(W: World, t: SimThing): void {
   const blobs = 5;
   for (let b = 0; b < blobs; b++) {
     const s = b / (blobs - 1);
-    depositBlob(W, ax + (bx - ax) * s, az + (bz - az) * s, vol / blobs, 0.07 * Math.max(0.6, t.scale), 0.75);
+    depositBlob(W, ax + (bx - ax) * s, az + (bz - az) * s, vol / blobs, 0.14 * Math.max(0.6, t.scale), 0.75);
   }
 }
 

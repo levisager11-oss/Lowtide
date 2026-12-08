@@ -107,6 +107,16 @@ export class Geo {
     return this;
   }
 
+  /** Scale everything added since vertex `from` by `s` about `p` (uniform, so normals stay). */
+  scaleFrom(from: number, p: THREE.Vector3, s: number): this {
+    for (let i = from * 3; i < this.pos.length; i += 3) {
+      this.pos[i] = p.x + (this.pos[i] - p.x) * s;
+      this.pos[i + 1] = p.y + (this.pos[i + 1] - p.y) * s;
+      this.pos[i + 2] = p.z + (this.pos[i + 2] - p.z) * s;
+    }
+    return this;
+  }
+
   append(o: Geo): this {
     const base = this.vertices;
     for (const v of o.pos) this.pos.push(v);

@@ -3,7 +3,7 @@
 // a packed sea wall), wet zones, and scripted sea: a level, fronts that roll in and land as
 // surges running up the plot and back, with foam.
 import { beachProfile } from "../src/core/beachProfile";
-import { CELL, HALF, LOW_TIDE, N, WAVE_RUNUP, cellX, cellZ, clamp, smoothstep } from "../src/core/constants";
+import { CELL, HALF, LOW_TIDE, N, TOY, WAVE_RUNUP, cellX, cellZ, clamp, smoothstep } from "../src/core/constants";
 import type { BeachId, MoldId } from "../src/core/catalog";
 import type { BrushOp, BrushResult, DirtyRect, Metrics, SeaDrive, SeaState, Sim, SimFields, StampOp, StampResult, Thing, ThingSpec, WaveFront } from "../src/core/contracts";
 
@@ -47,11 +47,13 @@ export function createFakeSim(beach0: BeachId = "dunes"): FakeSim {
   interface Shape { h: (x: number, z: number) => number; moist: number; pack: number; }
   const crenel = (along: number, top: number, step = 0.15) => (Math.sin(along * Math.PI * 2 / step) > 0 ? top : top - 0.06);
   const box = (x: number, z: number, cx: number, cz: number, hx: number, hz: number) => Math.max(Math.abs(x - cx) - hx, Math.abs(z - cz) - hz);
-  const CX = 0, CZ = -1.5;
+  // The castle is drawn at life size and scaled by TOY (a 5.4 m castle, towers 1.6 m tall).
+  const CX = 0, CZ = -1.0 / TOY;
 
-  function castle(x: number, z: number): { h: number; moist: number; pack: number } | null {
+  function castle(wx0: number, wz0: number): { h: number; moist: number; pack: number } | null {
+    const x = wx0 / TOY, z = wz0 / TOY;
     let h = 0, moist = 0, pack = 0;
-    const put = (v: number, m: number, p: number) => { if (v > h) { h = v; moist = m; pack = p; } };
+    const put = (v: number, m: number, p: number) => { if (v * TOY > h) { h = v * TOY; moist = m; pack = p; } };
     // Keep: square, flat top with a rim of merlons.
     const kd = box(x, z, CX, CZ, 0.5, 0.5);
     if (kd < 0.008) {
@@ -87,15 +89,14 @@ export function createFakeSim(beach0: BeachId = "dunes"): FakeSim {
     return h > 0 ? { h, moist, pack } : null;
   }
 
+  const MZ = CZ * TOY, MR = 3.6;
   function moatDepth(x: number, z: number): number {
     // A rounded-square ring around the castle.
-    const d = Math.max(Math.abs(x - CX), Math.abs(z - CZ) * 1.0);
-    const rr = Math.pow(Math.pow(Math.abs(x - CX), 4) + Math.pow(Math.abs(z - CZ), 4), 0.25);
-    const ring = Math.abs(rr - 1.75);
-    let dep = ring < 0.22 ? 0.2 * smoothstep(0.22, 0.12, ring) : 0;
+    const rr = Math.pow(Math.pow(Math.abs(x - CX), 4) + Math.pow(Math.abs(z - MZ), 4), 0.25);
+    const ring = Math.abs(rr - MR);
+    let dep = ring < 0.36 ? 0.24 * smoothstep(0.36, 0.2, ring) : 0;
     // A channel from the moat towards the sea.
-    if (Math.abs(x - 0.7) < 0.12 && z > CZ + 1.6 && z < 2.6) dep = Math.max(dep, 0.14 * smoothstep(0.12, 0.05, Math.abs(x - 0.7)));
-    void d;
+    if (Math.abs(x - 1.2) < 0.2 && z > MZ + MR - 0.1 && z < 4.6) dep = Math.max(dep, 0.16 * smoothstep(0.2, 0.08, Math.abs(x - 1.2)));
     return dep;
   }
 
@@ -116,22 +117,22 @@ export function createFakeSim(beach0: BeachId = "dunes"): FakeSim {
       const md = moatDepth(x, z);
       if (md > 0) { g = b - md; m = 0.95; p = 0.3; moatLevel[k] = b - 0.06; }
       // Spoil heaped on the moat's outer bank.
-      const rr = Math.pow(Math.pow(Math.abs(x - CX), 4) + Math.pow(Math.abs(z - CZ), 4), 0.25);
-      if (md === 0 && rr > 1.97 && rr < 2.35) { g += 0.05 * Math.sin((rr - 1.97) / 0.38 * Math.PI); m = Math.max(m, 0.45); }
+      const rr = Math.pow(Math.pow(Math.abs(x - CX), 4) + Math.pow(Math.abs(z - MZ), 4), 0.25);
+      if (md === 0 && rr > MR + 0.36 && rr < MR + 0.9) { g += 0.08 * Math.sin((rr - MR - 0.36) / 0.54 * Math.PI); m = Math.max(m, 0.45); }
       // A dry pile of poured sand, cone-shaped (dry sand slumps to ~33 degrees).
-      const pr = Math.hypot(x + 3.1, z + 3.0);
-      if (pr < 0.55) { g = Math.max(g, b + (0.55 - pr) * 0.62); m = 0.04; p = 0; }
+      const pr = Math.hypot(x + 4.0, z + 4.1);
+      if (pr < 0.75) { g = Math.max(g, b + (0.75 - pr) * 0.62); m = 0.04; p = 0; }
       // A packed, damp sea wall near the water's edge.
-      const sw = Math.abs(z - 1.9 - Math.sin(x * 0.7) * 0.15);
-      if (Math.abs(x + 1.4) < 1.7 && sw < 0.22) { g = Math.max(g, b + 0.16 * smoothstep(0.22, 0.1, sw)); m = Math.max(m, 0.62); p = 0.9; }
+      const sw = Math.abs(z - 3.5 - Math.sin(x * 0.7) * 0.15);
+      if (Math.abs(x + 2.0) < 2.2 && sw < 0.3) { g = Math.max(g, b + 0.22 * smoothstep(0.3, 0.14, sw)); m = Math.max(m, 0.62); p = 0.9; }
       // A hole dug near the water, filled from below.
-      const hr = Math.hypot(x - 3.0, z - 1.4);
-      if (hr < 0.45) { g = Math.min(g, b - 0.18 * smoothstep(0.45, 0.25, hr)); m = 0.97; moatLevel[k] = LOW_TIDE + 0.06; }
+      const hr = Math.hypot(x - 3.7, z - 3.1);
+      if (hr < 0.7) { g = Math.min(g, b - 0.2 * smoothstep(0.7, 0.4, hr)); m = 0.97; moatLevel[k] = LOW_TIDE + 0.06; }
       // Footprints along a path from the back towards the water.
       for (let s = 0; s < 9; s++) {
-        const fx = -2.2 + (s % 2 ? 0.14 : -0.14) + s * 0.05, fz = -4.2 + s * 0.42;
-        const e = Math.hypot((x - fx) / 0.055, (z - fz) / 0.13);
-        if (e < 1) { g -= 0.018 * (1 - e * e); p = Math.max(p, 0.5); }
+        const fx = -4.4 + (s % 2 ? 0.28 : -0.28) + s * 0.06, fz = -4.7 + s * 0.8;
+        const e = Math.hypot((x - fx) / 0.11, (z - fz) / 0.26);
+        if (e < 1) { g -= 0.03 * (1 - e * e); p = Math.max(p, 0.5); }
       }
       f.ground[k] = g; f.moist[k] = m; f.pack[k] = p;
       baseMoist[k] = m;
@@ -230,7 +231,7 @@ export function createFakeSim(beach0: BeachId = "dunes"): FakeSim {
     setSea(d: SeaDrive) { if (d.level !== undefined) target = d.level; if (d.rate !== undefined) rate = d.rate; if (d.swell !== undefined) swell = d.swell; },
     sendWave(power) { fronts.push({ z: HALF + WAVE_RUNUP, power, speed: 3.5 }); },
     brush(_op: BrushOp): BrushResult { return { taken: 0, takenMoist: 0, placed: 0 }; },
-    moldInfo(_m: MoldId, s: number) { return { radius: 0.3 * s, height: 0.4 * s, volume: 0.02 * s }; },
+    moldInfo(_m: MoldId, s: number) { return { radius: 0.3 * TOY * s, height: 0.4 * TOY * s, volume: 0.02 * TOY ** 3 * s }; },
     stamp(_op: StampOp): StampResult { return { ok: true, used: 0 }; },
     beginStroke() { }, endStroke() { }, undo() { return false; }, redo() { return false; },
     canUndo: false, canRedo: false, clearHistory() { },

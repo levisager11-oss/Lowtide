@@ -164,12 +164,14 @@ export const DRESSINGS: Record<BeachId, Dressing> = {
     pebble: [C(0xa89890), C(0x8a8090), C(0xc0b0a0), C(0x9a8070)],
     mossyPebbles: C(0x6a9040),
     reef: [
-      { kind: "kelp", tints: [C(0xffffff)], weight: 1.4, size: [0.8, 1.4], depth: [0.4, 2.6], leaf: C(0x8a7a2a) },
+      { kind: "kelp", tints: [C(0xffffff)], weight: 0.8, size: [0.8, 1.3], depth: [0.6, 2.6], leaf: C(0x8a7a2a) },
       { kind: "grass", tints: [C(0xffffff)], weight: 1.0, size: [0.4, 0.7], depth: [0.05, 1.4], leaf: C(0x6a8a3a) },
       { kind: "anemone", tints: [C(0xe85a5a), C(0xf0a060), C(0xf0f0e0)], weight: 0.5, size: [0.5, 0.8], depth: [0.2, 2.2] },
-      { kind: "weed", tints: [C(0xc84a4a), C(0xb05a3a)], weight: 0.5, size: [0.3, 0.5], depth: [0.1, 2.0] },
+      { kind: "weed", tints: [C(0xc84a4a), C(0xb05a3a)], weight: 0.8, size: [0.3, 0.5], depth: [0.1, 2.0] },
+      { kind: "head", tints: [C(0xd88aa0), C(0xc8a0b8), C(0xe8c0a0)], weight: 0.5, size: [0.3, 0.5], depth: [0.2, 2.4] },        // soft corals
+      { kind: "fan", tints: [C(0xe87a8a), C(0xf0b0a0)], weight: 0.35, size: [0.5, 0.8], depth: [0.5, 2.6] },
     ],
-    reefDensity: 0.9,
+    reefDensity: 1.5,
     seabed: { urchin: [C(0x8a3a6a), C(0x6a5a2a)], star: [C(0xe86a3a), C(0xc04a6a), C(0xf0a040)], shell: [C(0x3a3a5a), CREAM, C(0xd0c0b0)] },
     far: { cliff: C(0x9a8a88), strata: C(0x7a6a74), top: C(0x6a8a4a), topLit: C(0x9ab060), base: C(0x4a4450), trees: C(0x2f5a3a), treeKind: "pine" },
     lamp: "lantern",
@@ -215,13 +217,17 @@ export const DRESSINGS: Record<BeachId, Dressing> = {
 
   volcanic: {
     seed: 505,
-    grass: { base: C(0x5a6a34), tip: C(0xc8b070), density: 0.6, height: 0.55 },
-    bloom: 0.85,
+    grass: { base: C(0x6a5a30), tip: C(0xd8a860), density: 0.7, height: 0.6 },
+    bloom: 1.2,
+    // Lush in its own way: tree ferns, red and bronze leaves, fleshy succulents, fiery flowers.
     species: [
-      { kind: "fern", leaf: C(0x5a9a3a), tints: [C(0xffffff)], weight: 1.4, size: [0.60, 1.00] },
+      { kind: "fern", leaf: C(0x5a9a3a), tints: [C(0xffffff)], weight: 1.2, size: [0.65, 1.05] },
+      { kind: "fern", leaf: C(0xa0622a), tints: [C(0xffffff)], weight: 0.7, size: [0.55, 0.9] },                                 // bronze fern
       { kind: "shrub", leaf: C(0xa83a2a), tints: [C(0xff8a30), C(0xffc040)], weight: 1.0, size: [0.50, 0.90] },                   // red-leaved
-      { kind: "rosette", leaf: C(0x6a9a70), tints: [C(0xff6a40), C(0xffb040)], weight: 0.7, size: [0.30, 0.50] },
-      { kind: "creeper", leaf: C(0x7a9a40), tints: [C(0xff5a3a), C(0xffa030)], weight: 0.6, size: [1.12, 1.68] },
+      { kind: "broadleaf", leaf: C(0x8a3a3a), tints: [C(0xffffff)], weight: 0.6, size: [0.8, 1.2] },                               // bronze taro
+      { kind: "rosette", leaf: C(0x6a9a90), tints: [C(0xff6a40), C(0xffb040)], weight: 0.9, size: [0.30, 0.50] },                 // succulents
+      { kind: "creeper", leaf: C(0x7a9a40), tints: [C(0xff5a3a), C(0xffa030), C(0xffd040)], weight: 0.8, size: [1.12, 1.68] },
+      { kind: "spike", leaf: C(0x5a7a3a), tints: [C(0xff5a2a), C(0xffa030)], weight: 0.5, size: [0.5, 0.8] },                     // torch lilies
     ],
     trees: [
       { kind: "bush", leaf: C(0xb8402a), spots: [[-11, -8.5, 1.2], [12, -10, 1.4], [-16, -13, 1.3], [17, -7, 1.0]], flowers: C(0xffb040) },

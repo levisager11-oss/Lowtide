@@ -2,7 +2,7 @@
 // happens on the beach. Each note is shown once (profile.seen) and never nags: tips are rare,
 // short, and go away by themselves. Also the crab's moods.
 import type { Ctx } from "./ctx";
-import { TIP_SECONDS } from "./tables";
+import { TIP_SECONDS, TOY_LITRE } from "./tables";
 
 export interface Crab {
   /** The player did something (a brush kind, "mold", "flag", "bell"); amount: sand moved this stroke (m³). */
@@ -21,8 +21,8 @@ export interface Crab {
 
 /** The first-run guide: each step's note and the action that completes it. */
 export const GUIDE: { key: string; action: string; amount?: number }[] = [
-  { key: "crab.tut.scoop", action: "scoop", amount: 0.003 },
-  { key: "crab.tut.pour", action: "pour", amount: 0.002 },
+  { key: "crab.tut.scoop", action: "scoop", amount: 3 * TOY_LITRE },
+  { key: "crab.tut.pour", action: "pour", amount: 2 * TOY_LITRE },
   { key: "crab.tut.pat", action: "pat" },
   { key: "crab.tut.mold", action: "mold" },
   { key: "crab.tut.flag", action: "flag" },

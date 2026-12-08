@@ -11,7 +11,6 @@ import type { Look } from "./looks";
 import type { Shared } from "./uniforms";
 import { createHut, type Hut } from "./hut";
 import { sceneryLights, type GlowLight } from "./lights";
-import { GLOW_N } from "./shaders/lit";
 import { createSceneryMaterials } from "./scenery/materials";
 import { kitMesh } from "./scenery/kit";
 import { dressBeach, type LampOut } from "./scenery/dress";
@@ -61,14 +60,16 @@ export interface World {
   dispose(): void;
 }
 
-/** The hut's place: at the back of the beach, to the left, turned towards the plot. */
-const HUT = { x: -HALF - 3.4, z: -HALF - 2.6, yaw: 0.5 };
+/** The hut's place: at the back of the beach, behind the plot's left corner, square to the beach
+ *  and looking out to sea (its ramp runs down beside the plot, never onto it). From the title's
+ *  view across the castle from the water's edge it stands right behind the castle. */
+const HUT = { x: -HALF - 4.3, z: -HALF - 3.9, yaw: 0 };
 
 export function createWorld(u: Shared): World {
   const group = new THREE.Group();
   group.name = "lowtide-world";
   const mats = createSceneryMaterials(u);
-  const lavaMat = new THREE.ShaderMaterial({ vertexShader: mats.glow.vertexShader, fragmentShader: mats.glow.fragmentShader, defines: { ...mats.glow.defines }, uniforms: { ...mats.glow.uniforms, uEmissive: { value: 2.2 } } });
+  const lavaMat = new THREE.ShaderMaterial({ vertexShader: mats.glow.vertexShader, fragmentShader: mats.glow.fragmentShader, defines: { ...mats.glow.defines }, uniforms: { ...mats.glow.uniforms, uEmissive: { value: 2.2 } }, side: THREE.DoubleSide });
   const smokeU = { uTime: u.uTime, uWind: u.uWind, uColor: { value: new THREE.Color(0x4a4040) }, uLit: { value: new THREE.Color(0xa08070) } };
   const smokeMat = new THREE.ShaderMaterial({
     vertexShader: smokeVertex, fragmentShader: smokeFragment, uniforms: smokeU, transparent: true, depthWrite: false,
@@ -137,12 +138,16 @@ export function createWorld(u: Shared): World {
       void look;
 
       // The hut at the back of the beach, facing the plot.
-      hut.group.position.set(HUT.x, beachProfile(beach, HUT.x, HUT.z) - 0.05, HUT.z);
+      hut.setBeach(beach);
+      // stand it on the lowest of the ground under its stilts, so no stilt floats
+      let gy = Infinity;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) gy = Math.min(gy, beachProfile(beach, HUT.x + sx * 1.7, HUT.z + sz * 1.6));
+      hut.group.position.set(HUT.x, gy - 0.06, HUT.z);
       hut.group.rotation.y = HUT.yaw;
       hut.group.updateMatrixWorld(true);
       const foot = hut.rampFoot.clone().applyMatrix4(hut.group.matrixWorld);
 
-      const d = dressBeach(beach, q, { hut: { x: HUT.x, z: HUT.z, yaw: HUT.yaw, rampFoot: new THREE.Vector2(foot.x, foot.z) } });
+      const d = dressBeach(beach, q, { hut: { x: HUT.x, z: HUT.z, yaw: HUT.yaw, rampFoot: new THREE.Vector2(foot.x, foot.z), box: hut.box.clone() } });
       const near = mesh(d.near, mats.land, "scenery-near");
       casters.push(near);
       mesh(d.far, mats.land, "scenery-far");
@@ -225,9 +230,10 @@ export function createWorld(u: Shared): World {
       for (const o of dyn.children) o.updateMatrix();
     },
     update(t, wx, wz, light) {
-      // How dark it is: night beaches, or the sun low at dusk.
+      // How dark it is: the renderer's shared darkness (uLightAmt, set every frame), or our own
+      // guess from the sun until it has one: flames burn whenever the sun is low.
       const sy = u.uSunDir.value.y;
-      const dark = Math.max(light.night, 1 - THREE.MathUtils.smoothstep(sy, 0.04, 0.22));
+      const dark = Math.min(1, Math.max(light.night, u.uLightAmt.value, 1 - THREE.MathUtils.smoothstep(sy, 0.05, 0.3)));
       const day = 1 - dark;
       hut.update(t, wx, wz, dark);
       mats.setDay(day);
@@ -235,18 +241,11 @@ export function createWorld(u: Shared): World {
       // Flicker the lamps and hand the brightest ones to our own shaders.
       lamps.forEach((l, i) => {
         const fl = 0.82 + 0.12 * Math.sin(t * 13 + l.phase) + 0.06 * Math.sin(t * 29 + l.phase * 2);
-        lights[i].power = dark * fl;
+        // The renderer scales by darkness itself: hand it the flicker only.
+        lights[i].power = fl;
         const s = lampSprites[i];
         if (s) { s.visible = dark > 0.05; s.material.opacity = dark * fl * 0.7; }
       });
-      const gp = mats.glowPos, gc = mats.glowCol;
-      for (let i = 0; i < GLOW_N; i++) {
-        const l = lights[i];
-        if (l && l.power > 0.001) {
-          gp[i].set(l.x, l.y, l.z, l.radius);
-          gc[i].set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.power * 1.1);
-        } else gp[i].w = 0;
-      }
       if (beaconSprite) {
         const blink = 0.55 + 0.45 * Math.max(0, Math.sin(t * 1.4));
         beaconSprite.material.opacity = dark * blink;

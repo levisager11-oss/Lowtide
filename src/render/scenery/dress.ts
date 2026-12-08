@@ -37,7 +37,7 @@ interface Hole { x: number; z: number; r: number; }
 interface Seg { a: THREE.Vector2; b: THREE.Vector2; w: number; }
 
 export interface DressCtx {
-  hut: { x: number; z: number; yaw: number; rampFoot: THREE.Vector2 };
+  hut: { x: number; z: number; yaw: number; rampFoot: THREE.Vector2; box: THREE.Box3 };
 }
 
 const distSeg = (x: number, z: number, s: Seg): number => {
@@ -64,79 +64,118 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
 
   const near = new Geo(), far = new Geo(), glow = new Geo();
   let lava: Geo | null = null;
+  const embers = beach === "volcanic";
+  /** A glowing crack in the ground: a jagged seam of embers running out from (x, z). */
+  const crack = (x: number, z: number, a: number, len: number, w: number) => {
+    if (!embers) return;
+    let px = x, pz = z, dir = a;
+    const n = 6;
+    for (let i = 0; i < n; i++) {
+      dir += (r() - 0.5) * 1.1;
+      const qx = px + Math.cos(dir) * len / n, qz = pz + Math.sin(dir) * len / n;
+      if (inPlot(qx, qz, 0.4)) return;
+      const w0 = w * (1 - i / n), w1 = w * (1 - (i + 1) / n) + 0.004;
+      const sx = -Math.sin(dir), sz = Math.cos(dir);
+      const y0 = G(px, pz) + 0.04, y1 = G(qx, qz) + 0.04;
+      const hot: RGB = [0.95, 0.32, 0.05], warm: RGB = [0.55, 0.1, 0.02];
+      glow.tris([px - sx * w0, y0, pz - sz * w0, qx - sx * w1, y1, qz - sz * w1, qx + sx * w1, y1, qz + sz * w1,
+        px - sx * w0, y0, pz - sz * w0, qx + sx * w1, y1, qz + sz * w1, px + sx * w0, y0, pz + sz * w0],
+      [warm, warm, warm, warm, warm, warm].map((c, k) => (k % 3 === 0 ? hot : c)), [0, 0, 0, 1], [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]);
+      px = qx; pz = qz;
+    }
+  };
   const lamps: LampOut[] = [];
   const life = new Instances();
   const WARM = new THREE.Color(1.0, 0.62, 0.28), LANTERN = new THREE.Color(1.0, 0.75, 0.42);
   const addLamp = (at: THREE.Vector3, kind: "torch" | "lantern", radius = 4) => {
-    lamps.push({ at, color: (kind === "torch" ? WARM : LANTERN).clone(), radius, phase: r() * 10 });
+    lamps.push({ at, color: (kind === "torch" ? WARM : LANTERN).clone().multiplyScalar(kind === "torch" ? 2.4 : 1.9), radius, phase: r() * 10 });
   };
   const nearOrFar = (x: number, z: number) => (Math.hypot(x, z) < HALF + 9 ? near : far);
+  /** Build something with `fn`, then grow it by `k` about `at` (toy scale). */
+  const grow = (gs: Geo[], at: THREE.Vector3, k: number, fn: () => void) => {
+    const marks = gs.map((g) => g.vertices);
+    fn();
+    gs.forEach((g, i) => g.scaleFrom(marks[i], at, k));
+  };
+  /** A torch or lantern at toy scale (about the size of the ones players place); returns the flame. */
+  const lampAt = (foot: THREE.Vector3, kind: "torch" | "lantern", h = 0.78) => {
+    let at = foot;
+    grow([near, glow], foot, 1.4, () => { at = lamp(near, glow, foot, kind, h); });
+    return foot.clone().add(at.clone().sub(foot).multiplyScalar(1.4));
+  };
 
   // ---- The hut area and the boardwalk down to the plot's back corner.
-  holes.push({ x: cx.hut.x, z: cx.hut.z, r: 2.1 });
+  const hb = cx.hut.box;
+  holes.push({ x: cx.hut.x, z: cx.hut.z, r: Math.hypot(hb.max.x - hb.min.x, hb.max.z - hb.min.z) * 0.5 + 0.3 });
   const foot = cx.hut.rampFoot;
-  const walk = [new THREE.Vector2(cx.hut.x - 3.2, cx.hut.z - 7.5), new THREE.Vector2(cx.hut.x - 2.2, cx.hut.z - 3.2), new THREE.Vector2(foot.x - 0.4, foot.y - 0.4), new THREE.Vector2(foot.x + 0.25, foot.y + 0.55), new THREE.Vector2(-HALF - 0.6, -HALF + 1.6)];
-  boardwalk(near, walk, 1.0, G, r);
-  for (let i = 0; i < walk.length - 1; i++) segs.push({ a: walk[i], b: walk[i + 1], w: 0.65 });
+  segs.push({ a: new THREE.Vector2(cx.hut.x, cx.hut.z), b: foot.clone(), w: 1.2 });
+  const walk = [new THREE.Vector2(hb.min.x - 2.6, hb.min.z - 6), new THREE.Vector2(hb.min.x - 1.6, hb.min.z - 1.5), new THREE.Vector2(foot.x - 1.2, foot.y - 1.6), new THREE.Vector2(foot.x + 0.2, foot.y + 0.9), new THREE.Vector2(-HALF - 0.9, -HALF + 1.7)];
+  boardwalk(near, walk, 1.6, G, r);
+  for (let i = 0; i < walk.length - 1; i++) segs.push({ a: walk[i], b: walk[i + 1], w: 1.0 });
   // torches along the walk
   const lampKind = D.lamp;
   for (const [i, t, sd] of [[1, 0.35, 1], [2, 0.6, -1], [3, 0.95, 1]] as const) {
     const a = walk[i], b = walk[i + 1];
     const p = a.clone().lerp(b, t);
     const d = b.clone().sub(a).normalize();
-    const x = p.x + d.y * sd * 0.75, z = p.y - d.x * sd * 0.75;
-    const at = lamp(near, glow, V3(x, G(x, z), z), lampKind);
-    addLamp(at, lampKind);
-    blob(x, z, 0.25);
+    const x = p.x + d.y * sd * 1.15, z = p.y - d.x * sd * 1.15;
+    const at = lampAt(V3(x, G(x, z) - 0.03, z), lampKind);
+    addLamp(at, lampKind, 3.2);
+    blob(x, z, 0.3);
   }
   // signpost where the walk meets the beach
-  const sp = V3(-HALF - 1.7, 0, -HALF + 0.4); sp.y = G(sp.x, sp.z);
-  signpost(near, sp, 0.6, r);
-  holes.push({ x: sp.x, z: sp.z, r: 0.4 });
-  blob(sp.x, sp.z, 0.3);
+  const sp = V3(-HALF - 2.1, 0, -HALF + 0.1); sp.y = G(sp.x, sp.z) - 0.03;
+  grow([near], sp, 1.45, () => signpost(near, sp, 0.6, r));
+  holes.push({ x: sp.x, z: sp.z, r: 0.6 });
+  blob(sp.x, sp.z, 0.45);
 
   // ---- Rope fence along the dune foot behind the plot.
-  const fence = [new THREE.Vector2(-HALF + 1.5, -HALF - 4.6), new THREE.Vector2(3, -HALF - 5.3), new THREE.Vector2(HALF + 3.2, -HALF - 4.4), new THREE.Vector2(HALF + 6.5, -HALF - 2.6)];
+  const fence = [new THREE.Vector2(-HALF + 0.5, -HALF - 5.0), new THREE.Vector2(3, -HALF - 5.8), new THREE.Vector2(HALF + 3.6, -HALF - 4.8), new THREE.Vector2(HALF + 7.5, -HALF - 2.8)];
   ropeFence(near, fence, G, r);
-  for (let i = 0; i < fence.length - 1; i++) segs.push({ a: fence[i], b: fence[i + 1], w: 0.25 });
+  for (let i = 0; i < fence.length - 1; i++) segs.push({ a: fence[i], b: fence[i + 1], w: 0.35 });
 
   // ---- Boat, pots, driftwood on the +x side of the plot.
-  const bx = HALF + 3.0, bz = -1.6;
-  rowingBoat(near, V3(bx, G(bx, bz), bz), 0.35, D.boat.hull, D.boat.stripe, r, D.boat.upturned);
-  holes.push({ x: bx, z: bz, r: 1.6 });
-  blob(bx, bz, 1.4, 0.6, 1.8);
-  const lx = HALF + 4.2, lz = -4.4;
-  lobsterPots(near, V3(lx, G(lx, lz), lz), -0.4, r);
-  holes.push({ x: lx + 0.3, z: lz, r: 1.0 });
-  blob(lx + 0.3, lz, 0.9, 0.5);
-  const dwx = -HALF - 2.4, dwz = 1.2;
-  driftwood(near, V3(dwx, G(dwx, dwz), dwz), 0.5, 1.8, r);
-  holes.push({ x: dwx, z: dwz, r: 0.9 });
-  blob(dwx, dwz, 0.9, 0.4, 0.35);
+  const bx = HALF + 5.4, bz = -1.0;
+  const boatAt = V3(bx, G(bx, bz), bz);
+  grow([near], boatAt, 1.6, () => rowingBoat(near, boatAt, 0.35, D.boat.hull, D.boat.stripe, r, D.boat.upturned));
+  holes.push({ x: bx, z: bz, r: 2.5 });
+  blob(bx, bz, 2.2, 0.6, 1.8);
+  const lx = HALF + 6.6, lz = -5.4;
+  const potsAt = V3(lx, G(lx, lz), lz);
+  grow([near], potsAt, 1.7, () => lobsterPots(near, potsAt, -0.4, r));
+  holes.push({ x: lx + 0.5, z: lz, r: 1.7 });
+  blob(lx + 0.5, lz, 1.5, 0.5);
+  const dwx = -HALF - 2.8, dwz = 1.0;
+  const dwAt = V3(dwx, G(dwx, dwz) - 0.02, dwz);
+  grow([near], dwAt, 1.6, () => driftwood(near, dwAt, 0.5, 1.8, r));
+  holes.push({ x: dwx, z: dwz, r: 1.5 });
+  blob(dwx, dwz, 1.45, 0.4, 0.35);
 
   // ---- Groynes or a jetty into the sea on the +x side; a perch on the other.
   const gullSpots: THREE.Vector3[] = [];
   if (D.groynes) {
-    const a = new THREE.Vector2(HALF + 6.5, -1.5), b = new THREE.Vector2(HALF + 8.5, HALF + 14);
+    const a = new THREE.Vector2(HALF + 8.2, -1.5), b = new THREE.Vector2(HALF + 10, HALF + 15);
     const tops = groynes(near, a, b, G, r);
-    segs.push({ a, b, w: 0.4 });
+    segs.push({ a, b, w: 0.6 });
     tops.forEach((t, i) => { if (i % 5 === 2) gullSpots.push(t); });
   }
   if (D.jetty) {
-    const a = new THREE.Vector2(HALF + 6.2, -2.5), b = new THREE.Vector2(HALF + 7.6, HALF + 9.5);
-    const spots = jetty(near, a, b, 0.75, G, r);
-    segs.push({ a, b, w: 1.0 });
-    const end = V3(b.x - 0.5, 0.78, b.y - 0.2);
-    const la = lamp(near, glow, end, "lantern", 1.3);
-    addLamp(la, "lantern", 5);
+    const a = new THREE.Vector2(HALF + 7.2, -2.5), b = new THREE.Vector2(HALF + 8.8, HALF + 10.5);
+    const deck = 0.95;
+    const spots = jetty(near, a, b, deck, G, r);
+    segs.push({ a, b, w: 1.6 });
+    const end = V3(b.x - 0.8, deck + 0.04, b.y - 0.3);
+    addLamp(lampAt(end, "lantern", 0.95), "lantern", 3.6);
     const mid = a.clone().lerp(b, 0.45);
-    const lm = lamp(near, glow, V3(mid.x + 0.55, 0.78, mid.y), "lantern", 1.2);
-    addLamp(lm, "lantern", 4.5);
+    addLamp(lampAt(V3(mid.x + 0.85, deck + 0.04, mid.y), "lantern", 0.9), "lantern", 3.4);
     gullSpots.push(spots[spots.length - 1], spots[2]);
   }
   if (D.perch) {
-    const pt = perch(near, -HALF - 5.5, HALF + 5.5, G);
-    gullSpots.push(pt);
+    const px = -HALF - 6, pz = HALF + 5.5;
+    const pAt = V3(px, G(px, pz), pz);
+    let pt = pAt;
+    grow([near], pAt, 1.5, () => { pt = perch(near, px, pz, G); });
+    gullSpots.push(pAt.clone().add(pt.clone().sub(pAt).multiplyScalar(1.5)));
   }
 
   // ---- Rocks: groups at the sides, on the beach and in the shallows; pebbles around them.
@@ -146,13 +185,16 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
     [-HALF - 10, -4, 1.2], [HALF + 10, -6, 1.0], [-3.5, HALF + 7.5, 0.7], [4.5, HALF + 9.5, 0.9], [-HALF - 14, 2, 2.0], [HALF + 15, 1, 1.8],
   ];
   if (beach === "volcanic") rockGroups.push([-HALF - 1.4, -2.2, 0.55], [HALF + 1.8, -3.6, 0.6], [-2.6, -HALF - 2.1, 0.5], [3.4, -HALF - 2.9, 0.55]);
-  rockGroups.forEach(([x, z, s], gi) => {
+  rockGroups.forEach(([x, z, s0], gi) => {
+    const s = s0 * 1.5;
     if (!free(x, z, s * 0.5)) return;
     const g = Math.hypot(x, z) < HALF + 9 ? near : far;
     const y = G(x, z);
     boulder(g, V3(x, y, z), s, D.seed + gi * 7, D.rock, { tall: 0.4 + hash2(gi, 1, D.seed) * 0.3 });
     holes.push({ x, z, r: s * 0.6 });
     if (y > LOW_TIDE - 0.1) blob(x, z, s * 0.85, 0.6);
+    // volcanic rocks still smoulder: seams of embers running out from their feet
+    if (embers && y > LOW_TIDE + 0.15) for (let k = 0; k < 3; k++) { const a = r() * 6.28; crack(x + Math.cos(a) * s * 0.75, z + Math.sin(a) * s * 0.75, a, s * (0.9 + r() * 0.9), 0.035 + s * 0.02); }
     const k = 2 + Math.floor(r() * 3);
     for (let i = 0; i < k; i++) {
       const a = r() * 6.28, d = s * (0.55 + r() * 0.4);
@@ -166,20 +208,40 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
       const a = r() * 6.28, d = s * (0.5 + r() * 1.3);
       const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
       if (inPlot(px, pz, 0.3)) continue;
-      const sc = 0.06 + r() * 0.12;
+      const sc = (0.06 + r() * 0.12) * 1.8;
       pebbles.push(px, G(px, pz) - sc * 0.15, pz, r() * 6.28, sc, sc, 0, Math.floor(r() * 2), vary(D.pebble[Math.floor(r() * D.pebble.length)], r(), 0.1));
     }
     if (s > 1 && gi < 6 && D.gulls > 0 && gi % 2 === 0) gullSpots.push(V3(x, y + s * 0.6, z));
   });
+  // and a few more seams of embers in the dark sand round the plot
+  if (embers) for (let i = 0; i < 14; i++) {
+    const x = (r() < 0.5 ? -1 : 1) * (HALF + 1.2 + r() * 7), z = -HALF - 4 + r() * 6.5;
+    if (free(x, z, 0.4)) crack(x, z, r() * 6.28, 1.2 + r() * 1.6, 0.05 + r() * 0.03);
+  }
   if (D.basalt) {
-    for (const [x, z, s] of [[HALF + 4, HALF + 3, 1.6], [-HALF - 3, HALF + 5, 2.0], [1.5, HALF + 9, 1.4], [HALF + 9, HALF + 8, 2.2]] as const) {
+    for (const [x, z, s0] of [[HALF + 4.5, HALF + 3.2, 1.6], [-HALF - 3.5, HALF + 5, 2.0], [1.5, HALF + 9.5, 1.4], [HALF + 9.5, HALF + 8, 2.2]] as const) {
+      const s = s0 * 1.4;
       basalt(nearOrFar(x, z), V3(x, G(x, z), z), s, Math.round(x * 13 + z), D.rock, 1.0 + s * 0.3);
     }
   }
 
   // ---- Trees and big bushes.
   for (const t of D.trees) {
-    for (const [x, z, h] of t.spots) {
+    for (const [x0, z0, h0] of t.spots) {
+      // tall trees stand beyond the camera's widest orbit (it must never fly through a crown)
+      let x = x0, z = z0;
+      const tall = t.kind === "pine" || t.kind === "birch" || t.kind === "rowan";
+      const rd = Math.hypot(x, z - 0.4);
+      if (tall && rd > 11 && rd < 25.5) { x *= 25.5 / rd; z = 0.4 + (z - 0.4) * 25.5 / rd; }
+      // and nothing big where the title's camera sits: low over the land side, looking back across
+      // the castle from the right (yaw 0.55..1.3 around the castle)
+      const ty = Math.atan2(x, -(z + 0.8)), tl = Math.hypot(x, z + 0.8);
+      if (ty > 0.4 && ty < 1.45 && tl > 4 && tl < 45) continue;
+      // trees grow a little (toy scale), bushes more; none in the hut's way
+      const h = h0 * (t.kind === "bush" ? 1.5 : t.kind === "banana" ? 1.4 : 1.2);
+      const pad = t.kind === "bush" ? h * 0.9 : 1.2;
+      if (x > hb.min.x - pad - 1 && x < hb.max.x + pad + 1 && z > hb.min.z - pad - 1 && z < hb.max.z + pad + 3) continue;
+      if (!free(x, z, t.kind === "bush" ? h * 0.6 : 0.4)) continue;
       const g = nearOrFar(x, z);
       const at = V3(x, G(x, z), z);
       const lean = new THREE.Vector2(-x * 0.012 + (r() - 0.5) * 0.15, 0.12 + (r() - 0.5) * 0.1);
@@ -208,33 +270,39 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
     const dry = THREE.MathUtils.smoothstep(h, 0.08, 0.24);
     if (dry <= 0) return 0;
     const d = plotDist(x, z);
-    const landSide = THREE.MathUtils.smoothstep(-z, -1.0, 3.5);
+    // the land side, and round the plot's sides as far as the sand stays dry
+    const landSide = THREE.MathUtils.smoothstep(-z, -2.5, 1.5);
     const edge = Math.exp(-d / 4.5) * landSide * 1.5;
+    // a border hugging the plot's sides and back corners, so the garden frames the play view
+    const border = Math.exp(-d / 1.7) * 1.3 * THREE.MathUtils.smoothstep(z, 2.4, 0.6);
     const drift = THREE.MathUtils.smoothstep(fbm2(x * 0.2, z * 0.2, 3, D.seed), 0.3, 0.55);
     const dunes = THREE.MathUtils.smoothstep(d, 4, 9) * (1 - THREE.MathUtils.smoothstep(Math.hypot(x, z * 1.2), 18, 30)) * 0.3;
-    return dry * (edge * (0.35 + 0.65 * drift) + dunes * drift);
+    return dry * (edge * (0.35 + 0.65 * drift) + border * (0.55 + 0.45 * drift) + dunes * drift);
   };
-  const maxH = (x: number, z: number) => 0.32 + plotDist(x, z) * 0.6;
+  // Nothing tall right at the plot's edge (it would hide the castle): low cushions and creepers
+  // there, taller drifts further out.
+  const maxH = (x: number, z: number) => 0.4 + plotDist(x, z) * 0.75;
   const totalW = species.reduce((s, x) => s + x.weight, 0);
   const tallOf = (k: PlantKind) => (k === "spike" || k === "reed" ? 1 : k === "cushion" || k === "creeper" ? 0.4 : k === "daisy" ? 0.55 : 0.9);
-  const cell = 0.7;
+  const cell = 0.9;
+  const PS = 1.45;   // toy scale of the garden
   for (let gx = -30; gx < 30; gx += cell) for (let gz = -34; gz < 4; gz += cell) {
     const x = gx + r() * cell, z = gz + r() * cell;
     const rr = r(), pick = r();
     if (inPlot(x, z, 0.3)) continue;
     const w = landW(x, z);
     if (w <= 0.02 || !free(x, z, 0.15)) continue;
-    if (rr > w * 1.6 * qk) continue;
+    if (rr > w * 1.9 * qk) continue;
     // Each seed grows a drift of one kind: grass further out, flowers close in.
     const d = plotDist(x, z);
     const grassShare = 0.28 + 0.55 * THREE.MathUtils.smoothstep(d, 2, 8);
     if (pick < grassShare * D.grass.density * 0.85 / (D.grass.density * grassShare + D.bloom * (1 - grassShare))) {
       const n = 3 + Math.floor(r() * 5);
       for (let k = 0; k < n; k++) {
-        const px = x + (r() - 0.5) * 0.9, pz = z + (r() - 0.5) * 0.9;
+        const px = x + (r() - 0.5) * 1.25, pz = z + (r() - 0.5) * 1.25;
         if (inPlot(px, pz, 0.3) || !free(px, pz, 0.1)) continue;
         const h = Math.min(maxH(px, pz), D.grass.height * (0.65 + r() * 0.55));
-        grass.push(px, G(px, pz) - 0.03, pz, r() * 6.28, h * 0.9, h, r() * 6.28, 0, vary([1, 1, 1], r(), 0.12));
+        grass.push(px, G(px, pz) - 0.03, pz, r() * 6.28, h * 1.25, h, r() * 6.28, 0, vary([1, 1, 1], r(), 0.12));
       }
       continue;
     }
@@ -248,11 +316,11 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
     const n = big ? 1 + Math.floor(r() * 2) : 3 + Math.floor(r() * 4);
     const tc0 = Math.floor(r() * s.tints.length);
     for (let k = 0; k < n; k++) {
-      const px = x + (r() - 0.5) * (big ? 0.6 : 0.85), pz = z + (r() - 0.5) * (big ? 0.6 : 0.85);
-      if (inPlot(px, pz, 0.3) || !free(px, pz, 0.1)) continue;
-      let scale = s.size[0] + (s.size[1] - s.size[0]) * r();
+      const px = x + (r() - 0.5) * (big ? 0.85 : 1.2), pz = z + (r() - 0.5) * (big ? 0.85 : 1.2);
+      if (inPlot(px, pz, 0.35) || !free(px, pz, 0.15)) continue;
+      let scale = (s.size[0] + (s.size[1] - s.size[0]) * r()) * PS;
       scale = Math.min(scale, maxH(px, pz) / tallOf(s.kind));
-      if (scale < s.size[0] * 0.5) continue;
+      if (scale < s.size[0] * PS * 0.45) continue;
       // mostly one colour per drift, now and then another
       const tc = s.tints[r() < 0.75 ? tc0 : Math.floor(r() * s.tints.length)];
       flowerInst[best].push(px, G(px, pz) - 0.02, pz, r() * 6.28, scale, scale, r() * 6.28, 0, vary(tc, r(), 0.08));
@@ -265,7 +333,8 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   const reefInst = reef.map(() => new Instances());
   const litter = new Instances();
   const reefW = reef.reduce((s, x) => s + x.weight, 0);
-  const rc = 0.5;
+  const rc = 0.62;
+  const SS = 1.55;   // toy scale of the reef
   for (let gx = -24; gx < 24; gx += rc) for (let gz = 1; gz < HALF + 17; gz += rc) {
     const x = gx + r() * rc, z = gz + r() * rc;
     const rr = r(), pick = r(), sz = r(), yaw = r() * 6.28, tint = r(), ph = r() * 6.28;
@@ -286,17 +355,17 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
       }
       if (best < 0) continue;
       const sp = reef[best];
-      const scale = (sp.size[0] + (sp.size[1] - sp.size[0]) * sz) * (sp.kind === "grass" || sp.kind === "weed" || sp.kind === "kelp" ? 1 : 1.15);
+      const scale = (sp.size[0] + (sp.size[1] - sp.size[0]) * sz) * SS * (sp.kind === "grass" || sp.kind === "weed" || sp.kind === "kelp" ? 1 : 1.1);
       const tc = sp.tints[Math.floor(tint * sp.tints.length)];
       // Most stay under water (at low tide); now and then one breaks the surface.
       const unitH = sp.kind === "kelp" ? 1.4 : sp.kind === "grass" || sp.kind === "weed" ? 0.9 : sp.kind === "pen" ? 0.6 : sp.kind === "head" ? 0.35 : 0.5;
       const cap = r() < 0.07 ? depth + 0.25 : depth * 0.8;
       const sh = Math.min(scale, cap / unitH);
-      if (sh < scale * 0.35) continue;
+      if (sh < scale * 0.3) continue;
       reefInst[best].push(x, bed - 0.03, z, yaw, scale, sh, ph, 0, vary(tc, r(), 0.1));
       if (sp.kind === "grass" || sp.kind === "weed") {
         for (let k = 0; k < 3; k++) {
-          const px = x + (r() - 0.5) * 0.6, pz = z + (r() - 0.5) * 0.6;
+          const px = x + (r() - 0.5) * 0.9, pz = z + (r() - 0.5) * 0.9;
           if (inPlot(px, pz, 0.7)) continue;
           reefInst[best].push(px, G(px, pz) - 0.03, pz, r() * 6.28, scale * (0.7 + r() * 0.4), sh * (0.6 + r() * 0.5), r() * 6.28, 0, vary(tc, r(), 0.1));
         }
@@ -304,7 +373,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
     } else if (rr < dens * 0.5 + 0.035 * qk) {
       // urchins, starfish, shells, mossy stones
       const kind = Math.floor(pick * 4);
-      const sc = kind === 3 ? 0.15 + sz * 0.25 : 0.8 + sz * 0.6;
+      const sc = (kind === 3 ? 0.15 + sz * 0.25 : 0.8 + sz * 0.6) * 1.6;
       const col = kind === 0 ? D.seabed.urchin : kind === 1 ? D.seabed.star : kind === 2 ? D.seabed.shell : D.pebble;
       litter.push(x, bed - 0.01, z, yaw, sc, sc, ph, kind, vary(col[Math.floor(tint * col.length)], r(), 0.1));
     }
@@ -314,7 +383,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
     const x = (r() < 0.5 ? -1 : 1) * (HALF + 0.6 + r() * 8), z = -1 + r() * 7;
     const c = D.seabed.shell;
     if (!free(x, z)) continue;
-    litter.push(x, G(x, z) - 0.005, z, r() * 6.28, 0.7 + r() * 0.5, 0.7, 0, 2, vary(c[Math.floor(r() * c.length)], r(), 0.1));
+    litter.push(x, G(x, z) - 0.005, z, r() * 6.28, (0.7 + r() * 0.5) * 1.6, 1.1, 0, 2, vary(c[Math.floor(r() * c.length)], r(), 0.1));
   }
 
   // ---- The far distance.
@@ -344,19 +413,19 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
 
   // ---- Small life.
   if (q > 0) {
-    for (const s of gullSpots.slice(0, D.gulls)) life.push(s.x, s.y, s.z, r() * 6.28, 1.1, 0, r() * 6.28, LIFE.gull, [1, 1, 1]);
+    for (const s of gullSpots.slice(0, D.gulls)) life.push(s.x, s.y, s.z, r() * 6.28, 1.6, 0, r() * 6.28, LIFE.gull, [1, 1, 1]);
     for (let i = 0; i < Math.min(D.gulls, 4); i++) life.push((r() - 0.5) * 70, 12 + r() * 8, 50 + r() * 35, 0, 1.4, 8 + r() * 8, r() * 6.28, LIFE.glider, [1, 1, 1]);
     life.push(-34, LOW_TIDE + 0.05, 95, 0.6, 2.2, 0, 1, LIFE.boat, [1, 1, 1]);
     for (const [x, z] of [[11, 26], [-16, 34], [30, 48]]) life.push(x, LOW_TIDE, z, 0, 1, 0, x, LIFE.buoy, [1, 1, 1]);
     const bf = D.butterflies;
     for (let i = 0; i < (bf.length ? 8 * qk : 0); i++) {
       const x = (r() < 0.5 ? -1 : 1) * (HALF + 1 + r() * 5), z = -HALF - 1 + r() * 6 - 3;
-      life.push(x, G(x, z), z, 0, 1.2, 1.2 + r() * 1.5, r() * 6.28, LIFE.butterfly, bf[Math.floor(r() * bf.length)]);
+      life.push(x, G(x, z), z, 0, 1.8, 1.4 + r() * 1.6, r() * 6.28, LIFE.butterfly, bf[Math.floor(r() * bf.length)]);
     }
     for (let i = 0; i < D.fireflies * qk * 0.6; i++) {
       const a = r() * 6.28, d = HALF + 1 + r() * 10;
       const x = Math.cos(a) * d * 1.2, z = -Math.abs(Math.sin(a)) * d + 1;
-      life.push(x, G(x, z), z, 0, 1, 0.8 + r() * 1.5, r() * 6.28, LIFE.firefly, mix([1, 0.95, 0.5], [0.7, 1, 0.6], r()));
+      life.push(x, G(x, z), z, 0, 1.4, 0.8 + r() * 1.8, r() * 6.28, LIFE.firefly, mix([1, 0.95, 0.5], [0.7, 1, 0.6], r()));
     }
   }
 
@@ -385,7 +454,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
 
 function plantShape(kind: PlantKind, g: Geo, r: () => number, leaf: RGB): void {
   switch (kind) {
-    case "cushion": return P.cushion(g, r, leaf, 11);
+    case "cushion": return P.cushion(g, r, leaf, 10, 0.115);
     case "spike": return P.spikes(g, r, leaf, 3, 5);
     case "daisy": return P.daisies(g, r, leaf, 5);
     case "creeper": return P.creeper(g, r, leaf, 4);

@@ -36,7 +36,7 @@ void main() {
     vec2 dir = vec2(cos(a), sin(a));
     float best = 0.0;
     for (int r = 1; r <= 4; r++) {
-      float rad = 0.025 * float(r * r);
+      float rad = 0.025 * TOY * float(r * r);
       float h = plotGround(xz + dir * rad);
       best = max(best, (h - h0) / rad);
     }

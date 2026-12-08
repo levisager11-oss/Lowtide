@@ -15,7 +15,7 @@ export const CELL_AREA = CELL * CELL;
 export const LITRE = 0.001;
 
 /** Highest the sand surface may ever be (m). */
-export const MAX_HEIGHT = 1.8;
+export const MAX_HEIGHT = 2.6;
 /** How far below the untouched beach the hard floor lies (m): nobody digs deeper. */
 export const DIG_DEPTH = 0.45;
 /** Edits fade to nothing over this many cells at the plot's edge, so the plot joins the beach around it. */

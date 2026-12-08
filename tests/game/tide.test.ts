@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createGame } from "../../src/game";
 import type { Game, Phase } from "../../src/core/contracts";
 import { scoreTide, multiplierOf } from "../../src/game/scoring";
-import { SCORE } from "../../src/game/tables";
+import { SCORE, TOY_CM, TOY_LITRE } from "../../src/game/tables";
 import { createFakeSim, installToki, run, setup, type FakeSim } from "./fakes";
 import type { Bus } from "../../src/core/bus";
 
@@ -132,10 +132,11 @@ describe("rising tides", () => {
 });
 
 describe("scoring", () => {
-  const m = (built: number, tallest: number, moat = 0) => ({ built, dug: 0, tallest, tallestX: 0, tallestZ: 0, moat, flooded: 0 });
+  // Built and moat in litres shown, tallest in centimetres shown (life size: see TOY_LITRE).
+  const m = (litres: number, cm: number, moatL = 0) => ({ built: litres * TOY_LITRE, dug: 0, tallest: cm * TOY_CM, tallestX: 0, tallestZ: 0, moat: moatL * TOY_LITRE, flooded: 0 });
 
   it("counts sand, height, flag, things, moat and bell, times the tide", () => {
-    const s = scoreTide({ tide: 3, before: m(0.2, 0.5), after: m(0.1, 0.32, 0.04), flagStanding: true, flagDry: true, thingsKept: 2, bellLeft: 0.5, bellSeconds: 120 });
+    const s = scoreTide({ tide: 3, before: m(200, 50), after: m(100, 32, 40), flagStanding: true, flagDry: true, thingsKept: 2, bellLeft: 0.5, bellSeconds: 120 });
     const by = Object.fromEntries(s.lines.map((l) => [l.key, l.points]));
     expect(by["score.standing"]).toBe(100);
     expect(by["score.tallest"]).toBe(32 * SCORE.perCm);
@@ -150,14 +151,14 @@ describe("scoring", () => {
   });
 
   it("scores nothing when the flag fell", () => {
-    const s = scoreTide({ tide: 2, before: m(0.2, 0.5), after: m(0.2, 0.5), flagStanding: false, flagDry: false, thingsKept: 5, bellLeft: 1, bellSeconds: 300 });
+    const s = scoreTide({ tide: 2, before: m(200, 50), after: m(200, 50), flagStanding: false, flagDry: false, thingsKept: 5, bellLeft: 1, bellSeconds: 300 });
     expect(s.points).toBe(0);
     expect(s.shells).toBe(0);
     expect(s.lines[0].key).toBe("score.flagFell");
   });
 
   it("caps the standing sand so a dumb heap isn't everything", () => {
-    const s = scoreTide({ tide: 1, before: m(5, 0.5), after: m(5, 0.5), flagStanding: true, flagDry: false, thingsKept: 0, bellLeft: 0, bellSeconds: 0 });
+    const s = scoreTide({ tide: 1, before: m(5000, 50), after: m(5000, 50), flagStanding: true, flagDry: false, thingsKept: 0, bellLeft: 0, bellSeconds: 0 });
     expect(s.lines.find((l) => l.key === "score.standing")!.points).toBe(SCORE.standingMax);
   });
 

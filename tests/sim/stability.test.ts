@@ -1,8 +1,9 @@
 // Long, rough runs on every beach: never a NaN, never sand lost or made, every mold presses.
 import { describe, expect, it } from "vitest";
 import { BEACHES, BRUSHES, MOLDS } from "../../src/core/catalog";
-import { CELL, N } from "../../src/core/constants";
+import { CELL, MAX_HEIGHT, N } from "../../src/core/constants";
 import { getMoldShape } from "../../src/sim";
+import { pieceVolume } from "../../src/sim/things";
 import { badNumber, op, rig, run, sandVolume } from "./helpers";
 
 describe("stability", { timeout: 600_000 }, () => {
@@ -34,13 +35,14 @@ describe("stability", { timeout: 600_000 }, () => {
       run(r.sim, 15);
       expect(badNumber(r.sim, r.W), beach).toBeNull();
       // All sand is accounted for: on the beach, or carried out to sea (a crumbled arch adds its
-      // 16 L). The rest is float rounding of the storm's many tiny lifts and drops: well under 1 mm
+      // sand, 128 L at toy scale). The rest is float rounding of the storm's many tiny lifts and drops: well under 1 mm
       // over the plot, while the storm moves cubic metres.
       const v1 = sandVolume(r.W) + (r.W.sandOut - out0) * CELL * CELL;
-      expect(Math.abs(v1 - v0 - stamped), beach).toBeLessThan(0.08);
+      const crumbled = (r.events["sim:thing"] ?? []).filter((e) => e.what === "crumbled").reduce((v, e) => v + pieceVolume(e.kind, 1), 0);
+      expect(Math.abs(v1 - v0 - stamped - crumbled), beach).toBeLessThan(0.08);
       let hi = -Infinity;
       for (let k = 0; k < N * N; k++) { hi = Math.max(hi, r.W.ground[k]); expect(r.W.water[k] >= 0).toBe(true); }
-      expect(hi).toBeLessThanOrEqual(1.8 + 1e-6);
+      expect(hi).toBeLessThanOrEqual(MAX_HEIGHT + 1e-6);
     }
   });
 

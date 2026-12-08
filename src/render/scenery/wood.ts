@@ -6,6 +6,8 @@ import { hash2 } from "../../core/noise";
 import { C, curve, Geo, M, mix, mul, tube, V3, vary, type RGB } from "./geo";
 
 type R = () => number;
+/** Toy scale of the woodwork laid along paths (boards, posts, ropes): chunky, to match the toy-scale castles. */
+const K = 1.6;
 export type Ground = (x: number, z: number) => number;
 
 export const PAINT = {
@@ -76,7 +78,7 @@ export function boardwalk(g: Geo, path: THREE.Vector2[], w: number, ground: Grou
   const pts: THREE.Vector2[] = [];
   for (let i = 0; i < path.length - 1; i++) {
     const a = path[i], b = path[i + 1];
-    const n = Math.max(1, Math.round(a.distanceTo(b) / 0.17));
+    const n = Math.max(1, Math.round(a.distanceTo(b) / (0.17 * K)));
     for (let k = 0; k < n; k++) pts.push(a.clone().lerp(b, k / n));
   }
   pts.push(path[path.length - 1].clone());
@@ -87,24 +89,24 @@ export function boardwalk(g: Geo, path: THREE.Vector2[], w: number, ground: Grou
     const p = pts[i], q = pts[Math.min(pts.length - 1, i + 1)], o = pts[Math.max(0, i - 1)];
     const dir = q.clone().sub(o).normalize();
     const yaw = Math.atan2(dir.x, dir.y);
-    const y = Math.max(hs[i], ground(p.x, p.y) + 0.02) + 0.07;
+    const y = Math.max(hs[i], ground(p.x, p.y) + 0.02) + 0.07 * K;
     const missing = hash2(i, 7, 3) < 0.03;
     if (missing) continue;
     const tilt = (r() - 0.5) * 0.04;
-    plank(g, M(p.x, y, p.y, tilt, yaw, (r() - 0.5) * 0.03, 1, 1, 1, "YXZ"), w * (0.96 + r() * 0.06), 0.035, 0.14, woodTone(r(), r() < 0.15 ? 0.3 : 0));
+    plank(g, M(p.x, y, p.y, tilt, yaw, (r() - 0.5) * 0.03, 1, 1, 1, "YXZ"), w * (0.96 + r() * 0.06), 0.035 * K, 0.14 * K, woodTone(r(), r() < 0.15 ? 0.3 : 0));
     // stringers and short posts every so often
     if (i % 6 === 0 && i < pts.length - 1) {
       const side = V3(dir.y, 0, -dir.x);
       for (const sd of [-1, 1]) {
         const sx = p.x + side.x * sd * w * 0.42, sz = p.y + side.z * sd * w * 0.42;
-        post(g, sx, ground(sx, sz) - 0.05, sz, y - ground(sx, sz) + 0.02, 0.045, woodTone(0.2, 0.25), new THREE.Vector2(), 5);
+        post(g, sx, ground(sx, sz) - 0.05, sz, y - ground(sx, sz) + 0.02, 0.045 * K, woodTone(0.2, 0.25), new THREE.Vector2(), 5);
       }
     }
   }
 }
 
 /** Posts with a sagging rope between them along `path`. */
-export function ropeFence(g: Geo, path: THREE.Vector2[], ground: Ground, r: R, spacing = 1.5, h = 0.7): THREE.Vector3[] {
+export function ropeFence(g: Geo, path: THREE.Vector2[], ground: Ground, r: R, spacing = 1.5 * K, h = 0.7 * 1.5): THREE.Vector3[] {
   const tops: THREE.Vector3[] = [];
   let prev: THREE.Vector3 | null = null, prev2: THREE.Vector3 | null = null;
   for (let i = 0; i < path.length - 1; i++) {
@@ -113,15 +115,15 @@ export function ropeFence(g: Geo, path: THREE.Vector2[], ground: Ground, r: R, s
     for (let k = 0; k < (i === path.length - 2 ? n + 1 : n); k++) {
       const p = a.clone().lerp(b, k / n);
       p.x += (r() - 0.5) * 0.15; p.y += (r() - 0.5) * 0.15;
-      const lean = new THREE.Vector2((r() - 0.5) * 0.22, (r() - 0.5) * 0.22);
+      const lean = new THREE.Vector2((r() - 0.5) * 0.16, (r() - 0.5) * 0.16);
       const hh = h * (0.85 + r() * 0.3);
-      const top = post(g, p.x, ground(p.x, p.y) - 0.02, p.y, hh, 0.04, woodTone(r(), 0.1), lean, 6);
-      const ropeAt = top.clone().add(V3(0, -0.08, 0));
+      const top = post(g, p.x, ground(p.x, p.y) - 0.02, p.y, hh, 0.04 * K, woodTone(r(), 0.1), lean, 6);
+      const ropeAt = top.clone().add(V3(0, -0.12, 0));
       const lowAt = V3(p.x + lean.x * hh * 0.5, ground(p.x, p.y) + hh * 0.45, p.y + lean.y * hh * 0.5);
       if (prev && prev2) {
         for (const [s, e] of [[prev, ropeAt], [prev2, lowAt]] as const) {
-          const mid = s.clone().lerp(e, 0.5); mid.y -= 0.12 + s.distanceTo(e) * 0.04;
-          g.add(tube(curve(s, mid, e, 5), [0.012, 0.012, 0.012, 0.012, 0.012, 0.012], 4, false), { color: PAINT.rope, mat: [0.15, 0, 0, 0.9] });
+          const mid = s.clone().lerp(e, 0.5); mid.y -= 0.18 + s.distanceTo(e) * 0.04;
+          g.add(tube(curve(s, mid, e, 5), [0.02, 0.02, 0.02, 0.02, 0.02, 0.02], 4, false), { color: PAINT.rope, mat: [0.15, 0, 0, 0.9] });
         }
       }
       prev = ropeAt; prev2 = lowAt;
@@ -133,18 +135,18 @@ export function ropeFence(g: Geo, path: THREE.Vector2[], ground: Ground, r: R, s
 
 /** A row of old weathered posts running into the sea. Returns the tops (for gulls). */
 export function groynes(g: Geo, from: THREE.Vector2, to: THREE.Vector2, ground: Ground, r: R): THREE.Vector3[] {
-  const n = Math.round(from.distanceTo(to) / 0.3);
+  const n = Math.round(from.distanceTo(to) / (0.3 * K));
   const tops: THREE.Vector3[] = [];
   const dir = to.clone().sub(from).normalize();
   for (let i = 0; i <= n; i++) {
     if (hash2(i, 3, 11) < 0.12) continue;
     const p = from.clone().lerp(to, i / n);
-    const off = (r() - 0.5) * 0.06;
+    const off = (r() - 0.5) * 0.1;
     const x = p.x - dir.y * off, z = p.y + dir.x * off;
     const gy = ground(x, z);
-    const h = Math.max(0.25, 0.75 + Math.sin(i * 0.9) * 0.18 + (r() - 0.5) * 0.35 - (i / n) * 0.25) + Math.max(0, -0.42 - gy) * 0.6;
+    const h = Math.max(0.35, (0.75 + Math.sin(i * 0.9) * 0.18 + (r() - 0.5) * 0.35 - (i / n) * 0.25) * 1.5) + Math.max(0, -0.42 - gy) * 0.6;
     const c = woodTone(r(), 0.35 + r() * 0.2);
-    const top = post(g, x, gy, z, h, 0.09 + r() * 0.03, c, new THREE.Vector2((r() - 0.5) * 0.08, (r() - 0.5) * 0.08), 7);
+    const top = post(g, x, gy, z, h, (0.09 + r() * 0.03) * K, c, new THREE.Vector2((r() - 0.5) * 0.08, (r() - 0.5) * 0.08), 7);
     tops.push(top);
   }
   // a plank tying the row together near the bottom
@@ -152,46 +154,46 @@ export function groynes(g: Geo, from: THREE.Vector2, to: THREE.Vector2, ground: 
 }
 
 /** A small jetty on piles from the beach out over the water. Returns [lamp spot, gull spots]. */
-export function jetty(g: Geo, from: THREE.Vector2, to: THREE.Vector2, deckY: number, ground: Ground, r: R, w = 1.3): THREE.Vector3[] {
+export function jetty(g: Geo, from: THREE.Vector2, to: THREE.Vector2, deckY: number, ground: Ground, r: R, w = 1.3 * K): THREE.Vector3[] {
   const len = from.distanceTo(to);
   const dir = to.clone().sub(from).normalize();
   const yaw = Math.atan2(dir.x, dir.y);
   const side = new THREE.Vector2(dir.y, -dir.x);
-  const n = Math.round(len / 0.17);
+  const n = Math.round(len / (0.17 * K));
   for (let i = 0; i <= n; i++) {
     const p = from.clone().lerp(to, i / n);
     const gy = ground(p.x, p.y);
     const y = Math.max(deckY, gy + 0.08);
-    plank(g, M(p.x, y, p.y, (r() - 0.5) * 0.02, yaw, 0, 1, 1, 1, "YXZ"), w * (0.97 + r() * 0.05), 0.04, 0.15, woodTone(r(), r() < 0.2 ? 0.25 : 0.05));
+    plank(g, M(p.x, y, p.y, (r() - 0.5) * 0.02, yaw, 0, 1, 1, 1, "YXZ"), w * (0.97 + r() * 0.05), 0.04 * K, 0.15 * K, woodTone(r(), r() < 0.2 ? 0.25 : 0.05));
   }
   // stringers
   for (const sd of [-1, 1]) {
     const a = from.clone().addScaledVector(side, sd * w * 0.38), b = to.clone().addScaledVector(side, sd * w * 0.38);
     const mid = a.clone().lerp(b, 0.5);
-    plank(g, M(mid.x, deckY - 0.06, mid.y, 0, yaw, 0, 1, 1, 1, "YXZ"), 0.08, 0.1, len, woodTone(0.3, 0.3));
+    plank(g, M(mid.x, deckY - 0.06 * K, mid.y, 0, yaw, 0, 1, 1, 1, "YXZ"), 0.08 * K, 0.1 * K, len, woodTone(0.3, 0.3));
   }
   // piles, some taller as bollards
   const spots: THREE.Vector3[] = [];
-  const np = Math.round(len / 1.8);
+  const np = Math.round(len / (1.8 * K));
   for (let i = 0; i <= np; i++) {
     const p = from.clone().lerp(to, i / np);
     for (const sd of [-1, 1]) {
       const x = p.x + side.x * sd * w * 0.55, z = p.y + side.y * sd * w * 0.55;
       const gy = ground(x, z);
-      const tall = i === np || i % 2 === 0 ? 0.55 : 0.1;
-      const top = post(g, x, gy - 0.1, z, deckY - gy + tall + 0.1, 0.085, woodTone(r(), 0.3), new THREE.Vector2(), 7);
+      const tall = i === np || i % 2 === 0 ? 0.55 * K : 0.1;
+      const top = post(g, x, gy - 0.1, z, deckY - gy + tall + 0.1, 0.085 * K, woodTone(r(), 0.3), new THREE.Vector2(), 7);
       if (tall > 0.3) spots.push(top);
     }
   }
   // a ladder at the end
   const e = to.clone().addScaledVector(dir, 0.1);
   for (const sd of [-1, 1]) {
-    const x = e.x + side.x * sd * 0.2, z = e.y + side.y * sd * 0.2;
-    post(g, x, ground(x, z), z, deckY - ground(x, z) + 0.35, 0.025, woodTone(0.5, 0.3), new THREE.Vector2(dir.x * 0.08, dir.y * 0.08), 5);
+    const x = e.x + side.x * sd * 0.2 * K, z = e.y + side.y * sd * 0.2 * K;
+    post(g, x, ground(x, z), z, deckY - ground(x, z) + 0.35 * K, 0.025 * K, woodTone(0.5, 0.3), new THREE.Vector2(dir.x * 0.08, dir.y * 0.08), 5);
   }
   for (let k = 0; k < 5; k++) {
-    const y = deckY - 0.25 - k * 0.3;
-    plank(g, M(e.x + dir.x * 0.04 * k, y, e.y + dir.y * 0.04 * k, 0, yaw, 0, 1, 1, 1, "YXZ"), 0.42, 0.03, 0.05, woodTone(0.5, 0.3));
+    const y = deckY - 0.25 * K - k * 0.3 * K;
+    plank(g, M(e.x + dir.x * 0.04 * k, y, e.y + dir.y * 0.04 * k, 0, yaw, 0, 1, 1, 1, "YXZ"), 0.42 * K, 0.03 * K, 0.05 * K, woodTone(0.5, 0.3));
   }
   return spots;
 }

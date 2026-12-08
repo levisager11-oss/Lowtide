@@ -41,7 +41,7 @@ export function grassTuft(g: Geo, r: R, base: RGB, tip: RGB, blades = 11, dry: R
     const h = 0.6 + r() * 0.45;
     const isDry = r() < 0.12;
     const b0 = vary(isDry ? mix(base, dry, 0.6) : base, r(), 0.15), t0 = vary(isDry ? dry : tip, r(), 0.12);
-    blade(g, V3(dir.x * 0.03, 0, dir.z * 0.03), dir, h, 0.03 + r() * 0.012, out, b0, t0, 0.55, 1, 3);
+    blade(g, V3(dir.x * 0.03, 0, dir.z * 0.03), dir, h, 0.04 + r() * 0.015, out, b0, t0, 0.55, 1, 3);
   }
 }
 
@@ -71,9 +71,34 @@ export function cushion(g: Geo, r: R, leaf: RGB, heads: number, headSize = 0.09,
     // a thin stem
     const sx = x * 0.7, sz = z * 0.7;
     g.tris([sx - 0.008, y * 0.4, sz, sx + 0.008, y * 0.4, sz, x, y, z], [mul2(leaf, 0.8), mul2(leaf, 0.8), leaf], [[0.3, 0.3, 0, 0.6], [0.3, 0.3, 0, 0.6], [1, 0.3, 0, 0.9]]);
-    const h = new THREE.OctahedronGeometry(headSize * (0.8 + r() * 0.4), 0);
-    g.add(h, { m: M(x, y, z, r(), r(), r(), 1, 0.8, 1), color: (lp) => (lp.y > 0 ? [1, 1, 1] : [0.82, 0.8, 0.82]), mat: [1, 0.6, 1, 1], flat: true });
+    // the head: a little cupped flower facing up and out
+    bloom(g, V3(x, y, z), V3(x * 1.2, 1, z * 1.2).normalize(), headSize * (0.85 + r() * 0.4), r() * 6.28, 5);
   }
+}
+
+/**
+ * One small flower: `n` rounded petals cupped round a domed middle, facing `up`. Petals are
+ * tinted (tint mask 1) with a pale edge and a deeper throat; the middle a little darker. 3n triangles.
+ */
+export function bloom(g: Geo, at: THREE.Vector3, up: THREE.Vector3, size: number, spin: number, n = 5): void {
+  const q = new THREE.Quaternion().setFromUnitVectors(V3(0, 1, 0), up);
+  const pts: number[] = [], cols: RGB[] = [], mats: Mat4[] = [];
+  const v = new THREE.Vector3();
+  const put = (x: number, y: number, z: number, c: RGB, m: Mat4) => { v.set(x, y, z).applyQuaternion(q).add(at); pts.push(v.x, v.y, v.z); cols.push(c); mats.push(m); };
+  const throat: RGB = [0.72, 0.66, 0.72], body: RGB = [1, 1, 1], edge: RGB = [1.08, 1.06, 1.06];
+  const mid: Mat4 = [1, 0.5, 1, 0.85], pet: Mat4 = [1, 0.7, 1, 1];
+  for (let k = 0; k < n; k++) {
+    const a = spin + (k / n) * Math.PI * 2, da = (Math.PI / n) * 0.95;
+    const c = (t: number, rr: number, y: number) => [Math.cos(a + t) * rr * size, y * size, Math.sin(a + t) * rr * size] as const;
+    const o = c(0, 0.18, 0.12), l = c(-da, 0.62, 0.3), tip = c(0, 1.0, 0.5), rt = c(da, 0.62, 0.3);
+    // a rounded petal: base, two shoulders and a raised tip
+    put(...o, throat, pet); put(...rt, body, pet); put(...tip, edge, pet);
+    put(...o, throat, pet); put(...tip, edge, pet); put(...l, body, pet);
+    // the middle: a low dome over the petals' bases
+    const m0 = c(-Math.PI / n, 0.24, 0.12), m1 = c(Math.PI / n, 0.24, 0.12);
+    put(0, 0.26 * size, 0, [0.95, 0.85, 0.6], mid); put(...m0, [0.8, 0.7, 0.55], mid); put(...m1, [0.8, 0.7, 0.55], mid);
+  }
+  g.tris(pts, cols, mats);
 }
 const mul2 = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
 

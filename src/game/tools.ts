@@ -3,10 +3,10 @@
 // and moved, and treasures collected. Each gesture is one undo step. Also keeps the bucket and
 // the cursor right.
 import { BRUSHES, THINGS, type BrushKind, type ThingDef, type ThingKind, type ToolId } from "../core/catalog";
-import { CELL, EDGE_FADE, HALF, LITRE, N, clamp, lerp } from "../core/constants";
+import { CELL, EDGE_FADE, HALF, N, TOY, clamp, lerp } from "../core/constants";
 import type { CursorSpec, Events } from "../core/contracts";
 import type { Ctx } from "./ctx";
-import { BRUSH_FEEL, ENDLESS_LITRES, MALLET_STRENGTH, SPADE_RADIUS, STILL_AFTER, STROKE_FULL_RATE, WATER_THINGS } from "./tables";
+import { BRUSH_FEEL, ENDLESS_LITRES, MALLET_STRENGTH, SPADE_RADIUS, STILL_AFTER, STROKE_FULL_RATE, WATER_THINGS, TOY_LITRE } from "./tables";
 
 export interface Tools {
   update(dt: number): void;
@@ -62,7 +62,7 @@ export function createTools(ctx: Ctx): Tools {
   let lastCursor = "";
 
   const bucket = () => state.bucket;
-  const carriedM3 = () => (bucket().endless ? Infinity : bucket().litres * LITRE);
+  const carriedM3 = () => (bucket().endless ? Infinity : bucket().litres * TOY_LITRE);
 
   const deny = (why: Events["game:denied"]["why"]) => bus.emit("game:denied", { why });
 
@@ -93,7 +93,7 @@ export function createTools(ctx: Ctx): Tools {
   function addToBucket(m3: number, moist: number): void {
     const b = bucket();
     if (b.endless || m3 <= 0) return;
-    const l = m3 / LITRE;
+    const l = m3 / TOY_LITRE;
     const total = b.litres + l;
     b.moist = total > 0 ? (b.litres * b.moist + l * moist) / total : b.moist;
     b.litres = Math.min(b.capacity, total);
@@ -104,7 +104,7 @@ export function createTools(ctx: Ctx): Tools {
     const b = bucket();
     if (b.endless || m3 === 0) return;
     if (m3 < 0) { addToBucket(-m3, b.moist); return; }
-    b.litres = Math.max(0, b.litres - m3 / LITRE);
+    b.litres = Math.max(0, b.litres - m3 / TOY_LITRE);
     ctx.store.changed();
   }
 
@@ -166,7 +166,7 @@ export function createTools(ctx: Ctx): Tools {
     const taken = Math.max(0, res.taken || 0), placed = Math.max(0, res.placed || 0);
     if (taken > 0) addToBucket(taken, res.takenMoist);
     if (placed > 0) takeFromBucket(placed);
-    if (taken > 0) P().progress.add("dug", taken / LITRE);
+    if (taken > 0) P().progress.add("dug", taken / TOY_LITRE);
     ptr.moved += taken + placed;
     const area = Math.PI * r * r;
     const vol = taken + placed;
@@ -207,7 +207,7 @@ export function createTools(ctx: Ctx): Tools {
     if (kind === "flag" && state.tide && state.phase !== "build" && state.mode !== "free") { deny("phase"); return; }
     if ((state.stock[kind] ?? 0) <= 0) { deny("stock"); return; }
     if (nearEdge(x, z, def.radius)) { deny("edge"); return; }
-    if (def.cls !== "float" && !WATER_THINGS.includes(kind) && sim.waterAt(x, z) > 0.04) { deny("water"); return; }
+    if (def.cls !== "float" && !WATER_THINGS.includes(kind) && sim.waterAt(x, z) > 0.04 * TOY) { deny("water"); return; }
     const open = !ptr.stroke;
     if (open) beginStroke();
     const variant = kind === "flag" ? flagVariant() : state.thingVariant;
@@ -334,7 +334,7 @@ export function createTools(ctx: Ctx): Tools {
       const info = safeMoldInfo();
       let ok = u === "ok" && state.molds.includes(state.mold);
       if (ok && info && !bucket().endless && info.volume > carriedM3() && state.mold !== "door" && state.mold !== "window") ok = false;
-      if (ok && at.known && info && (nearEdge(at.x, at.z, info.radius) || sim.waterAt(at.x, at.z) > 0.03)) ok = false;
+      if (ok && at.known && info && (nearEdge(at.x, at.z, info.radius) || sim.waterAt(at.x, at.z) > 0.03 * TOY)) ok = false;
       c = { kind: "mold", mold: state.mold, rot: state.rot, scale: state.moldScale, ok };
     } else if (state.tool === "place") {
       const kind: ThingKind = state.thing;

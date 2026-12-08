@@ -31,7 +31,7 @@ float marchSun(vec2 xz, float h0, int steps, float maxDist, bool fromInside) {
     float hs = plotGround(p);
     float above = hs - h0 - sunSlope * t;
     // The penumbra widens with distance from the caster: crisp at the foot, soft far out.
-    block = max(block, clamp(0.5 + above / (0.035 * t + 0.012), 0.0, 1.0));
+    block = max(block, clamp(0.5 + above / (0.035 * t + 0.012 * TOY), 0.0, 1.0));
   }
   return 1.0 - smoothstep(0.0, 1.0, block);
 }
@@ -44,12 +44,17 @@ uniform sampler2D uPropShadow;
 uniform mat4 uPropShadowMatrix;
 uniform float uPropShadowOn;
 uniform vec2 uPropShadowTexel;
+uniform sampler2D uPropShadow2;
+uniform mat4 uPropShadowMatrix2;
+uniform float uPropShadowOn2;
+uniform vec2 uPropShadowTexel2;
 uniform vec3 uSandDry;
 uniform vec3 uSandDamp;
 uniform vec3 uSandWet;
 uniform vec3 uSandSpeck;
 uniform float uGrain;
 uniform float uGlitter;
+uniform float uSheen;
 uniform vec3 uGlitterTint;
 uniform vec4 uCursor;         // x, z, radius, strength
 uniform vec3 uCursorColor;
@@ -58,31 +63,25 @@ uniform vec3 uHutMax;
 
 // Shadows of things (flags, rocks, the crab, palms, the hut) from a depth map looking down the
 // sun: bilinear percentage-closer taps on a small disc, soft and clean.
-float shadowTap(vec2 uv, float z) {
-  vec2 sz = vec2(textureSize(uPropShadow, 0));
+float shadowTap(sampler2D map, vec2 uv, float z) {
+  vec2 sz = vec2(textureSize(map, 0));
   vec2 c = uv * sz - 0.5;
   vec2 i = floor(c); vec2 f = c - i;
   ivec2 b = ivec2(i);
   ivec2 mx = ivec2(sz) - 1;
-  float s00 = step(z, texelFetch(uPropShadow, clamp(b, ivec2(0), mx), 0).r);
-  float s10 = step(z, texelFetch(uPropShadow, clamp(b + ivec2(1, 0), ivec2(0), mx), 0).r);
-  float s01 = step(z, texelFetch(uPropShadow, clamp(b + ivec2(0, 1), ivec2(0), mx), 0).r);
-  float s11 = step(z, texelFetch(uPropShadow, clamp(b + ivec2(1, 1), ivec2(0), mx), 0).r);
+  float s00 = step(z, texelFetch(map, clamp(b, ivec2(0), mx), 0).r);
+  float s10 = step(z, texelFetch(map, clamp(b + ivec2(1, 0), ivec2(0), mx), 0).r);
+  float s01 = step(z, texelFetch(map, clamp(b + ivec2(0, 1), ivec2(0), mx), 0).r);
+  float s11 = step(z, texelFetch(map, clamp(b + ivec2(1, 1), ivec2(0), mx), 0).r);
   return mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);
 }
-float propShadow(vec3 wp) {
-  if (uPropShadowOn < 0.5) return 1.0;
-  vec4 sc = uPropShadowMatrix * vec4(wp, 1.0);
-  vec3 s = sc.xyz / sc.w * 0.5 + 0.5;
-  if (s.x <= 0.0 || s.y <= 0.0 || s.x >= 1.0 || s.y >= 1.0 || s.z >= 1.0) return 1.0;
-  float z = s.z - 0.0015;
+float shadowDisc(sampler2D map, vec2 uv, float z, vec2 r) {
 #if QUALITY == 0
-  return shadowTap(s.xy, z);
+  return shadowTap(map, uv, z);
 #else
   // A rotated disc of taps (rotation per pixel, interleaved), about 2.5 texels wide.
   float a = fract(dot(gl_FragCoord.xy, vec2(0.7548777, 0.5698403))) * 6.2831853;
   mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a));
-  vec2 r = uPropShadowTexel * 1.6;
   float sum = 0.0;
   #if QUALITY == 2
   const int NT = 8;
@@ -93,10 +92,26 @@ float propShadow(vec3 wp) {
     float t = (float(k) + 0.5) / float(NT);
     float ang = float(k) * 2.39996323;
     vec2 o = R * vec2(cos(ang), sin(ang)) * sqrt(t);
-    sum += shadowTap(s.xy + o * r, z);
+    sum += shadowTap(map, uv + o * r, z);
   }
   return sum / float(NT);
 #endif
+}
+// 1 lit .. 0 shadowed. The near map where it reaches (crisp), the wide one around it.
+float propShadow(vec3 wp) {
+  if (uPropShadowOn > 0.5) {
+    vec4 sc = uPropShadowMatrix * vec4(wp, 1.0);
+    vec3 s = sc.xyz / sc.w * 0.5 + 0.5;
+    if (s.x > 0.01 && s.y > 0.01 && s.x < 0.99 && s.y < 0.99 && s.z < 1.0)
+      return shadowDisc(uPropShadow, s.xy, s.z - 0.0015, uPropShadowTexel * 1.6);
+  }
+  if (uPropShadowOn2 > 0.5) {
+    vec4 sc = uPropShadowMatrix2 * vec4(wp, 1.0);
+    vec3 s = sc.xyz / sc.w * 0.5 + 0.5;
+    if (s.x > 0.0 && s.y > 0.0 && s.x < 1.0 && s.y < 1.0 && s.z < 1.0)
+      return shadowDisc(uPropShadow2, s.xy, s.z - 0.0012, uPropShadowTexel2 * 1.3);
+  }
+  return 1.0;
 }
 
 // Ray against the hut's cabin box: is the sun blocked? (Only beyond the shadow map's reach.)
@@ -106,7 +121,7 @@ float hutShadow(vec3 wp) {
   vec3 tmin = min(t0, t1), tmax = max(t0, t1);
   float a = max(max(tmin.x, tmin.y), tmin.z), b = min(min(tmax.x, tmax.y), tmax.z);
   if (b < max(a, 0.0)) return 1.0;
-  return 1.0 - smoothstep(0.0, 0.12, b - max(a, 0.0)) * 0.85;
+  return 1.0 - smoothstep(0.0, 0.12 * TOY, b - max(a, 0.0)) * 0.85;
 }
 
 // Bump mapping from a procedural height (Mikkelsen's surface gradient with screen derivatives).
@@ -148,7 +163,7 @@ float glintCells(vec3 p, float scale, vec3 N, vec3 H) {
 }
 float glitter(vec3 p, vec3 N, vec3 V, vec3 L, float fw) {
   vec3 H = normalize(V + L);
-  float scale = 220.0;
+  float scale = 220.0 / TOY;
   float lod = max(0.0, log2(fw * scale * 1.6));
   float lo = floor(lod); float frac = lod - lo;
   float s0 = scale / exp2(lo);
@@ -185,33 +200,58 @@ vec3 waterTint(float depth) {
   return mix(c, uWaterDeep, smoothstep(0.3, 2.2, depth));
 }
 
-// Pebbles and shell crumbs lying on untouched sand: one candidate per 7 cm cell, world-fixed.
-// rgb: colour, a: coverage (0 none). n: a little dome normal offset for the pebble.
-vec4 sprinkle(vec2 xz, float fw, out vec2 dome) {
-  dome = vec2(0.0);
-  const float CS = 0.07;
+// Pebbles and shell crumbs lying on untouched sand: one candidate per 14 cm cell (toy scale),
+// world-fixed, sparse. Readable little stones from the play camera: a lit dome, a darker foot
+// and a soft shadow on the sand away from the sun. rgb: colour, a: coverage (0 none).
+// dome: a normal offset for the stone; shadow: 0..1 how much of the sand here the stone shades.
+vec4 sprinkle(vec2 xz, float fw, out vec2 dome, out float shadow) {
+  dome = vec2(0.0); shadow = 0.0;
+  const float CS = 0.07 * TOY;
   vec2 cell = floor(xz / CS);
   vec3 h = hash33(vec3(cell, 7.0));
-  float dens = uPebbles * (0.35 + 0.65 * smoothstep(0.3, 0.7, vnoise2(cell * 0.11 + 3.0)));
-  if (h.x > 0.045 * dens) return vec4(0.0);
+  float dens = uPebbles * (0.25 + 0.75 * smoothstep(0.3, 0.7, vnoise2(cell * 0.09 + 3.0)));
+  if (h.x > 0.05 * dens) return vec4(0.0);
   vec2 c = (cell + 0.25 + 0.5 * h.yz) * CS;
   vec3 h2 = hash33(vec3(cell, 19.0));
-  bool shell = h2.x < 0.45;
-  float r = shell ? mix(0.005, 0.013, h2.y * h2.y) : mix(0.003, 0.01, h2.y * h2.y);
+  bool shell = h2.x < 0.4;
+  float r = (shell ? mix(0.007, 0.015, h2.y * h2.y) : mix(0.005, 0.014, h2.y)) * TOY;
   vec2 d = xz - c;
   // Shells are flatter ovals, pebbles round-ish.
   float ang = h2.z * 6.2831853;
   mat2 R = mat2(cos(ang), sin(ang), -sin(ang), cos(ang));
-  vec2 q = R * d / vec2(r, r * (shell ? 0.62 : 0.82));
+  vec2 sq = vec2(r, r * (shell ? 0.62 : 0.78));
+  vec2 q = R * d / sq;
   float e = length(q);
   float aa = fw / r + 0.08;
+  // Its shadow on the sand: the same oval pushed away from the sun, soft.
+  vec2 sdir = -uSunDir.xz / max(uSunDir.y, 0.25) * (shell ? 0.12 : 0.35);
+  float es = length(R * (d - sdir * r) / sq);
+  shadow = (1.0 - smoothstep(0.7, 1.25 + aa, es)) * smoothstep(0.02, 0.2, uSunDir.y);
   float cov = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, e);
-  if (cov <= 0.0) return vec4(0.0);
-  dome = (transpose(R) * q) * (shell ? 0.35 : 0.9);
-  vec3 col = shell ? uShellColor * (0.9 + 0.2 * h2.y) : uPebbleColor * (0.7 + 0.6 * h2.z);
-  // Shells: faint ribs.
-  if (shell) col *= 0.92 + 0.08 * sin(atan(q.y, q.x + 1.2) * 14.0);
+  if (cov <= 0.0) return vec4(0.0, 0.0, 0.0, 0.0);
+  dome = (transpose(R) * q) * (shell ? 0.4 : 1.1);
+  vec3 col = shell ? uShellColor * (0.9 + 0.2 * h2.y) : uPebbleColor * (0.65 + 0.7 * h2.z);
+  // Pebbles: a few tones, speckled; shells: faint ribs and a pale lip.
+  if (shell) col *= 0.9 + 0.1 * sin(atan(q.y, q.x + 1.2) * 14.0) + 0.08 * smoothstep(0.7, 1.0, e);
+  else col *= (0.85 + 0.3 * hash12(floor(q * 3.0) + cell)) * mix(1.0, 0.75, smoothstep(0.55, 1.0, e));
   return vec4(col, cov);
+}
+
+// Contact shading under things standing on the sand (uThings): a soft dark disc around each
+// foot, the light the thing hides from the sky. 1 open .. lower under and next to a thing.
+float thingContact(vec2 xz) {
+  float k = 1.0;
+  for (int i = 0; i < 16; i++) {
+    vec4 t = uThings[i];
+    if (t.w <= 0.0) continue;
+    float d = length(xz - t.xy);
+    float rr = t.z * 1.5 + 0.035 * TOY + min(t.w, t.z * 3.0) * 0.15;
+    if (d >= rr) continue;
+    float x = d / rr;
+    float a = (1.0 - x * x); a *= a;
+    k *= 1.0 - a * mix(0.35, 0.6, smoothstep(0.05, 0.3, t.z));
+  }
+  return k;
 }
 
 struct Sand {
@@ -231,23 +271,31 @@ struct Sand {
 vec3 shadeSand(Sand s) {
   vec3 pos = s.pos;
   vec3 V = normalize(cameraPosition - pos);
+  // Seen through water, the bed wobbles: shift where the procedural detail is looked up.
+  vec3 tp = pos;
+  if (s.depth > 0.001) {
+    vec3 wn = vnoise2d(pos.xz * (5.5 / TOY) + vec2(uTime * 0.45, -uTime * 0.3));
+    tp.xz += wn.yz * min(s.depth, 0.3) * 0.11 * smoothstep(0.001, 0.02, s.depth);
+  }
   vec3 L = uSunDir;
   float fw = max(length(fwidth(pos)), 1e-5);
 
-  float wet = smoothstep(0.25, 0.85, s.moist) * mix(1.0, 0.7, s.pack);
-  float soak = smoothstep(0.86, 0.98, s.moist);
+  // (A little noise on the thresholds: wet patches get organic edges, never the grid's cells.)
+  float mj = (vnoise2(pos.xz * (11.0 / TOY)) - 0.5) * 0.12;
+  float wet = smoothstep(0.25, 0.85, s.moist + mj) * mix(1.0, 0.7, s.pack);
+  float soak = smoothstep(0.82, 0.98, s.moist + mj * 0.7);
   float film = smoothstep(0.0003, 0.004, s.depth);
   float made = max(s.pack, smoothstep(0.01, 0.06, abs(s.built)) * 0.6);   // built, molded or dug
 
   // ---- Grain: gentle at a distance (creamy), fine texture only up close.
-  float n0 = vnoise2(pos.xz * 0.9 + 11.0);
-  float n1 = vnoise3(pos * 7.0);
-  float n2 = vnoise3(pos * 34.0 + 7.1);
-  float f1 = 1.0 - smoothstep(0.004, 0.03, fw);
-  float f2 = 1.0 - smoothstep(0.003, 0.012, fw);
+  float n0 = vnoise2(tp.xz * (0.9 / TOY) + 11.0);
+  float n1 = vnoise3(tp * (7.0 / TOY));
+  float n2 = vnoise3(tp * (34.0 / TOY) + 7.1);
+  float f1 = 1.0 - smoothstep(0.004 * TOY, 0.03 * TOY, fw);
+  float f2 = 1.0 - smoothstep(0.003 * TOY, 0.012 * TOY, fw);
 #if QUALITY > 0
-  float n3 = vnoise3(pos * 150.0 + 3.3);
-  float f3 = 1.0 - smoothstep(0.0015, 0.006, fw);
+  float n3 = vnoise3(tp * (150.0 / TOY) + 3.3);
+  float f3 = 1.0 - smoothstep(0.0015 * TOY, 0.006 * TOY, fw);
 #else
   float n3 = 0.5, f3 = 0.0;
 #endif
@@ -259,67 +307,72 @@ vec3 shadeSand(Sand s) {
   albedo = mix(albedo, uSandWet, soak);
   albedo *= 1.0 + grain;
   // Dark mineral specks up close; at a distance they average into the colour.
-  float fs = 1.0 - smoothstep(0.0015, 0.006, fw);
-  float speck = step(0.972, hash13(floor(pos * 420.0))) * fs;
+  float fs = 1.0 - smoothstep(0.0015 * TOY, 0.006 * TOY, fw);
+  float speck = step(0.972, hash13(floor(tp * (420.0 / TOY)))) * fs;
   albedo = mix(albedo, uSandSpeck * mix(1.0, 0.6, wet), speck * 0.4);
 
   // Thin layers on steep packed faces, like a cut through a mold (3D noise: no stretching).
   float steep = 1.0 - smoothstep(0.45, 0.85, s.Ns.y);
 #if QUALITY > 0
-  float strata = sin(pos.y * 150.0 + vnoise3(pos * vec3(4.0, 1.0, 4.0)) * 5.0);
+  float strata = sin(pos.y * (150.0 / TOY) + vnoise3(pos * vec3(4.0, 1.0, 4.0) / TOY) * 5.0);
   albedo *= 1.0 + steep * s.pack * (strata * 0.035 * f1);
 #endif
 
   // ---- Pebbles and shell crumbs on untouched sand.
-  vec2 dome;
-  vec4 pb = sprinkle(pos.xz, fw, dome);
+  vec2 dome; float pshadow;
+  vec4 pb = sprinkle(tp.xz, fw, dome, pshadow);
   float untouched = (1.0 - s.disturbed) * (1.0 - smoothstep(0.004, 0.02, abs(s.built))) * (1.0 - soak * 0.5);
   pb.a *= untouched * (1.0 - steep);
+  pshadow *= untouched * (1.0 - steep) * (1.0 - pb.a);
   albedo = mix(albedo, pb.rgb * mix(1.0, 0.7, wet), pb.a);
 
   // ---- Small-scale relief: grains, and wind ripples on untouched dry sand.
   vec2 wd = normalize(uWind + vec2(1e-3, 0.0));
-  vec2 wp = vec2(dot(pos.xz, wd), dot(pos.xz, vec2(-wd.y, wd.x)));
-  float rph = wp.x * 72.0 + (n1 - 0.5) * 8.0 + sin(wp.y * 2.6 + n0 * 5.0) * 1.6;
-  float rippleAmt = smoothstep(0.4, 0.7, vnoise2(pos.xz * 0.8 + 5.0)) * (1.0 - smoothstep(0.003, 0.01, fw));
+  vec2 wp = vec2(dot(tp.xz, wd), dot(tp.xz, vec2(-wd.y, wd.x)));
+  float rph = wp.x * (72.0 / TOY) + (n1 - 0.5) * 8.0 + sin(wp.y * (2.6 / TOY) + n0 * 5.0) * 1.6;
+  float rippleAmt = smoothstep(0.4, 0.7, vnoise2(tp.xz * (0.8 / TOY) + 5.0)) * (1.0 - smoothstep(0.003 * TOY, 0.01 * TOY, fw));
   float ripple = sin(rph) * rippleAmt * (1.0 - s.disturbed) * (1.0 - wet) * (1.0 - steep);
-  float bumpH = ((n2 - 0.5) * 0.0012 * f2 + (n3 - 0.5) * 0.0006 * f3) * smoothP * (1.0 - soak * 0.85) * (1.0 - film)
-              + ripple * 0.00028;
+  float bumpH = (((n2 - 0.5) * 0.0012 * f2 + (n3 - 0.5) * 0.0006 * f3) * smoothP * (1.0 - soak * 0.85) * (1.0 - film)
+              + ripple * 0.00028) * TOY;
   vec3 Nb = bumpNormal(s.Ns, pos, bumpH);
   Nb = normalize(Nb + vec3(dome.x, 0.0, dome.y) * pb.a * 0.8);
 
   // ---- Light: a warm sun with soft wrap, sky from above, warm bounce from the beach, occlusion.
-  float vis = s.sunVis;
+  float vis = s.sunVis * (1.0 - pshadow * 0.75);
   float ndl = dot(Nb, L);
   float diff = clamp((ndl + 0.12) / 1.12, 0.0, 1.0);
   diff = mix(diff, diff * diff * (3.0 - 2.0 * diff), 0.35);   // a slightly rounder terminator
-  float ao = s.ao;
+  float ao = s.ao * thingContact(pos.xz);
   float aoD = mix(1.0, ao, 0.4);                              // creases catch less sun too
   vec3 direct = uSunColor * diff * vis * aoD;
   float up = Nb.y * 0.5 + 0.5;
   // Bounce: light the sunlit beach throws back up, strongest on faces turned down and sideways.
   vec3 bounce = uBounce * dot(uSunColor, vec3(0.3333)) * max(L.y, 0.05) * 0.75;
   vec3 sky = uAmbient * (0.55 + 0.45 * up);
-  vec3 amb = (sky + bounce * (1.0 - up) * 1.6) * mix(0.3, 1.0, ao * ao * 0.6 + ao * 0.4);
+  vec3 amb = (sky + bounce * (1.0 - up) * 1.6) * mix(0.42, 1.0, ao * ao * 0.6 + ao * 0.4);
   // In the shade the sky's blue lifts the colour: cool, never black.
   vec3 col = albedo * (direct + amb);
   col += albedo * pointLights(pos, Nb) * (0.4 + 0.6 * ao);
   // Shade stays cool: a breath of the sky's blue where the sun doesn't reach.
-  col += uAmbient * (1.0 - diff * vis) * 0.045 * mix(0.5, 1.0, ao);
+  // (A soft blue-violet: the sky's colour pushed a little towards violet, never grey.)
+  vec3 shadeTint = uAmbient * vec3(0.92, 0.9, 1.12);
+  col += shadeTint * (1.0 - diff * vis) * (0.06 + 0.05 * dot(albedo, vec3(0.333))) * mix(0.6, 1.0, ao);
 
   // ---- Underwater: the caustic net from the rippled surface.
   if (s.depth > 0.0004) {
-    vec2 cp = pos.xz * 4.0 + s.vel * 0.3 + (n0 - 0.5) * 1.5;
+    vec2 cp = tp.xz * (4.0 / TOY) + s.vel * 0.3 + (n0 - 0.5) * 1.5;
     float ca = caustic(cp, uTime * 0.6) * 0.6 + caustic(mat2(0.8, 0.6, -0.6, 0.8) * cp * 0.71 + 2.0, uTime * 0.5) * 0.4;
-    float cAmt = smoothstep(0.002, 0.04, s.depth) * exp(-s.depth * 1.1) * uCaustics;
-    col += albedo * uSunColor * vis * max(L.y, 0.2) * ca * cAmt * vec3(0.9, 1.0, 1.0) * 3.2;
+    // Readable from the thinnest film down to moderate depth (the net blurs a little as it deepens).
+    float cAmt = smoothstep(0.002, 0.03, s.depth) * (0.35 + 0.65 * exp(-s.depth * 1.6)) * uCaustics;
+    col += albedo * uSunColor * vis * max(L.y, 0.2) * ca * cAmt * vec3(0.9, 1.0, 1.0) * 3.4;
   }
 
   // ---- Wet sand and water films: a mirror of the sky at grazing angles, a glossy sun streak.
-  float gloss = clamp(soak * 0.9 + wet * 0.12 + film, 0.0, 1.0);
+  // (A thin film is glossy; deeper down the bed is under the water's own surface: no sheen there.)
+  float gloss = clamp(soak * 0.9 + wet * 0.12 + film, 0.0, 1.0) * (1.0 - smoothstep(0.006, 0.03, s.depth));
   vec3 Nw = normalize(mix(Nb, s.Ns, max(soak, film) * 0.85));
   if (film > 0.0) {
-    vec3 rn = vnoise2d(pos.xz * 18.0 - s.vel * uTime * 4.0 + uTime * 0.7);
+    vec3 rn = vnoise2d(pos.xz * (18.0 / TOY) - s.vel * uTime * 4.0 / TOY + uTime * 0.7);
     Nw = normalize(Nw + vec3(rn.y, 0.0, rn.z) * 0.012 * film);
   } else if (soak > 0.0) {
     // Soaked sand: a faint water skin with grains poking through.
@@ -337,6 +390,8 @@ vec3 shadeSand(Sand s) {
   vec3 H = normalize(V + L);
   float Fs = 0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0);
   col += uSunColor * vis * ggx(Nw, V, L, rough) * Fs * (0.08 + 0.92 * gloss) * 1.3;
+  // Glassy grains (black volcanic sand): a broad sheen that shows the form of dark sand.
+  if (uSheen > 0.0) col += uSunColor * vis * ggx(Nb, V, L, 0.42) * (0.04 + Fs) * uSheen * (1.0 - gloss) * (1.0 - pb.a);
 
   // ---- Glitter: dry and damp sand sparkle in the sun.
   float gl = glitter(pos, Nb, V, L, fw) * uGlitter * vis * (1.0 - soak * 0.6) * (1.0 - film) * smoothstep(0.0, 0.05, L.y) * (1.0 - pb.a);
@@ -348,28 +403,30 @@ vec3 shadeSand(Sand s) {
     vec3 T = exp(-uAbsorb * path);
     vec3 light = uSunColor * max(L.y, 0.1) * 0.35 + uAmbient * 0.75;
     vec3 tint = waterTint(s.depth);
-    // The water's own colour fills in what was absorbed (a grey amount: the tint carries the hue).
+    // The water's own colour fills in what was absorbed: clear, saturated scattering (the look's
+    // scatter colour leaning to the depth's tint), never a milky pale veil over the bed.
     float fillK = 1.0 - dot(T, vec3(0.3333));
-    col = col * T * mix(vec3(1.0), tint * 1.4, smoothstep(0.0, 0.1, s.depth) * 0.5) + tint * light * fillK * 1.3;
+    vec3 scat = mix(uWaterScatter, tint, 0.35 + 0.4 * smoothstep(0.4, 2.0, s.depth));
+    col = col * T * mix(vec3(1.0), tint * 1.25, smoothstep(0.0, 0.1, s.depth) * 0.4) + scat * light * fillK * 1.15;
   }
 
   // ---- Foam left on the sand the water just ran off, and the night sea's blue glow.
   float foamOnSand = s.foam * (1.0 - smoothstep(0.004, 0.03, s.depth));
   if (foamOnSand > 0.01) {
-    float lace = vnoise2(pos.xz * 34.0) * 0.6 + vnoise2(pos.xz * 90.0 + 3.0) * 0.4;
+    float lace = vnoise2(pos.xz * (34.0 / TOY)) * 0.6 + vnoise2(pos.xz * (90.0 / TOY) + 3.0) * 0.4;
     float fm = smoothstep(1.0 - foamOnSand * 0.9, 1.05 - foamOnSand * 0.6, lace);
     col = mix(col, uFoamColor * (direct * 0.95 + amb * 1.3 + 0.02), fm * 0.85);
     col += vec3(0.05, 0.45, 1.0) * uBiolum * fm * 0.9;
   }
   if (uBiolum > 0.0) {
     float mv = clamp(length(s.vel) * 1.5, 0.0, 1.0) * film;
-    col += vec3(0.04, 0.35, 0.9) * uBiolum * mv * (0.4 + 0.6 * vnoise2(pos.xz * 30.0 + uTime));
+    col += vec3(0.04, 0.35, 0.9) * uBiolum * mv * (0.4 + 0.6 * vnoise2(pos.xz * (30.0 / TOY) + uTime));
   }
 
   // ---- The brush cursor, draped over the sand.
   if (uCursor.w > 0.0) {
     float d = length(pos.xz - uCursor.xy);
-    float w = 0.008 + fw * 1.2;
+    float w = 0.008 * TOY + fw * 1.2;
     float ring = exp(-pow((d - uCursor.z) / w, 2.0));
     float fill = (1.0 - smoothstep(uCursor.z - w, uCursor.z, d)) * 0.12;
     float k = clamp(ring * 0.8 + fill, 0.0, 1.0) * uCursor.w;
@@ -411,9 +468,31 @@ ${SAND_PARS}
 varying vec3 vWorld;
 void main() {
   vec2 uv = (vWorld.xz + PLOT_HALF) / (2.0 * PLOT_HALF);
+#if QUALITY == 0
   vec4 sf = texture(uSurface, uv);
+#else
+  // Moisture and packing a little smoother than bilinear (a tent four cells wide), so the edges of
+  // wet and packed sand are round instead of showing the 4 cm cells.
+  // The lookup is nudged by a little noise (under a cell) so the contour does not follow the grid.
+  vec2 so = vec2(1.0 / PLOT_N);
+  vec2 wv = (vec2(vnoise2(vWorld.xz * (9.0 / TOY)), vnoise2(vWorld.xz * (9.0 / TOY) + 7.3)) - 0.5) * (1.3 / PLOT_N);
+  vec2 uw = uv + wv;
+  vec4 sf = 0.25 * (texture(uSurface, uw + vec2(so.x, so.y)) + texture(uSurface, uw - vec2(so.x, so.y))
+                  + texture(uSurface, uw + vec2(so.x, -so.y)) + texture(uSurface, uw - vec2(so.x, -so.y)));
+#endif
   vec4 sm = plotSmooth(vWorld.xz);
-  vec3 Ns = slopeNormal(sm.gb);
+  vec2 sg = sm.gb;
+#if QUALITY > 0
+  // Steep molded faces: average the slope over about a cell, so a round tower built of 4 cm cells
+  // shades as one smooth face instead of a row of flutes.
+  if (dot(sg, sg) > 1.5) {
+    const float o = PLOT_CELL * 0.75;
+    vec2 a = plotSmooth(vWorld.xz + vec2(o, 0.0)).gb + plotSmooth(vWorld.xz - vec2(o, 0.0)).gb
+           + plotSmooth(vWorld.xz + vec2(0.0, o)).gb + plotSmooth(vWorld.xz - vec2(0.0, o)).gb;
+    sg = mix(sg, a * 0.25, 0.7);
+  }
+#endif
+  vec3 Ns = slopeNormal(sg);
 #if QUALITY == 0
   vec4 sh = texture(uShade, uv);
 #else
@@ -427,7 +506,11 @@ void main() {
   s.pos = vWorld; s.Ns = Ns; s.moist = sf.b; s.pack = sf.a;
   s.sunVis = sh.r * propShadow(vWorld);
   s.ao = sh.g; s.disturbed = sh.b; s.built = sm.a;
-  s.depth = max(w.r, 0.0); s.vel = w.gb; s.foam = w.a;
+  // Depth from the level of the wet cells over the smoothed ground: shorelines follow the sand's
+  // real shape instead of the grid.
+  vec2 lv = plotLevel(vWorld.xz);
+  float dS = lv.y > 0.0 ? max(lv.x - vWorld.y, 0.0) * smoothstep(0.0, 0.5, lv.y) : 0.0;
+  s.depth = mix(max(w.r, 0.0), dS, step(0.0, lv.y - 1e-4)); s.vel = w.gb; s.foam = w.a;
   gl_FragColor = vec4(shadeSand(s), 1.0);
   ${TONE}
 }
@@ -499,7 +582,8 @@ void main() {
   if (dOut > 0.0 && dOut < 7.0) vis = marchSun(p.xz, p.y + 0.004, 24, 7.0, false);
 #endif
   vis = min(vis, mix(1.0, sh.r, 1.0 - smoothstep(0.0, 0.3, dOut)));
-  s.sunVis = vis * propShadow(p) * hutShadow(p);
+  // (The hut's box stands in for its shadow where the wide shadow map is off: low quality.)
+  s.sunVis = vis * propShadow(p) * mix(hutShadow(p), 1.0, uPropShadowOn2);
   s.ao = mix(1.0, sh.g, near);
   s.disturbed = mix(0.0, sh.b, near);
   s.built = 0.0;

@@ -6,7 +6,7 @@
 //
 //   uniform vec4 uLightPos[8];   // xyz: world position of the flame (m), w: reach on the ground (m); w <= 0: unused
 //   uniform vec3 uLightCol[8];   // linear colour times strength right now (flicker and darkness included)
-//   uniform float uLightAmt;     // 0 in daylight .. 1 at night: how much the lights matter at all
+//   uniform float uLightAmt;     // the shared darkness: 0 in bright daylight .. 1 at night (see below)
 //
 // and a ready-made helper in the LIGHTS chunk (shaders/common.ts), also included with GLOBALS users
 // who want it:
@@ -19,6 +19,27 @@
 import * as THREE from "three";
 import type { Sim } from "../core/contracts";
 import { LIGHT_THINGS } from "../core/catalog";
+import { TOY } from "../core/constants";
+
+/**
+ * How dark it is, shared by everything that lights a flame: 0 in bright daylight .. 1 at night.
+ * One rule for the whole picture: night beaches are 1; by day it rises as the sun sinks (from
+ * about 33 degrees down), so torches and lanterns are already glowing in golden-hour and sunset
+ * light, and burn fully once the sun touches the horizon.
+ *
+ * The renderer sets it once per frame. It is the very object behind the `uLightAmt` uniform in
+ * GLOBALS (shaders/common.ts): shaders that include GLOBALS and take their uniforms from the
+ * shared set already have it; anything else can put `uLightAmt: DARKNESS` in its own uniforms or
+ * read `DARKNESS.value` in JavaScript. Suggested use: flames visible when > 0.02, their glow
+ * (emissive, sprites, light) times the value.
+ */
+export const DARKNESS = { value: 0 };
+
+/** The darkness rule (see DARKNESS): sunY is the sun's (or moon's) direction's y, night the look's night. */
+export function darknessOf(sunY: number, night: number): number {
+  const t = Math.min(1, Math.max(0, (0.55 - sunY) / 0.5));
+  return Math.max(night, t * t * (3 - 2 * t));
+}
 
 export interface GlowLight {
   /** World position of the flame or bulb (m). */
@@ -42,8 +63,10 @@ export const LIGHT_N = 8;
 const LANTERN = new THREE.Color(1.0, 0.62, 0.3);
 const TORCH = new THREE.Color(1.0, 0.48, 0.16);
 
-/** Height of the flame above a thing's foot, per kind (scaled by the thing's scale). */
-const FLAME_Y: Record<string, number> = { lantern: 0.32, torch: 0.62 };
+/** Height of the flame above a thing's foot, per kind (times the thing's scale), at toy scale: the
+ *  props' life-size models (props/stakes.ts, props/garden.ts) times TOY. Lantern (0.6 m tall): the
+ *  candle in its glass; torch (1.1 m): the flame on its head. */
+const FLAME_Y: Record<string, number> = { lantern: 0.24 * TOY, torch: 0.54 * TOY };
 
 interface Cand { x: number; y: number; z: number; r: number; g: number; b: number; radius: number; score: number; }
 
@@ -75,7 +98,7 @@ export function updateLights(
       const fy = (FLAME_Y[t.kind] ?? 0.4) * s;
       cands.push({
         x: t.x + tiltX * fy, y: t.y + fy * (1 - t.tilt * 0.5), z: t.z + tiltZ * fy,
-        r: c.r * k, g: c.g * k, b: c.b * k, radius: (torch ? 2.6 : 1.9) * Math.sqrt(s), score: 0,
+        r: c.r * k, g: c.g * k, b: c.b * k, radius: (torch ? 2.6 : 1.9) * TOY * Math.sqrt(s), score: 0,
       });
     }
     for (const l of sceneryLights) {

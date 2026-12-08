@@ -95,8 +95,8 @@ describe("things", { timeout: 120_000 }, () => {
     run(r.sim, 1);
     expect(r.sim.thing(id)?.state).toBe("ok");
     const before = r.sim.measure().built;
-    // Dig away the ground under one foot (feet are along x).
-    for (let f = 0; f < 60; f++) r.sim.brush(op("scoop", 2 - 0.33, -2, { radius: 0.12, dt: 0.1 }));
+    // Dig away the ground under one foot (feet are along x, about 0.66 m out at toy scale).
+    for (let f = 0; f < 60; f++) r.sim.brush(op("scoop", 2 - 0.66, -2, { radius: 0.2, dt: 0.1 }));
     run(r.sim, 3);
     expect(r.sim.thing(id)).toBeUndefined();
     expect(whats(r, id)).toEqual(["fell", "crumbled"]);

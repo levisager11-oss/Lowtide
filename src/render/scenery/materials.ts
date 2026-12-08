@@ -1,7 +1,7 @@
 // The scenery's materials, made once and shared by every beach (rebuilt geometry only).
 import * as THREE from "three";
 import type { Shared } from "../uniforms";
-import { blobFragment, blobVertex, GLOW_N, lifeFragment, lifeVertex, sceneryFragment, sceneryVertex } from "../shaders/lit";
+import { blobFragment, blobVertex, lifeFragment, lifeVertex, sceneryFragment, sceneryVertex } from "../shaders/lit";
 
 export interface SceneryMaterials {
   /** Merged static scenery (trees sway by their aMat.x). */
@@ -14,9 +14,6 @@ export interface SceneryMaterials {
   glow: THREE.ShaderMaterial;
   blob: THREE.ShaderMaterial;
   life: THREE.ShaderMaterial;
-  /** Uniforms shared by all scenery materials. */
-  glowPos: THREE.Vector4[];
-  glowCol: THREE.Vector3[];
   setQuality(q: number): void;
   setEmissive(k: number): void;
   setSeaGlow(c: THREE.Color): void;
@@ -26,9 +23,7 @@ export interface SceneryMaterials {
 }
 
 export function createSceneryMaterials(u: Shared): SceneryMaterials {
-  const glowPos = Array.from({ length: GLOW_N }, () => new THREE.Vector4(0, 0, 0, 0));
-  const glowCol = Array.from({ length: GLOW_N }, () => new THREE.Vector3());
-  const common = { uGlowPos: { value: glowPos }, uGlowCol: { value: glowCol } };
+  const common = {};
   const emissive = { value: 0 };
   const day = { value: 1 };
   const make = (defines: Record<string, string>, extra: Record<string, { value: unknown }> = {}) =>
@@ -53,7 +48,7 @@ export function createSceneryMaterials(u: Shared): SceneryMaterials {
   });
   const mats = [land, plants, sea, glow, blob, life];
   return {
-    land, plants, sea, glow, blob, life, glowPos, glowCol,
+    land, plants, sea, glow, blob, life,
     setQuality(q) { for (const m of mats) { m.defines = { ...m.defines, QUALITY: String(q) }; m.needsUpdate = true; } },
     setEmissive(k) { emissive.value = k; },
     setSeaGlow(c) { (sea.uniforms.uGlowTint.value as THREE.Color).copy(c); },

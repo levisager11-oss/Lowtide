@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import type { Events, FxSystem, RenderCtx } from "../../core/contracts";
 import type { BrushKind } from "../../core/catalog";
-import { HALF } from "../../core/constants";
+import { HALF, TOY } from "../../core/constants";
 import { ParticlePool, PType } from "./particles";
 import { createEmitter, type Emitter } from "./emit";
 import { createAmbient } from "./ambient";
@@ -88,7 +88,7 @@ export function createFx(ctx: RenderCtx): FxSystem {
       case "wall": {
         // A stream falling from the bucket above the cursor onto the pile.
         const wet = moist > 0.45;
-        const h = kind === "wall" ? 0.22 : 0.48;
+        const h = (kind === "wall" ? 0.22 : 0.48) * TOY;
         const n = count(kind, (wet ? 130 : 460) * (0.35 + a));
         for (let i = 0; i < n; i++) {
           const spread = rad * (wet ? 0.16 : 0.07);
@@ -162,7 +162,7 @@ export function createFx(ctx: RenderCtx): FxSystem {
         for (let i = 0; i < n; i++) {
           const ang = R() * TAU, r = Math.sqrt(R()) * rad * 0.9;
           em.spawn({
-            x: e.x + Math.cos(ang) * r * 0.3, y: e.y + 0.32, z: e.z + Math.sin(ang) * r * 0.3,
+            x: e.x + Math.cos(ang) * r * 0.3, y: e.y + 0.32 * TOY, z: e.z + Math.sin(ang) * r * 0.3,
             vx: Math.cos(ang) * r * 2.2, vy: -0.8 - R() * 0.4, vz: Math.sin(ang) * r * 2.2,
             drag: 0.3, life: 1, r: w[0], g: w[1], b: w[2], a: 0.85,
             size: 0.0035 + R() * 0.002, type: PType.Drop, land: 0.05, stretch: 1.2, ago: R() * lastDt,
@@ -176,7 +176,7 @@ export function createFx(ctx: RenderCtx): FxSystem {
         for (let i = 0; i < n; i++) {
           em.sand(Math.max(0.8, moist), col);
           em.spawn({
-            x: e.x + (R() - 0.5) * 0.01, y: e.y + 0.18, z: e.z + (R() - 0.5) * 0.01,
+            x: e.x + (R() - 0.5) * 0.02, y: e.y + 0.18 * TOY, z: e.z + (R() - 0.5) * 0.02,
             vx: 0, vy: -0.2, vz: 0, drag: 0.1, life: 1, r: col[0], g: col[1], b: col[2],
             size: 0.007 + R() * 0.004, size1: 0.006, type: PType.Clump, land: 0.25, stretch: 0.25, ago: R() * lastDt,
           });
@@ -225,7 +225,7 @@ export function createFx(ctx: RenderCtx): FxSystem {
       const o = out * (0.6 + R() * 0.8);
       em.spawn({
         // Puffs start a little above the sand (as high as they are big) so they never cut into it.
-        x: x + Math.cos(ang) * r, y: y + size * 1.2 + R() * 0.02, z: z + Math.sin(ang) * r,
+        x: x + Math.cos(ang) * r, y: y + size * 1.2 * TOY + R() * 0.02, z: z + Math.sin(ang) * r,
         vx: Math.cos(ang) * o, vy: 0.06 + R() * 0.1, vz: Math.sin(ang) * o,
         ay: 0.02, ax: ctx.env.windX * 0.08, az: ctx.env.windZ * 0.08, drag: 2.5,
         life: 1.2 + R() * 0.8, r: col[0], g: col[1], b: col[2], a: alpha * (0.6 + R() * 0.4),
@@ -256,27 +256,27 @@ export function createFx(ctx: RenderCtx): FxSystem {
       dust(e.x, e.y, e.z, e.radius * 0.95, burst(70), 0.3, 0.35, 0.7, 0.026);
       for (let i = 0, n = burst(40); i < n; i++) grainOut(e.x, e.y, e.z, e.radius, 0.6, 0.5, 0.5);
     }),
-    ctx.bus.on("game:place", (e) => dust(e.x, e.y, e.z, 0.05, burst(10), 0.28, 0.3, 0.25, 0.02)),
-    ctx.bus.on("game:take", (e) => dust(e.x, e.y, e.z, 0.05, burst(10), 0.28, 0.3, 0.25, 0.02)),
+    ctx.bus.on("game:place", (e) => dust(e.x, e.y, e.z, 0.05 * TOY, burst(10), 0.28, 0.3, 0.25, 0.02)),
+    ctx.bus.on("game:take", (e) => dust(e.x, e.y, e.z, 0.05 * TOY, burst(10), 0.28, 0.3, 0.25, 0.02)),
     ctx.bus.on("sim:collapse", (e) => {
       const y = ctx.sim.groundAt(e.x, e.z);
-      const n = burst(Math.min(150, Math.max(8, e.volume * 4000)));
-      const size = Math.min(0.026, 0.009 + e.volume * 0.5);
+      const n = burst(Math.min(150, Math.max(8, e.volume * 500)));
+      const size = Math.min(0.026, 0.009 + e.volume * 0.06);
       for (let i = 0; i < n; i++) {
         const ang = R() * TAU, out = 0.2 + R() * 0.6;
         em.sand(0.55 + R() * 0.3, col);
         em.spawn({
-          x: e.x + (R() - 0.5) * 0.08, y: y + 0.03 + R() * Math.min(0.25, e.volume * 8), z: e.z + (R() - 0.5) * 0.08,
+          x: e.x + (R() - 0.5) * 0.16, y: y + 0.03 * TOY + R() * Math.min(0.25 * TOY, e.volume * 8), z: e.z + (R() - 0.5) * 0.08,
           vx: Math.cos(ang) * out, vy: 0.2 + R() * 0.8, vz: Math.sin(ang) * out, drag: 0.5, life: 2,
           r: col[0], g: col[1], b: col[2], size: size * (0.4 + R()), type: PType.Clump, land: 0.5, spin: (R() - 0.5) * 12,
         });
       }
-      dust(e.x, y, e.z, 0.06, burst(Math.min(30, 5 + e.volume * 800)), 0.3, 0.4, 0.4, 0.05);
+      dust(e.x, y, e.z, 0.06 * TOY, burst(Math.min(30, 5 + e.volume * 100)), 0.3, 0.4, 0.4, 0.05);
     }),
     ctx.bus.on("sim:splash", (e) => splash(e.x, ctx.sim.groundAt(e.x, e.z) + ctx.sim.waterAt(e.x, e.z), e.z, e.power)),
     ctx.bus.on("sim:wave", (e) => {
       // A line of spray along the seaward edge.
-      const z = HALF - 0.15;
+      const z = HALF - 0.15 * TOY;
       const n = burst(40 + 220 * e.power);
       const w = em.water();
       for (let i = 0; i < n; i++) {
@@ -294,14 +294,14 @@ export function createFx(ctx: RenderCtx): FxSystem {
       const big = e.first ? 1.8 : 1;
       sparkles(e.x, e.y, e.z, burst(28 * big), 1.0 * big);
       // A soft glint rising out of the sand.
-      em.spawn({ x: e.x, y: e.y + 0.04, z: e.z, vx: 0, vy: 0.22, vz: 0, ay: 0, drag: 0.6, life: 1.6, r: 1, g: 0.93, b: 0.75, a: 1, size: 0.07 * big, size1: 0.02, type: PType.Sparkle });
-      em.spawn({ x: e.x, y: e.y + 0.1 * big, z: e.z, vx: 0, vy: 0.16, vz: 0, ay: 0, drag: 0.5, life: 1.8, r: 1, g: 0.85, b: 0.55, a: 0.35, size: 0.06 * big, size1: 0.12 * big, type: PType.Mote });
-      if (e.first) sparkles(e.x, e.y + 0.1, e.z, burst(20), 0.6, false);
+      em.spawn({ x: e.x, y: e.y + 0.04 * TOY, z: e.z, vx: 0, vy: 0.22, vz: 0, ay: 0, drag: 0.6, life: 1.6, r: 1, g: 0.93, b: 0.75, a: 1, size: 0.07 * big, size1: 0.02, type: PType.Sparkle });
+      em.spawn({ x: e.x, y: e.y + 0.1 * TOY * big, z: e.z, vx: 0, vy: 0.16, vz: 0, ay: 0, drag: 0.5, life: 1.8, r: 1, g: 0.85, b: 0.55, a: 0.35, size: 0.06 * big, size1: 0.12 * big, type: PType.Mote });
+      if (e.first) sparkles(e.x, e.y + 0.1 * TOY, e.z, burst(20), 0.6, false);
       // A ring of small stars spiralling up around the find.
       for (let i = 0, n = burst(10 * big); i < n; i++) {
         const ang = (i / n) * TAU;
         em.spawn({
-          x: e.x + Math.cos(ang) * 0.05, y: e.y + 0.02, z: e.z + Math.sin(ang) * 0.05,
+          x: e.x + Math.cos(ang) * 0.05 * TOY, y: e.y + 0.02 * TOY, z: e.z + Math.sin(ang) * 0.05 * TOY,
           vx: Math.cos(ang) * 0.12 - Math.sin(ang) * 0.2, vy: 0.35 + R() * 0.1, vz: Math.sin(ang) * 0.12 + Math.cos(ang) * 0.2,
           ay: -0.1, drag: 1.6, life: 1.1 + R() * 0.4, r: 1, g: 0.95, b: 0.7, a: 1, size: 0.016, size1: 0.006, type: PType.Sparkle,
         });
@@ -312,9 +312,9 @@ export function createFx(ctx: RenderCtx): FxSystem {
   function mist(x: number, y: number, z: number, size: number) {
     const w = em.water();
     em.spawn({
-      x, y: y + size * 0.8, z, vx: (R() - 0.5) * 0.3, vy: 0.3 + R() * 0.4, vz: (R() - 0.5) * 0.3, ay: -0.2,
+      x, y: y + size * 0.8 * TOY, z, vx: (R() - 0.5) * 0.3, vy: 0.3 + R() * 0.4, vz: (R() - 0.5) * 0.3, ay: -0.2,
       ax: ctx.env.windX * 0.1, az: ctx.env.windZ * 0.1, drag: 1.5, life: 1.2 + R() * 0.6,
-      r: w[0] * 0.5 + 0.5, g: w[1] * 0.5 + 0.5, b: w[2] * 0.5 + 0.5, a: 0.4, size: size * 0.5, size1: size * 1.4, type: PType.Dust,
+      r: w[0] * 0.5 + 0.5, g: w[1] * 0.5 + 0.5, b: w[2] * 0.5 + 0.5, a: 0.3, size: size * 0.5, size1: size * 1.4, type: PType.Dust,
     });
   }
 
@@ -325,7 +325,7 @@ export function createFx(ctx: RenderCtx): FxSystem {
     for (let i = 0; i < n; i++) {
       const ang = R() * TAU, out = (0.2 + R() * 0.9) * (0.4 + p);
       em.spawn({
-        x: x + (R() - 0.5) * 0.05, y: y + 0.01, z: z + (R() - 0.5) * 0.05,
+        x: x + (R() - 0.5) * 0.1, y: y + 0.01, z: z + (R() - 0.5) * 0.1,
         vx: Math.cos(ang) * out, vy: (1.0 + R() * 2.2) * (0.35 + p), vz: Math.sin(ang) * out,
         drag: 0.4, life: 1.6, r: w[0], g: w[1], b: w[2], a: 0.9, size: 0.003 + R() * 0.005 * (0.5 + p), type: PType.Drop, land: 0.05, stretch: 0.45,
       });
@@ -338,7 +338,7 @@ export function createFx(ctx: RenderCtx): FxSystem {
         life: 0.9 + R() * 0.6, r: 1, g: 1, b: 1, a: 0.75, size: 0.006 + R() * 0.006, size1: 0.012, type: PType.Dust,
       });
     }
-    for (let i = 0, m = burst(4 + 16 * p); i < m; i++) mist(x + (R() - 0.5) * 0.1, y + 0.05, z + (R() - 0.5) * 0.1, 0.06 + 0.12 * p);
+    for (let i = 0, m = burst(4 + 16 * p); i < m; i++) mist(x + (R() - 0.5) * 0.2, y + 0.1, z + (R() - 0.5) * 0.2, 0.06 + 0.12 * p);
   }
 
   return {

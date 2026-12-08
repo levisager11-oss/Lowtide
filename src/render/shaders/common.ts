@@ -9,7 +9,7 @@
 //   SEA       the sea surface height: swell, incoming wave fronts, run-up, and the plot's own water
 //   SAND      the sand material (shared by the plot and the beach around it)
 // GLSL ES 3.00 through three's ShaderMaterial (texture(), texelFetch(), gl_FragColor all work).
-import { HALF, N, CELL } from "../../core/constants";
+import { HALF, N, CELL, TOY } from "../../core/constants";
 
 const f = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
 
@@ -17,6 +17,9 @@ export const GLOBALS = /* glsl */ `
 #define PLOT_N ${f(N)}
 #define PLOT_HALF ${f(HALF)}
 #define PLOT_CELL ${f(CELL)}
+// Toy scale (see TOY in constants.ts): everything that sets the miniature's apparent scale
+// (grain, ripples, pebbles, foam lace, caustic cells, sparkles) is TOY times its life size.
+#define TOY ${f(TOY)}
 uniform float uTime;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
@@ -51,7 +54,7 @@ uniform sampler2D uSmooth;   // RGBA16F: smoothed ground, its slope d/dx, d/dz, 
 // Warm point lights (lanterns, torches, the scenery's lamps): see src/render/lights.ts.
 uniform vec4 uLightPos[8];   // xyz position (m), w reach (m); w <= 0: unused
 uniform vec3 uLightCol[8];   // linear colour times strength (flicker and darkness included)
-uniform float uLightAmt;     // 0 day .. 1 night
+uniform float uLightAmt;     // the shared darkness, 0 bright day .. 1 night: light flames by it (DARKNESS in lights.ts)
 // Look: built sand, pebbles and shell crumbs, water colour by depth, far sea.
 uniform vec3 uSandPacked;
 uniform float uPebbles;
@@ -62,6 +65,9 @@ uniform vec3 uWaterMid;
 uniform vec3 uWaterDeep;
 uniform vec3 uSeaFar;
 uniform float uCaustics;
+// Things standing on the plot nearest the camera's focus: x, z, footprint radius, height (m);
+// w <= 0: unused (see index.ts). Contact shading on the sand, foam rings where they stand in water.
+uniform vec4 uThings[16];
 `;
 
 export const LIGHTS = /* glsl */ `
@@ -77,7 +83,8 @@ vec3 pointLights(vec3 wp, vec3 N) {
     float r = length(d);
     float x = clamp(r / lp.w, 0.0, 1.0);
     float fall = (1.0 - x * x); fall *= fall;
-    fall /= 1.0 + r * r * 6.0;
+    float rt = r / TOY;
+    fall /= 1.0 + rt * rt * 6.0;
     float facing = clamp((dot(N, d / max(r, 1e-3)) + 0.35) / 1.35, 0.0, 1.0);
     s += uLightCol[i] * fall * facing;
   }
@@ -210,6 +217,25 @@ vec4 plotSample(sampler2D tex, vec2 xz) {
   return mix(mix(v00, v10, fr.x), mix(v01, v11, fr.x), fr.y);
 }
 float plotGround(vec2 xz) { return plotSample(uHeight, xz).r; }
+
+// The water's surface height from the wet cells around a point only (dry cells don't pull it
+// down), so a pond is level right up to the sand, and the shoreline is where that level meets the
+// smoothed ground: round, never the 4 cm cells' stair steps. y: how much of the neighbourhood is
+// wet (0: none, then x is meaningless).
+vec2 plotLevel(vec2 xz) {
+  vec2 c = clamp(plotCell(xz), 0.0, PLOT_N - 1.0);
+  vec2 i = floor(c); vec2 fr = c - i;
+  ivec2 a = ivec2(i); ivec2 b = min(a + 1, ivec2(int(PLOT_N) - 1));
+  ivec2 p0 = a, p1 = ivec2(b.x, a.y), p2 = ivec2(a.x, b.y), p3 = b;
+  float d0 = texelFetch(uWater, p0, 0).r, d1 = texelFetch(uWater, p1, 0).r, d2 = texelFetch(uWater, p2, 0).r, d3 = texelFetch(uWater, p3, 0).r;
+  float g0 = texelFetch(uHeight, p0, 0).r, g1 = texelFetch(uHeight, p1, 0).r, g2 = texelFetch(uHeight, p2, 0).r, g3 = texelFetch(uHeight, p3, 0).r;
+  vec4 w = vec4((1.0 - fr.x) * (1.0 - fr.y), fr.x * (1.0 - fr.y), (1.0 - fr.x) * fr.y, fr.x * fr.y);
+  vec4 wet = step(vec4(0.0015), vec4(d0, d1, d2, d3));
+  vec4 ww = w * wet;
+  float s = ww.x + ww.y + ww.z + ww.w;
+  float lv = dot(ww, vec4(g0 + d0, g1 + d1, g2 + d2, g3 + d3)) / max(s, 1e-6);
+  return vec2(lv, s);
+}
 
 // The smoothed ground (see plotdata.ts): rounder than the 4 cm grid, crisp where walls are.
 vec2 smoothUV(vec2 xz) { return clamp((xz + PLOT_HALF) / (2.0 * PLOT_HALF), 0.0, 1.0); }

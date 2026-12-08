@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Bus } from "../../src/core/bus";
 import type { Events, Game } from "../../src/core/contracts";
 import { createGame } from "../../src/game";
-import { BRUSH_FEEL } from "../../src/game/tables";
+import { BRUSH_FEEL, TOY_LITRE } from "../../src/game/tables";
 import { installToki, run, setup, type FakeRenderer, type FakeSim } from "./fakes";
 
 let game: Game, sim: FakeSim, bus: Bus, renderer: FakeRenderer;
@@ -81,12 +81,12 @@ describe("tools and strokes", () => {
     const before = game.state.bucket.litres;
     tap(0, -2);
     expect(stamps[0].ok).toBe(true);
-    expect(game.state.bucket.litres).toBeCloseTo(before - (0.004 * 1.2 ** 3) / 0.001, 3);
+    expect(game.state.bucket.litres).toBeCloseTo(before - (0.004 * 1.2 ** 3) / TOY_LITRE, 3);
     expect(game.state.profile.stats.stamps).toBe(1);
     expect(game.state.profile.milestonesDone).toContain("first_mold");
     expect(game.state.profile.owned).toContain("tool:smooth");
     // Not enough sand: the ghost turns red and the stamp is refused.
-    game.state.bucket.litres = 0.5;
+    game.state.bucket.litres = 0.2;
     game.act.setMoldScale(1.2);
     bus.emit("input:hover", { x: 0, y: 0.3, z: -2 });
     expect(renderer.cursor?.ok).toBe(false);

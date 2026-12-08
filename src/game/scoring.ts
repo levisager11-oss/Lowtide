@@ -1,7 +1,6 @@
 // The chalkboard: what a tide scores, line by line. Pure, so it can be tested and tuned.
-import { LITRE } from "../core/constants";
 import type { Metrics, ScoreLine } from "../core/contracts";
-import { SCORE } from "./tables";
+import { SCORE, TOY_LITRE, TOY_CM } from "./tables";
 
 export interface TideFacts {
   tide: number;
@@ -33,8 +32,8 @@ export const multiplierOf = (tide: number): number => 1 + SCORE.tideMult * Math.
 
 export function scoreTide(f: TideFacts): TideScore {
   const lines: ScoreLine[] = [];
-  const litres = Math.max(0, f.after.built / LITRE);
-  const tallestCm = Math.max(0, Math.round(f.after.tallest * 100));
+  const litres = Math.max(0, f.after.built / TOY_LITRE);
+  const tallestCm = Math.max(0, Math.round(f.after.tallest / TOY_CM));
   const lost = f.before.built > 1e-6 ? Math.min(1, Math.max(0, 1 - f.after.built / f.before.built)) : 0;
 
   if (!f.flagStanding) {
@@ -47,7 +46,7 @@ export function scoreTide(f: TideFacts): TideScore {
   lines.push({ key: "score.tallest", vars: { cm: tallestCm }, points: tallestCm * SCORE.perCm });
   if (f.flagDry) lines.push({ key: "score.flagDry", points: SCORE.flagDry });
   if (f.thingsKept > 0) lines.push({ key: "score.things", vars: { n: f.thingsKept }, points: f.thingsKept * SCORE.perThing });
-  const moatL = Math.max(0, f.after.moat / LITRE);
+  const moatL = Math.max(0, f.after.moat / TOY_LITRE);
   const moat = Math.min(SCORE.moatMax, Math.round(moatL * SCORE.perMoatLitre));
   if (moat > 0) lines.push({ key: "score.moat", vars: { litres: Math.round(moatL) }, points: moat });
   const bell = Math.round(SCORE.bellMax * Math.max(0, Math.min(1, f.bellLeft)));

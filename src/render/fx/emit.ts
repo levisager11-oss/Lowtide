@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import type { RenderCtx } from "../../core/contracts";
 import { ParticlePool, PType, landingTime, type Spawn } from "./particles";
+import { TOY } from "../../core/constants";
 
 export interface Emitter {
   /** Particles born so far may use this much of the budget (low quality spawns fewer). */
@@ -16,6 +17,7 @@ export interface Emitter {
 }
 
 const WHITE = new THREE.Color(0.95, 0.98, 1);
+const TOY_V = Math.sqrt(TOY);
 
 export function createEmitter(ctx: RenderCtx, normal: ParticlePool, glow: ParticlePool, density: number): Emitter {
   const c = new THREE.Color();
@@ -24,6 +26,11 @@ export function createEmitter(ctx: RenderCtx, normal: ParticlePool, glow: Partic
     density,
     now: 0,
     spawn(s) {
+      // Toy scale: every effect is sized for life-size sand; grow it with the miniature. Sizes and
+      // spreads grow by TOY, speeds by its square root (same gravity, so arcs keep their shape).
+      s.size *= TOY;
+      if (s.size1 !== undefined) s.size1 *= TOY;
+      if (s.type !== PType.Gull) { s.vx *= TOY_V; s.vy *= TOY_V; s.vz *= TOY_V; }
       const pool = s.type === PType.Sparkle || s.type === PType.Mote ? glow : normal;
       let landT = 1e6;
       if (s.land !== undefined) {

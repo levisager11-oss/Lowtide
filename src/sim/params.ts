@@ -56,6 +56,15 @@ export const TABLE_LAG_DOWN = 40;
 
 // ---- Water (shallow-water equations on a staggered grid) -----------------------------------
 
+/**
+ * The water runs on its own grid of 8 cm cells (two sand cells a side, 128 × 128), coupled to the
+ * 4 cm sand: each water cell knows the four sand heights under it (so it fills its low corners
+ * first) and each face between water cells the sand heights on both sides of it (so a wall or a
+ * trench one sand cell wide still blocks or carries water). Depths, speeds, foam and silt are
+ * drawn back onto the sand grid for everyone else.
+ */
+export const WATER_CELL = 0.08;
+
 export const GRAVITY = 9.81;
 /** Depth below which a cell counts as dry (m). */
 export const H_DRY = 1e-4;
@@ -66,9 +75,9 @@ export const H_SOAK = 2.5e-4;
  * keeps them under half a cell per step (the explicit scheme's limit is 0.707), so the solver stays
  * stable with one step per frame. Only the deepest water near the sea edge at high tide is affected.
  */
-export const H_CAP = (0.5 * 0.04 / SIM_DT) ** 2 / 9.81;
+export const H_CAP = (0.5 * WATER_CELL / SIM_DT) ** 2 / 9.81;
 /** Highest speed water may have (m/s): just under a cell per step. */
-export const U_MAX = 0.9 * 0.04 / SIM_DT;
+export const U_MAX = 0.9 * WATER_CELL / SIM_DT;
 /** Bottom friction (quadratic, dimensionless). */
 export const FRICTION = 0.012;
 /** Friction for thin films (m²/s): stops sheets of water crawling forever. */
@@ -89,9 +98,9 @@ export const SWELL_POWER = 0.45;
 // ---- Erosion ------------------------------------------------------------------------------
 
 /** Speed below which flowing water lifts no sand (m/s). */
-export const ERODE_SPEED = 0.45;
+export const ERODE_SPEED = 0.35;
 /** How much sand fast water lifts (m of sand per second per (m/s)² above the threshold). */
-export const ERODE_RATE = 0.015;
+export const ERODE_RATE = 0.04;
 /** Packed sand resists lifting: at pack 1, this fraction less is lifted. */
 export const ERODE_PACK_RESIST = 0.82;
 /** Most sand the water can carry, as a fraction of its depth. */
@@ -113,18 +122,18 @@ export const UNDERCUT_SOAK = 0.25;
 /** Damage per second per metre of wetted face per (m/s)² of flow past it. */
 export const UNDERCUT_FLOW = 140;
 /** Packed sand resists: damage is divided by 1 + this × pack. */
-export const UNDERCUT_PACK = 1.0;
+export const UNDERCUT_PACK = 2.5;
 /** Damage per second to a face standing in soaked sand the water just left (half as much again when soaked on several sides). */
 export const UNDERCUT_SEEP = 0.02;
 /** Damage healing per second once the water has gone. */
 export const UNDERCUT_HEAL = 0.004;
 /** When a cell gives way, its neighbours along the face take this much damage too (lumps go together). */
-export const UNDERCUT_CHAIN = 0.45;
+export const UNDERCUT_CHAIN = 0.55;
 /** A face with water at its foot soaks (fraction of the gap per second, more where the water runs) and loses packing per (m/s)² of flow, in proportion to how much of it is wet. */
 export const FACE_SOAK = 0.25;
 export const FACE_PACK_LOSS = 0.5;
 /** ...and the cell behind it, now standing wet over the hole, takes this much. */
-export const UNDERCUT_INWARD = 0.6;
+export const UNDERCUT_INWARD = 0.8;
 
 // ---- Foam ---------------------------------------------------------------------------------
 

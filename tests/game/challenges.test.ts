@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { TOY_CM, TOY_LITRE } from "../../src/game/tables";
 import { createGame } from "../../src/game";
 import { CHALLENGES, evaluateChallenge, type GoalFacts } from "../../src/game/challenges";
 import { createBuilder } from "../../src/game/builder";
@@ -49,15 +50,16 @@ describe("challenges", () => {
     const c = CHALLENGES.find((x) => x.id === "moat_ring")!;
     const s = setup();
     const flag = { id: 1, kind: "flag" as const, variant: 0, x: 0, y: 0, z: 0, rot: 0, scale: 1, tilt: 0, tiltDir: 0, state: "ok" as const, integrity: 1 };
-    const m = (moat: number) => ({ built: 0.05, dug: 0, tallest: 0.2, tallestX: 0, tallestZ: 0, moat, flooded: 0 });
-    let e = evaluateChallenge(c, facts({ things: [flag], now: m(0.05) }, s.sim));
+    // Moat in litres shown (life size), built and tallest likewise.
+    const m = (moatL: number) => ({ built: 50 * TOY_LITRE, dug: 0, tallest: 20 * TOY_CM, tallestX: 0, tallestZ: 0, moat: moatL * TOY_LITRE, flooded: 0 });
+    let e = evaluateChallenge(c, facts({ things: [flag], now: m(50) }, s.sim));
     expect(e.stars).toBe(0); // the tide hasn't been yet
-    e = evaluateChallenge(c, facts({ things: [flag], now: m(0.05), tideDone: true }, s.sim));
+    e = evaluateChallenge(c, facts({ things: [flag], now: m(50), tideDone: true }, s.sim));
     expect(e.stars).toBe(2);
     expect(e.nextStar?.key).toBe("goal.moat");
-    e = evaluateChallenge(c, facts({ things: [flag], now: m(0.09), tideDone: true }, s.sim));
+    e = evaluateChallenge(c, facts({ things: [flag], now: m(90), tideDone: true }, s.sim));
     expect(e.stars).toBe(3);
-    e = evaluateChallenge(c, facts({ things: [], now: m(0.09), tideDone: true }, s.sim));
+    e = evaluateChallenge(c, facts({ things: [], now: m(90), tideDone: true }, s.sim));
     expect(e.stars).toBe(0); // no star 2 without star 1
   });
 

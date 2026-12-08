@@ -199,7 +199,7 @@ export class History {
   private writeTile(t: number, data: Float32Array): void {
     const W = this.W;
     const ti = (t % TILES) * TILE, tj = ((t / TILES) | 0) * TILE;
-    const { ground, moist, pack, water, sed, undercut } = W;
+    const { ground, moist, pack, water, undercut } = W;
     let o = 0;
     for (let j = tj; j < tj + TILE; j++) {
       const row = j * N;
@@ -207,7 +207,7 @@ export class History {
         const k = row + i;
         const ng = data[o];
         // Water standing where sand comes back would float on it: let it go.
-        if (ng > ground[k] + 0.002) { water[k] = 0; sed[k] = 0; }
+        if (ng > ground[k] + 0.002 && water[k] > 0) W.addWater(k, -water[k]);
         ground[k] = ng; moist[k] = data[o + TILE_CELLS]; pack[k] = data[o + 2 * TILE_CELLS];
         undercut[k] = 0;
         W.reposeKey[k] = W.reposeIndex(k);

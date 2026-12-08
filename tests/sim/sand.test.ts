@@ -1,9 +1,7 @@
 // Sand: volume is kept, dry sand makes ~33° cones, damp packed sand stands, wet sand sags.
 import { describe, expect, it } from "vitest";
 import { BRUSHES } from "../../src/core/catalog";
-import { CELL, N } from "../../src/core/constants";
-import { createBuilder } from "../../src/game/builder";
-import { pickById } from "../../src/game/picks";
+import { CELL, MAX_HEIGHT, N } from "../../src/core/constants";
 import { cellAt, op, rig, run, sandVolume } from "./helpers";
 
 /** Flank angle (degrees) of a heap centred at (x, z), measured along +x between 25% and 75% of its height. */
@@ -98,7 +96,7 @@ describe("sand", { timeout: 120_000 }, () => {
       hi = Math.max(hi, r.W.ground[k]);
       if (r.W.ground[k] < r.W.bed[k] - 1e-6) belowBed++;
     }
-    expect(hi).toBeLessThanOrEqual(1.8 + 1e-6);
+    expect(hi).toBeLessThanOrEqual(MAX_HEIGHT + 1e-6);
     expect(belowBed).toBe(0);
     const edge = cellAt(-5.1, -2) & ~(N - 1);
     expect(r.W.ground[edge]).toBeCloseTo(r.W.base[edge], 6);
@@ -108,40 +106,64 @@ describe("sand", { timeout: 120_000 }, () => {
     const r = rig();
     const res = r.sim.stamp({ mold: "bucket", x: 0, z: -2, rot: 0, scale: 1, carried: Infinity });
     expect(res.ok).toBe(true);
-    const h0 = r.sim.measureAround(0, -2, 0.2).tallest;
-    expect(h0).toBeGreaterThan(0.2);
+    const h0 = r.sim.measureAround(0, -2, 0.4).tallest;
+    expect(h0).toBeGreaterThan(0.45);
     run(r.sim, 60);
-    expect(r.sim.measureAround(0, -2, 0.2).tallest).toBeGreaterThan(h0 * 0.95);
+    expect(r.sim.measureAround(0, -2, 0.4).tallest).toBeGreaterThan(h0 * 0.95);
   });
 
-  it("a castle built the game's way keeps its molded shape through settle() and minutes of rest", () => {
+  it("a castle of molds keeps its molded shape through settle() and minutes of rest", () => {
     const r = rig();
-    pickById("classic_keep")!.build(createBuilder(r.sim));
+    // A castle with explicit coordinates: a keep with a square tower and a spire stacked on it,
+    // four corner towers, walls between them and a moat dug in front.
+    const cz = -1.5;
+    const put = (mold: string, x: number, z: number, rot = 0) =>
+      expect(r.sim.stamp({ mold: mold as never, x, z, rot, scale: 1, carried: Infinity }).ok, `${mold} at ${x}, ${z}`).toBe(true);
+    put("keep", 0, cz);
+    put("square", 0, cz);
+    put("spire", 0, cz);
+    for (const [x, z] of [[-1.3, cz - 1.3], [1.3, cz - 1.3], [-1.3, cz + 1.3], [1.3, cz + 1.3]]) put("bucket", x, z);
+    for (const s of [-1, 1]) {
+      for (const t of [-0.5, 0.5]) {
+        put("wallblock", t, cz + s * 1.3);
+        put("wallblock", s * 1.3, cz + t, Math.PI / 2);
+      }
+    }
+    for (let f = 0; f < 60; f++) r.sim.brush(op("trench", -1.6 + f * 0.055, cz + 2.0, { radius: 0.16, dt: 0.1 }));
+    const top = r.sim.measureAround(0, cz, 0.3).tallest;
+    expect(top).toBeGreaterThan(1.4); // keep + square + spire stand about 1.6 m
+    expect(top).toBeLessThanOrEqual(MAX_HEIGHT);
     const built = r.W.ground.slice(), packed = r.W.pack.slice();
     r.sim.settle(2);
     for (let n = 0; n < 3; n++) r.sim.settle(60);
-    // Molded and patted sand (the loose spoil from the moat may dry and run, as it should).
+    // Molded sand (the loose spoil from the moat may dry and run, as it should).
     let moved = 0, cells = 0;
     for (let k = 0; k < N * N; k++) {
       if (built[k] - r.W.base[k] < 0.05 || packed[k] < 0.5) continue;
       cells++;
       moved = Math.max(moved, Math.abs(r.W.ground[k] - built[k]));
     }
-    expect(cells).toBeGreaterThan(300);
+    expect(cells).toBeGreaterThan(2000);
     expect(moved).toBeLessThan(0.02); // a handful of cells settle by about a centimetre
+    expect(r.sim.measureAround(0, cz, 0.3).tallest).toBeGreaterThan(top - 0.02);
   });
 
   it("molds are crisp: flat tops, steep sides and battlements two cells wide and deep", () => {
     const r = rig();
     expect(r.sim.stamp({ mold: "bucket", x: 0, z: -3, rot: 0, scale: 1, carried: Infinity }).ok).toBe(true);
     run(r.sim, 30);
-    // Round the rim: merlons and gaps differ by about 8 cm, each spanning a couple of cells.
+    // Round the parapet: merlons stand about 14 cm over the gaps, each spanning two or three cells.
     const rim: number[] = [];
-    for (let a = 0; a < 64; a++) rim.push(r.sim.groundAt(Math.cos((a / 64) * 2 * Math.PI) * 0.11, -3 + Math.sin((a / 64) * 2 * Math.PI) * 0.11));
-    expect(Math.max(...rim) - Math.min(...rim)).toBeGreaterThan(0.06);
-    // The side: from the foot to near the top within a couple of cells.
-    const top = r.sim.groundAt(0, -3), foot = r.sim.groundAt(0.24, -3);
-    expect(r.sim.groundAt(0.15, -3) - foot).toBeGreaterThan(0.5 * (top - foot));
+    for (let a = 0; a < 96; a++) rim.push(r.sim.groundAt(Math.cos((a / 96) * 2 * Math.PI) * 0.2, -3 + Math.sin((a / 96) * 2 * Math.PI) * 0.2));
+    expect(Math.max(...rim) - Math.min(...rim)).toBeGreaterThan(0.1);
+    let ups = 0;
+    const mid = (Math.max(...rim) + Math.min(...rim)) / 2;
+    for (let a = 0; a < 96; a++) if (rim[a] > mid && rim[(a + 95) % 96] <= mid) ups++;
+    expect(ups).toBe(6); // six merlons
+    // The side: near vertical, from the foot to the ledge within a cell or two.
+    const ledge = r.sim.groundAt(0.27, -3), foot = r.sim.groundAt(0.36, -3);
+    expect(ledge - foot).toBeGreaterThan(0.25);
+    expect(r.sim.groundAt(0.31, -3) - foot).toBeGreaterThan(0.5 * (ledge - foot));
   });
 
   it("sand dries towards a floor set by packing: loose sand dries out, molded sand stays damp", () => {

@@ -17,6 +17,8 @@
 .logo {
   --paint-inset: 6px; --trim-gap: 7px; --trim-w: 3px; --thick: 9px;
   --peel-size: 340px;
+  /* The word sits in the upper middle of the board, above the painted waves. */
+  --keep-w: 50%; --keep-h: 46%; --keep-y: 42%;
   position: relative; margin: 0;
   padding: 0.18em 0.4em 0.42em;
   font-family: var(--f-sign); font-weight: 700;
@@ -44,14 +46,14 @@
 .logo-sub-hang { width: fit-content; max-width: 70%; margin-left: 5%; z-index: 1; }
 .logo-sub-hang .eye { display: none; }
 .logo-sub {
-  --thick: 4px; --peel-size: 260px;
+  --thick: 4px; --peel-size: 260px; --keep-w: 60%; --keep-h: 70%;
   margin: 0; padding: 7px 10px 6px;
   font-family: var(--f-sign); font-weight: 700; font-size: clamp(11px, 3vw, 17px); letter-spacing: 0.05em; text-transform: uppercase;
   text-align: center; white-space: nowrap;
 }
 
 /* ---------- Shells on a tag ---------- */
-.title__shells { position: absolute; top: calc(100% - 14px); right: 7%; z-index: 3; }
+.title__shells { position: absolute; top: var(--sa-t, 0px); right: calc(var(--sa-r, 0px) + 18px); z-index: 3; }
 .title__shells .hang { transform-origin: 50% -40px; }
 .price-tag {
   position: relative;
@@ -97,6 +99,7 @@
 .arrow:nth-of-type(3) { transform: translateX(10px) rotate(0.8deg); }
 .arrow__board {
   --paint-inset: 3px; --peel-size: 280px;
+  --keep-w: 50%; --keep-h: 56%; --keep-x: 47%;
   position: absolute; inset: 0;
   display: flex; flex-direction: column; justify-content: center;
   padding: 0 52px 0 30px;
@@ -104,7 +107,7 @@
   transition: transform 0.09s var(--ease-press);
 }
 .arrow--r .arrow__board { clip-path: polygon(0 4%, 86% 0, 100% 50%, 86% 100%, 0 96%); }
-.arrow--l .arrow__board { clip-path: polygon(14% 0, 100% 4%, 100% 96%, 14% 100%, 0 50%); padding: 0 26px 0 56px; text-align: right; }
+.arrow--l .arrow__board { --keep-x: 55%; clip-path: polygon(14% 0, 100% 4%, 100% 96%, 14% 100%, 0 50%); padding: 0 26px 0 56px; text-align: right; }
 .arrow:active .arrow__board { transform: translateY(5px); }
 .arrow:active { filter: drop-shadow(0 1px 0 var(--wood-dark)) drop-shadow(0 3px 3px rgba(20,10,0,.3)); }
 .arrow:focus-visible { outline: none; box-shadow: none; }
@@ -169,4 +172,10 @@
 @media (min-width: 1200px) and (min-height: 700px) {
   .signpost { left: auto; right: max(8vw, calc(50% - 560px)); transform: none; top: 34vh; }
   .hutrow { left: max(4vw, calc(50% - 620px)); transform: none; width: 640px; bottom: 26px; }
+}
+
+/* Narrow screens: the big sign fills the top, so the tag hangs below it on the right, in the open
+   space between the small sign and the signpost. */
+@media (max-width: 700px) {
+  .title__shells { top: calc(var(--sa-t, 0px) + 74px + 21.8vw); right: calc(var(--sa-r, 0px) + 12px); }
 }

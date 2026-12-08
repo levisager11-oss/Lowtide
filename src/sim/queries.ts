@@ -97,7 +97,7 @@ export function measureW(W: World): Metrics {
       if (h > 0.003) {
         wet++;
         // Water in a dug hole where the untouched beach would be dry: a moat or a pond.
-        if (d < -0.01 && base[k] > lvl + 0.01) moat += Math.min(h, -d);
+        if (d < -0.02 && base[k] > lvl + 0.01) moat += Math.min(h, -d);
       }
     }
   }

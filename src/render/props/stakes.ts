@@ -82,9 +82,9 @@ const lantern: Model = () => {
   const flame = new THREE.Group();
   flame.name = "flame";
   flame.position.set(0, -0.07, 0);
-  const fm = new THREE.Mesh(tf(sphere(0.005, 8, 6), [0, 0.008, 0], [0, 0, 0], [1, 2.1, 1]), flameMaterial());
+  const fm = new THREE.Mesh(tf(sphere(0.0075, 8, 6), [0, 0.01, 0], [0, 0, 0], [1, 2.1, 1]), flameMaterial());
   fm.castShadow = false;
-  flame.add(fm, flameHalo(0.16));
+  flame.add(fm, flameHalo(0.26));
   body.add(flame, glass);
   swing.add(body);
   grp.add(swing);

@@ -6,8 +6,8 @@
 // how much each one is too low. Sand is only moved, never made or lost. Cells that moved, and
 // their neighbours, go on the list for the next step; cells that are fine drop off. A quiet
 // beach has an empty list and costs nothing.
-import { CELL, N, cellX, cellZ, clamp } from "../core/constants";
-import { NN, REPOSE_MQ, type World } from "./world";
+import { CELL, MAX_HEIGHT, N, cellX, cellZ, clamp } from "../core/constants";
+import { NN, REPOSE_MQ, WM, WNN, type World } from "./world";
 import {
   CAPILLARY_HEIGHT, COLLAPSE_MIN, DRAIN_MOIST_RATE, DRAIN_RATE, DRAIN_TO, DRY_RATE, PACK_FLOOR_START, PACK_MOIST_FLOOR,
   SEEP_RATE, SIM_DT, SLIDE_LAYER, UNDERCUT_CHAIN, UNDERCUT_HEAL, UNDERCUT_INWARD, UNDERCUT_PACK, UNDERCUT_SEEP, FACE_MIN, WICK_HEIGHT, WICK_RATE,
@@ -21,8 +21,8 @@ const SLUMP_BUDGET = 24000;
 /** How a fallen lump spreads: at the foot, one further out, to either side, two further out. */
 const LUMP_SHARES = [0.3, 0.24, 0.12, 0.12, 0.22];
 /** Share of a fallen lump that breaks up into silt at once when it falls into water this deep (m) or deeper. */
-const LUMP_BREAK = 0.4;
-const LUMP_BREAK_DEPTH = 0.08;
+const LUMP_BREAK = 0.8;
+const LUMP_BREAK_DEPTH = 0.04;
 /** A face soaked from below (no water at its foot) keeps this share of its height when it gives way. */
 const DRY_FALL_KEEP = 0.4;
 
@@ -182,7 +182,7 @@ export function soilPass(W: World): void {
         h = Math.max(floorH, h - rate);
       }
       if (h < 1e-5) h = 0;
-      water[k] = h;
+      if (h !== water[k]) W.addWater(k, h - water[k]);
 
       const key = W.reposeIndex(k);
       if (key !== W.reposeKey[k]) {
@@ -208,12 +208,12 @@ export function soilPass(W: World): void {
 const LUMP_TARGETS = new Int32Array(5);
 
 export function processCollapses(W: World): void {
-  const n = W.collapseCount;
-  if (n === 0) return;
-  W.collapseCount = 0;
+  if (W.collapseCount === 0) return;
   const { ground, water, undercut, fade, solid, moist, pack } = W;
   const H = W.history;
-  for (let q = 0; q < n; q++) {
+  const queue = W.collapseQueue;
+  // Collapses can set off more collapses (a lump goes together), so the list may grow as we go.
+  for (let q = 0; q < W.collapseCount; q++) {
     const c = W.collapseQueue[q];
     if (undercut[c] < 1) continue;
     undercut[c] = 0;
@@ -255,7 +255,7 @@ export function processCollapses(W: World): void {
     // Part of the lump breaks up in the water and is carried off as silt; the rest lands in a heap.
     const deep = water[best];
     const broken = drop * (deep > LUMP_BREAK_DEPTH ? LUMP_BREAK : (LUMP_BREAK * deep) / LUMP_BREAK_DEPTH);
-    W.sed[best] += broken;
+    W.sed[((best >> 9) * WM) + ((best & (N - 1)) >> 1)] += broken * 0.25;
     const heap = drop - broken;
     let left = heap;
     for (let t = 0; t < 5; t++) {
@@ -272,16 +272,65 @@ export function processCollapses(W: World): void {
     if (left > 0) ground[best] += left;
     // Lumps go together: the cells beside it along the face are weakened, and the sand behind
     // it now stands wet and unsupported over the hole.
+    // Cells already weakened go with it at once, so the face fails in chunks a hand wide.
     const lim = tgt + FACE_MIN;
-    if (ground[c + side] > lim) undercut[c + side] = Math.min(0.99, undercut[c + side] + UNDERCUT_CHAIN);
-    if (ground[c - side] > lim) undercut[c - side] = Math.min(0.99, undercut[c - side] + UNDERCUT_CHAIN);
     const behind = c - step;
-    if (ground[behind] > lim) undercut[behind] = Math.min(0.99, undercut[behind] + UNDERCUT_INWARD);
+    for (let t = 0; t < 3; t++) {
+      const nb = t === 0 ? c + side : t === 1 ? c - side : behind;
+      if (ground[nb] <= lim) continue;
+      const before = undercut[nb];
+      const after = before + (t < 2 ? UNDERCUT_CHAIN : UNDERCUT_INWARD);
+      undercut[nb] = after;
+      if (after >= 1 && before < 1 && W.collapseCount < queue.length) queue[W.collapseCount++] = nb;
+    }
     for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) W.activate(c + dj * N + di);
     W.markDirty(i - 3, j - 3, i + 3, j + 3);
     W.wakeWater();
     W.collapses.push(cellX(i), cellZ(j), drop * CELL * CELL);
+    // Thin spikes and fins left standing round the hole topple.
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+      const ti = i + di, tj = j + dj;
+      if (ti < 2 || tj < 2 || ti > N - 3 || tj > N - 3) continue;
+      const v = topple(W, tj * N + ti);
+      if (v > 0) W.collapses.push(cellX(ti), cellZ(tj), v * CELL * CELL);
+    }
   }
+  W.collapseCount = 0;
+}
+
+/** A remnant this much higher (m) than three of its four neighbours, or than both sides of a thin fin (twice this), topples. */
+const SPIKE_H = 0.08;
+
+/**
+ * A slender remnant (a one-cell spike, or a fin one cell thick) left by a collapse can't stand
+ * on its own: it falls onto its lower neighbours. Returns the height that fell (m).
+ */
+function topple(W: World, k: number): number {
+  const g = W.ground, gk = g[k];
+  if (W.solid[k] || W.fade[k] === 0) return 0;
+  const a = g[k - 1], b = g[k + 1], c = g[k - N], d = g[k + N];
+  const lim = gk - SPIKE_H, lim2 = gk - 2 * SPIKE_H;
+  const low = (a < lim ? 1 : 0) + (b < lim ? 1 : 0) + (c < lim ? 1 : 0) + (d < lim ? 1 : 0);
+  const fin = (a < lim2 && b < lim2) || (c < lim2 && d < lim2);
+  if (low < 3 && !fin) return 0;
+  // It falls to a little above the average of its neighbours; the rest goes to the lower ones.
+  const tgt = Math.max(W.bed[k], (a + b + c + d) * 0.25 + 0.02);
+  if (tgt >= gk - 0.01) return 0;
+  const drop = gk - tgt;
+  let wsum = 0;
+  const wa = W.solid[k - 1] ? 0 : Math.max(0, tgt - a), wb = W.solid[k + 1] ? 0 : Math.max(0, tgt - b);
+  const wc = W.solid[k - N] ? 0 : Math.max(0, tgt - c), wd = W.solid[k + N] ? 0 : Math.max(0, tgt - d);
+  wsum = wa + wb + wc + wd;
+  if (wsum <= 0) return 0;
+  const H = W.history;
+  if (H.rec) { H.touch(k, 2); H.touch(k - 1, 2); H.touch(k + 1, 2); H.touch(k - N, 2); H.touch(k + N, 2); }
+  g[k] = tgt;
+  const f = drop / wsum;
+  g[k - 1] += wa * f; g[k + 1] += wb * f; g[k - N] += wc * f; g[k + N] += wd * f;
+  W.pack[k] *= 0.5;
+  for (const nb of [k - 1, k + 1, k - N, k + N]) { W.pack[nb] *= 0.5; if (W.moist[nb] < W.moist[k]) W.moist[nb] = W.moist[k]; }
+  W.undercut[k] = 0;
+  return drop;
 }
 
 /** Gather this step's collapses into lumps (nearby ones together) and announce the big ones. */
@@ -310,16 +359,19 @@ export function flushCollapses(W: World): void {
 /** Make sure no field holds NaN or an impossible value (after loading, or as a safety net). */
 export function repairFields(W: World): number {
   let fixed = 0;
-  const { ground, bed, moist, pack, water, sed, base } = W;
+  const { ground, bed, moist, pack, water, sed, hv, base } = W;
+  for (let k = 0; k < WNN; k++) {
+    if (!(hv[k] >= 0 && hv[k] < 5)) { hv[k] = 0; fixed++; }
+    if (!(sed[k] >= 0 && sed[k] < 5)) { sed[k] = 0; fixed++; }
+  }
   for (let k = 0; k < NN; k++) {
     let g = ground[k];
     if (!(g >= bed[k])) { g = Number.isFinite(g) ? bed[k] : base[k]; fixed++; }
-    if (g > 1.8) { g = 1.8; fixed++; }
+    if (g > MAX_HEIGHT) { g = MAX_HEIGHT; fixed++; }
     ground[k] = g;
     if (!(moist[k] >= 0 && moist[k] <= 1)) { moist[k] = Number.isFinite(moist[k]) ? clamp(moist[k], 0, 1) : 0.3; fixed++; }
     if (!(pack[k] >= 0 && pack[k] <= 1)) { pack[k] = Number.isFinite(pack[k]) ? clamp(pack[k], 0, 1) : 0; fixed++; }
     if (!(water[k] >= 0 && water[k] < 5)) { water[k] = 0; fixed++; }
-    if (!(sed[k] >= 0 && sed[k] < 5)) { sed[k] = 0; fixed++; }
   }
   return fixed;
 }

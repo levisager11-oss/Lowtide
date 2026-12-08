@@ -12,34 +12,19 @@
 // Instanced kits add (scenery/kit.ts):
 //   aVar  float: which variant of the kit this vertex belongs to
 //   iPos  vec4: x, y, z, yaw     iShape vec4: width scale, height scale, phase, variant     iTint vec3
-import { FOG, GLOBALS, NOISE, SKY } from "./common";
+import { FOG, GLOBALS, LIGHTS, NOISE, SKY } from "./common";
 
 const TONE = /* glsl */ `
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 `;
 
-/** How many scenery lights (torches, lamps) the scenery's own shading knows about. */
-export const GLOW_N = 8;
-
 const LIGHT = /* glsl */ `
-uniform vec4 uGlowPos[${GLOW_N}];   // xyz, radius
-uniform vec3 uGlowCol[${GLOW_N}];   // linear colour times power
-
-// Light from the scenery's own torches and lamps.
+${LIGHTS}
+// Torches, lanterns and lamps (the scenery's and the players'): the renderer's shared point lights,
+// a little stronger on the scenery so a lit torch shows on the leaves around it.
 vec3 glowLight(vec3 wp, vec3 N) {
-  vec3 s = vec3(0.0);
-  for (int i = 0; i < ${GLOW_N}; i++) {
-    vec4 g = uGlowPos[i];
-    if (g.w <= 0.0) continue;
-    vec3 d = g.xyz - wp;
-    float r = length(d);
-    float fall = 1.0 - smoothstep(0.0, g.w, r);
-    fall *= fall;
-    float facing = 0.45 + 0.55 * max(dot(N, d / max(r, 1e-3)), 0.0);
-    s += uGlowCol[i] * fall * facing;
-  }
-  return s;
+  return pointLights(wp, N) * 1.6;
 }
 
 float causticCheap(vec2 p, float t) {

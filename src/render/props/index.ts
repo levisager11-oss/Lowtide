@@ -13,6 +13,7 @@ import { flagUniforms } from "./flags";
 import { flameMaterial, lanternGlass } from "./stakes";
 import { ownPieceMaterials, sandUniforms } from "./sandPieces";
 import { createCrab } from "./crab";
+import { TOY } from "../../core/constants";
 
 /** One thing's model on the beach and the bits of it that move. */
 interface Live {
@@ -53,7 +54,7 @@ export function createProps(ctx: RenderCtx): PropSystem {
   function ensureLights() {
     if (lights.length || !maxLights) return;
     for (let i = 0; i < maxLights; i++) {
-      const l = new THREE.PointLight(0xffb35a, 0, 2.2, 2);
+      const l = new THREE.PointLight(0xffb35a, 0, 2.2 * TOY, 2);
       l.castShadow = false;
       lights.push(l);
       // In the scene, not in the props' group: the renderer looks for lights there.
@@ -117,14 +118,14 @@ export function createProps(ctx: RenderCtx): PropSystem {
     if (t.state === "floating") {
       // Bob and roll on the little waves, turning slowly with the water.
       const ph = time * 1.7 + L.seed * 20;
-      y += 0.006 + Math.sin(ph) * 0.006;
+      y += (0.006 + Math.sin(ph) * 0.006) * TOY;
       tilt = Math.max(tilt, 0.05 + 0.04 * Math.sin(ph * 0.8));
       tiltDir += Math.sin(ph * 0.3) * 2;
       yaw += Math.sin(time * 0.21 + L.seed * 9) * 0.6;
     }
-    if (t.state === "fallen" && def.cls === "piece") y -= 0.03 * (1 - t.integrity);
+    if (t.state === "fallen" && def.cls === "piece") y -= 0.03 * TOY * (1 - t.integrity);
     // Lying down: lift it so it rests on its side, not half in the sand.
-    if (tilt > 0.6 && def.cls === "stake") y += 0.012 * t.scale;
+    if (tilt > 0.6 && def.cls === "stake") y += 0.012 * TOY * t.scale;
     h.position.set(t.x, y, t.z);
     qYaw.setFromAxisAngle(UP, yaw);
     if (tilt > 0.001) {
@@ -208,12 +209,12 @@ export function createProps(ctx: RenderCtx): PropSystem {
     if (!free) return;
     free.on = true;
     free.t = 0;
-    free.s.position.set(t.x + (Math.random() - 0.5) * 0.04, ctx.sim.groundAt(t.x, t.z) + 0.012, t.z + (Math.random() - 0.5) * 0.04);
+    free.s.position.set(t.x + (Math.random() - 0.5) * 0.04 * TOY, ctx.sim.groundAt(t.x, t.z) + 0.012 * TOY, t.z + (Math.random() - 0.5) * 0.04 * TOY);
   }
 
   function updateLights() {
     const night = litness;
-    lanternGlass().emissiveIntensity = 0.2 + night * 3.2;
+    lanternGlass().emissiveIntensity = 0.2 + night * 5;
     flameMaterial().color.setRGB(4.2, 2.6 + 0.4 * Math.sin(time * 13), 0.9);
     torchFlameMaterial(false).color.setRGB(3.6, 1.3 + 0.25 * Math.sin(time * 11.3), 0.25);
     if (!maxLights) return;
@@ -229,7 +230,7 @@ export function createProps(ctx: RenderCtx): PropSystem {
       if (!L || night < 0.12) { l.intensity = 0; return; }
       const flame = L.flame ?? L.holder;
       flame.getWorldPosition(l.position);
-      l.intensity = night * (L.torch ? 0.9 : 0.6) * (0.9 + 0.1 * Math.sin(time * 15 + i));
+      l.intensity = night * (L.torch ? 0.9 : 0.8) * TOY * TOY * (0.9 + 0.1 * Math.sin(time * 15 + i));
     });
   }
 
@@ -277,7 +278,7 @@ export function createProps(ctx: RenderCtx): PropSystem {
       if (!g.on) continue;
       g.t += dt;
       const k = Math.sin(Math.min(1, g.t / 0.9) * Math.PI);
-      const s = 0.05 * k * k;
+      const s = 0.05 * TOY * k * k;
       g.s.scale.set(s, s, 1);
       g.s.visible = true;
       if (g.t > 0.9) { g.on = false; g.s.visible = false; }
@@ -295,8 +296,8 @@ export function createProps(ctx: RenderCtx): PropSystem {
       if (t.state === "buried" || t.state === "gone" || !L.holder.visible) continue;
       const def = thingDef(t.kind);
       const lying = t.tilt > 0.5 || t.state === "fallen";
-      const h = lying ? Math.min(def.height, 0.08) : def.height;
-      const r = (Math.max(def.radius, h * 0.5) + 0.05) * t.scale;
+      const h = lying ? Math.min(def.height, 0.08 * TOY) : def.height;
+      const r = (Math.max(def.radius, h * 0.5) + 0.05 * TOY) * t.scale;
       centre.set(t.x, t.y + h * 0.5 * t.scale, t.z);
       if (lying && def.cls === "stake") {
         // A fallen stake lies along its lean direction.
@@ -334,6 +335,8 @@ export function createProps(ctx: RenderCtx): PropSystem {
     build(kind: ThingKind, variant: number) {
       const o = instance(kind, variant);
       if (o.userData.piece) ownPieceMaterials(o, kind, 1);
+      // Icons show torches and lanterns unlit, the way they come out of the shop.
+      o.traverse((c) => { if (c.name === "flame") c.visible = false; });
       return o;
     },
     ghost(kind: ThingKind, variant: number) {

@@ -3,6 +3,7 @@
 // share geometry and materials).
 import * as THREE from "three";
 import { THING_KINDS, type ThingKind } from "../../core/catalog";
+import { TOY } from "../../core/constants";
 import { Builder, box } from "./kit";
 import { SHELL_MODELS } from "./shells";
 import { STONE_MODELS } from "./stones";
@@ -57,7 +58,10 @@ export function proto(kind: ThingKind, variant: number): THREE.Object3D {
 
 /** A new instance of a thing's model (shares geometry and materials with every other one). */
 export function instance(kind: ThingKind, variant: number): THREE.Object3D {
-  return proto(kind, variant).clone(true);
+  const o = proto(kind, variant).clone(true);
+  // Models are built at life size; the game is a miniature at toy scale (see TOY).
+  o.scale.multiplyScalar(TOY);
+  return o;
 }
 
 export function clearProtos(): void {
