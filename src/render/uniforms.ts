@@ -43,6 +43,8 @@ export function createShared() {
     uSilt: { value: null as THREE.Texture | null },
     uSurface: { value: null as THREE.Texture | null },
     uShade: { value: null as THREE.Texture | null },
+    /** The plot mesh's step per tile (plotdata.ts), read by the plot's vertex shader. */
+    uTiles: { value: null as THREE.Texture | null },
     uSmooth: { value: null as THREE.Texture | null },
     // Shadows of things.
     uPropShadow: { value: null as THREE.Texture | null },

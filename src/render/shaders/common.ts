@@ -13,10 +13,14 @@ import { HALF, N, CELL, TOY } from "../../core/constants";
 
 const f = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
 
+/** The plot's mesh is drawn in tiles of this many cells a side, each at its own density. */
+export const TILE_CELLS = 8;
+
 export const GLOBALS = /* glsl */ `
 #define PLOT_N ${f(N)}
 #define PLOT_HALF ${f(HALF)}
 #define PLOT_CELL ${f(CELL)}
+#define TILE_FINE ${TILE_CELLS * 2}
 // Toy scale (see TOY in constants.ts): everything that sets the miniature's apparent scale
 // (grain, ripples, pebbles, foam lace, caustic cells, sparkles) is TOY times its life size.
 #define TOY ${f(TOY)}
