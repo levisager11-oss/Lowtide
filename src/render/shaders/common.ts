@@ -125,7 +125,7 @@ export const SKY = /* glsl */ `
 vec3 skyBase(vec3 d) {
   float y = d.y;
   float yp = max(y, 0.0);
-  vec3 c = mix(uHorizon, uZenith, pow(yp, 0.42));
+  vec3 c = mix(uHorizon, uZenith, pow(yp, 0.32));
   float sd = max(dot(d, uSunDir), 0.0);
   float hz = pow(1.0 - yp, 5.0);
   c += uGlow * (0.6 * pow(sd, 5.0) * hz + 0.32 * pow(sd, 28.0) + 0.5 * pow(sd, 300.0)) * (1.0 - 0.55 * uNight);
@@ -134,21 +134,30 @@ vec3 skyBase(vec3 d) {
   return c;
 }
 
-// Soft clouds on a plane high above. rgb: colour, a: coverage.
+// A few fat, soft cumulus on a plane high above: lumpy tops lit by the sun, flatter shaded
+// bottoms, clean edges. rgb: colour, a: coverage.
 vec4 skyClouds(vec3 d, int oct) {
   if (d.y <= 0.0 || uCloudCover <= 0.001) return vec4(0.0);
-  vec2 p = d.xz / (d.y + 0.1) * 0.9;
-  p.x *= mix(0.55, 1.0, uCloudSharp);   // streaky (low sharpness) or puffy
-  p += uWind * uTime * 0.0025;
-  float n = fbm2(p, oct);
-  float n2 = fbm2(p + uSunDir.xz * 0.16, max(oct - 1, 2));
-  float soft = mix(0.55, 0.16, uCloudSharp);
-  float cov = smoothstep(1.0 - uCloudCover * 0.95 - 0.08, 1.0 - uCloudCover * 0.95 - 0.08 + soft, n);
-  float lit = clamp(0.55 + (n - n2) * 5.0, 0.0, 1.0);
+  vec2 p = d.xz / (d.y + 0.12) * 0.42;
+  p.x *= mix(0.6, 1.0, uCloudSharp);
+  p += uWind * uTime * 0.0012;
+  // Domain warp: billowy, rounded lumps instead of streaks.
+  vec2 w = vec2(vnoise2(p * 1.3 + 4.0), vnoise2(p * 1.3 + 9.0)) - 0.5;
+  vec2 q = p + w * 0.55;
+  float big = vnoise2(q * 0.55 + 2.0);                 // where the clouds gather
+  float n = fbm2(q * 1.6, oct) * 0.75 + big * 0.45;
+  float th = 1.02 - uCloudCover * 0.62;
+  float soft = mix(0.14, 0.05, uCloudSharp);
+  float cov = smoothstep(th, th + soft, n);
+  // Light: brighter where the cloud thins towards the sun, darker in its thick heart and base.
+  float n2 = fbm2((q + uSunDir.xz * 0.12) * 1.6, max(oct - 1, 2)) * 0.75 + vnoise2((q + uSunDir.xz * 0.12) * 0.55 + 2.0) * 0.45;
+  float thick = smoothstep(th, th + 0.35, n);
+  float lit = clamp(0.62 + (n - n2) * 3.5 - thick * 0.3, 0.0, 1.0);
   float sd = max(dot(d, uSunDir), 0.0);
   vec3 col = mix(uCloudShade, uCloudLit, lit);
-  col += uGlow * (pow(sd, 6.0) * 0.9 + pow(sd, 40.0) * 1.5) * (1.0 - cov * 0.6);   // silver linings near the sun
-  float fade = smoothstep(0.0, 0.14, d.y);
+  col += uGlow * (pow(sd, 6.0) * 0.6 + pow(sd, 40.0) * 1.2) * (1.0 - thick * 0.7);   // silver linings near the sun
+  // Fewer straight overhead, fading into the horizon haze.
+  float fade = smoothstep(0.0, 0.12, d.y) * mix(0.55, 1.0, smoothstep(0.75, 0.25, d.y));
   return vec4(col, cov * fade);
 }
 

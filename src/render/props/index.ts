@@ -186,7 +186,15 @@ export function createProps(ctx: RenderCtx): PropSystem {
       L.glint.material.rotation = time * 0.5;
       L.glint.visible = s > 0.002;
     }
-    if (L.integrity) L.integrity.value = t.integrity;
+    if (L.integrity) {
+      L.integrity.value = t.integrity;
+      // Soaked up to the waterline where its feet stand in water.
+      const wy = L.obj.userData.waterY as { value: number } | undefined;
+      if (wy) {
+        const w = ctx.sim.waterAt(t.x, t.z);
+        wy.value = w > 0.003 ? ctx.sim.groundAt(t.x, t.z) + w : -10;
+      }
+    }
   }
 
   /** Faint glints at the sand over buried treasures, now and then. */

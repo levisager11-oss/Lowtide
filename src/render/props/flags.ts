@@ -5,15 +5,15 @@ import { FLAGS, type FlagId } from "../../core/catalog";
 import { canvasTex, material, speckle } from "./kit";
 
 /** Size of the cloth (m). It hangs from the pole at x = 0 and reaches to x = CLOTH_W. */
-export const CLOTH_W = 0.17;
-export const CLOTH_H = 0.11;
+export const CLOTH_W = 0.25;
+export const CLOTH_H = 0.165;
 
 /** Shared by every flag: time and wind strength (m/s). */
 export const flagUniforms = { uTime: { value: 0 }, uWind: { value: 3 } };
 
 const W = 256, H = 166;
 
-const red = "#c8442f", white = "#f4ede0", navy = "#1f3557", teal = "#1f5d66", yellow = "#f6c445", foam = "#8fcfc0", black = "#1d1d1f", orange = "#f28c28";
+const red = "#e2341f", white = "#fbf6ea", navy = "#1d3f7a", teal = "#13838a", yellow = "#ffc928", foam = "#7fe0cc", black = "#1d1d1f", orange = "#ff8a1a";
 
 function star(c: CanvasRenderingContext2D, x: number, y: number, r: number, inner = 0.42) {
   c.beginPath();
@@ -106,7 +106,7 @@ export function flagTexture(id: FlagId): THREE.Texture {
   return canvasTex("flag:" + id, W, H, (c) => {
     DESIGNS[id](c);
     // Weave.
-    c.globalAlpha = 0.07;
+    c.globalAlpha = 0.045;
     c.fillStyle = "#000";
     for (let y = 0; y < H; y += 3) c.fillRect(0, y, W, 1);
     c.fillStyle = "#fff";
@@ -119,7 +119,7 @@ export function flagTexture(id: FlagId): THREE.Texture {
     c.strokeRect(4, 4, W - 8, H - 8);
     // The free end is a little frayed and faded.
     const g = c.createLinearGradient(W * 0.7, 0, W, 0);
-    g.addColorStop(0, "rgba(255,240,220,0)"); g.addColorStop(1, "rgba(255,240,220,0.14)");
+    g.addColorStop(0, "rgba(255,240,220,0)"); g.addColorStop(1, "rgba(255,240,220,0.06)");
     c.fillStyle = g; c.fillRect(0, 0, W, H);
   });
 }
@@ -132,17 +132,19 @@ vec3 flagWave(vec3 p, out vec3 nrm) {
   float u = clamp(p.x / ${CLOTH_W.toFixed(4)}, 0.0, 1.0);
   float vv = p.y / ${CLOTH_H.toFixed(4)};
   float ph = modelMatrix[3].x * 3.1 + modelMatrix[3].z * 1.7;
-  float k = clamp(uWind / 7.0, 0.12, 1.0);
-  float sp = 5.0 + 7.0 * k;
-  float amp = (0.01 + 0.016 * k) * u;
-  float w = u * 8.0 - uTime * sp + ph + vv * 1.2;
+  float k = clamp(uWind / 7.0, 0.25, 1.0);
+  float sp = 6.0 + 7.0 * k;
+  float amp = (0.016 + 0.022 * k) * (u * 0.85 + u * u * 0.3);
+  float w = u * 7.0 - uTime * sp + ph + vv * 1.4;
   float s = sin(w) + 0.3 * sin(w * 2.3 + vv * 3.0 - uTime * 2.0);
   float ds = (cos(w) + 0.69 * cos(w * 2.3 + vv * 3.0 - uTime * 2.0)) * 8.0 / ${CLOTH_W.toFixed(4)};
   p.z += amp * s;
   // In a calm the cloth hangs: the free end droops towards the pole.
   float calm = 1.0 - k;
-  p.y -= calm * u * u * 0.06;
-  p.x -= calm * u * u * 0.05;
+  p.y -= calm * u * u * 0.08;
+  p.x -= calm * u * u * 0.06;
+  // The free edge lifts and drops with the wave, so the cloth billows.
+  p.y += amp * 0.35 * cos(w * 0.5 + 0.7);
   nrm = normalize(vec3(-amp * ds, 0.0, 1.0));
   return p;
 }

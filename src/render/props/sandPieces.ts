@@ -17,7 +17,9 @@ uniform float uIntegrity;
 uniform float uSpan;
 uniform float uSeed;
 uniform float uHeight;
+uniform float uWaterY;
 varying vec3 vSandPos;
+varying float vSandWorldY;
 float sHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float sNoise(vec3 x) {
   vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -33,6 +35,7 @@ const SAG = /* glsl */ `
   float mid = 1.0 - sx * sx;
   transformed.y -= sagK * 0.07 * mid * smoothstep(0.03, 0.15, transformed.y);
   vSandPos = transformed;
+  vSandWorldY = (modelMatrix * vec4(transformed, 1.0)).y;
 `;
 
 /** Bits missing: chunks that break away as integrity falls, the top first (crenels go early). */
@@ -54,13 +57,16 @@ function patch(shader: THREE.WebGLProgramParametersWithUniforms, u: Record<strin
       "#include <color_fragment>",
       /* glsl */ `#include <color_fragment>
       ${HOLES}
-      // Molded sand is damp: between the dry and the wet colour, darker low down where it wicks water.
-      float damp = 0.45 + 0.35 * (1.0 - smoothstep(0.0, 0.12, vSandPos.y));
-      vec3 sand = mix(uSandDry, uSandWet, damp);
-      // Grain: fine speckle of light and dark grains.
+      // Molded sand, like the packed sand of the plot: a touch darker than dry, wetter at the
+      // foot where it wicks water up, and soaked up to the waterline when it stands in water.
+      float damp = 0.22 + 0.3 * (1.0 - smoothstep(0.0, 0.05, vSandPos.y));
+      float soaked = 1.0 - smoothstep(uWaterY + 0.005, uWaterY + 0.045, vSandWorldY);
+      vec3 sand = mix(uSandDry, uSandWet, max(damp, soaked));
+      // Grain: gentle, the same calm grain as the beach; thin layers like a cut through a mold.
       float g1 = sHash(floor(vSandPos * 900.0));
       float g2 = sNoise(vSandPos * 160.0);
-      sand *= 0.88 + 0.16 * g2 + (g1 > 0.93 ? 0.18 : 0.0) - (g1 < 0.05 ? 0.15 : 0.0);
+      float strata = sin(vSandPos.y * 150.0 + sNoise(vSandPos * vec3(4.0, 1.0, 4.0)) * 5.0);
+      sand *= 0.95 + 0.08 * g2 + 0.03 * strata + (g1 > 0.95 ? 0.08 : 0.0) - (g1 < 0.03 ? 0.1 : 0.0);
       // Cracks: thin dark lines that appear as it weakens.
       float cn = abs(sNoise(vSandPos * 22.0 + uSeed * 3.0) - 0.5);
       float crack = (1.0 - smoothstep(0.0, 0.025 * lost + 0.002, cn)) * smoothstep(0.08, 0.35, lost);
@@ -78,8 +84,9 @@ function patch(shader: THREE.WebGLProgramParametersWithUniforms, u: Record<strin
 /** One material per piece (its own integrity), sharing one compiled program. */
 export function pieceMaterials(seed: number): { mat: THREE.MeshStandardMaterial; depth: THREE.MeshDepthMaterial; integrity: { value: number } } {
   const integrity = { value: 1 };
-  const own = { uIntegrity: integrity, uSpan: { value: 0.42 }, uHeight: { value: 0.5 }, uSeed: { value: seed % 97 }, ...sandUniforms };
+  const own = { uIntegrity: integrity, uSpan: { value: 0.42 }, uHeight: { value: 0.5 }, uSeed: { value: seed % 97 }, uWaterY: { value: -10 }, ...sandUniforms };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
+  mat.userData.waterY = own.uWaterY;
   mat.onBeforeCompile = (s) => patch(s, own, true);
   mat.customProgramCacheKey = () => "sandpiece";
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
@@ -107,7 +114,7 @@ function dense(pts: [number, number][], step = 0.02): THREE.Vector2[] {
 function handmade(g: THREE.BufferGeometry, seed: number): THREE.BufferGeometry {
   jitter(g, 0.004, 22, seed);
   return paint(g, (x, y, z) => {
-    const k = 0.85 + 0.15 * Math.min(1, y / 0.08) + 0.06 * (fbm3(x * 30, y * 30, z * 30, 2, seed) - 0.5);
+    const k = 0.9 + 0.1 * Math.min(1, y / 0.08) + 0.04 * (fbm3(x * 30, y * 30, z * 30, 2, seed) - 0.5);
     return [k, k, k];
   });
 }
@@ -170,6 +177,7 @@ export function ownPieceMaterials(obj: THREE.Object3D, kind: string, seed: numbe
     const m = o as THREE.Mesh;
     if (m.isMesh) { m.material = pm.mat; m.customDepthMaterial = pm.depth; }
   });
+  obj.userData.waterY = pm.mat.userData.waterY;
   return pm.integrity;
 }
 

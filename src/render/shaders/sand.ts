@@ -193,11 +193,11 @@ vec4 sprinkle(vec2 xz, float fw, out vec2 dome) {
   vec2 cell = floor(xz / CS);
   vec3 h = hash33(vec3(cell, 7.0));
   float dens = uPebbles * (0.35 + 0.65 * smoothstep(0.3, 0.7, vnoise2(cell * 0.11 + 3.0)));
-  if (h.x > 0.1 * dens) return vec4(0.0);
+  if (h.x > 0.045 * dens) return vec4(0.0);
   vec2 c = (cell + 0.25 + 0.5 * h.yz) * CS;
   vec3 h2 = hash33(vec3(cell, 19.0));
   bool shell = h2.x < 0.45;
-  float r = shell ? mix(0.006, 0.012, h2.y) : mix(0.004, 0.009, h2.y);
+  float r = shell ? mix(0.005, 0.013, h2.y * h2.y) : mix(0.003, 0.01, h2.y * h2.y);
   vec2 d = xz - c;
   // Shells are flatter ovals, pebbles round-ish.
   float ang = h2.z * 6.2831853;
@@ -234,8 +234,8 @@ vec3 shadeSand(Sand s) {
   vec3 L = uSunDir;
   float fw = max(length(fwidth(pos)), 1e-5);
 
-  float wet = smoothstep(0.12, 0.7, s.moist);
-  float soak = smoothstep(0.8, 0.97, s.moist);
+  float wet = smoothstep(0.25, 0.85, s.moist) * mix(1.0, 0.7, s.pack);
+  float soak = smoothstep(0.86, 0.98, s.moist);
   float film = smoothstep(0.0003, 0.004, s.depth);
   float made = max(s.pack, smoothstep(0.01, 0.06, abs(s.built)) * 0.6);   // built, molded or dug
 
@@ -280,11 +280,11 @@ vec3 shadeSand(Sand s) {
   // ---- Small-scale relief: grains, and wind ripples on untouched dry sand.
   vec2 wd = normalize(uWind + vec2(1e-3, 0.0));
   vec2 wp = vec2(dot(pos.xz, wd), dot(pos.xz, vec2(-wd.y, wd.x)));
-  float rph = wp.x * 40.0 + (n1 - 0.5) * 8.0 + sin(wp.y * 2.6 + n0 * 5.0) * 1.6;
+  float rph = wp.x * 72.0 + (n1 - 0.5) * 8.0 + sin(wp.y * 2.6 + n0 * 5.0) * 1.6;
   float rippleAmt = smoothstep(0.4, 0.7, vnoise2(pos.xz * 0.8 + 5.0)) * (1.0 - smoothstep(0.003, 0.01, fw));
   float ripple = sin(rph) * rippleAmt * (1.0 - s.disturbed) * (1.0 - wet) * (1.0 - steep);
   float bumpH = ((n2 - 0.5) * 0.0012 * f2 + (n3 - 0.5) * 0.0006 * f3) * smoothP * (1.0 - soak * 0.85) * (1.0 - film)
-              + ripple * 0.0007;
+              + ripple * 0.00028;
   vec3 Nb = bumpNormal(s.Ns, pos, bumpH);
   Nb = normalize(Nb + vec3(dome.x, 0.0, dome.y) * pb.a * 0.8);
 
@@ -344,7 +344,7 @@ vec3 shadeSand(Sand s) {
     vec3 T = exp(-uAbsorb * path);
     vec3 light = uSunColor * max(L.y, 0.1) * 0.35 + uAmbient * 0.75;
     vec3 tint = waterTint(s.depth);
-    col = col * T * mix(vec3(1.0), tint * 1.6, smoothstep(0.0, 0.12, s.depth) * 0.35) + tint * light * (1.0 - T);
+    col = col * T * mix(vec3(1.0), tint * 1.5, smoothstep(0.0, 0.1, s.depth) * 0.5) + tint * light * (1.0 - T) * 1.2;
   }
 
   // ---- Foam left on the sand the water just ran off, and the night sea's blue glow.

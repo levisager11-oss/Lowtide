@@ -1,6 +1,7 @@
 // The tool rack: tools hanging on pegs along a plank; the pickers for molds and things;
 // and the little controls (brush size, mold size, rotation) for the tool in hand.
-import { BRUSHES, FLAGS, TOOLS, type BrushKind, type MoldId, type ThingKind, type ToolId } from "../core/catalog";
+import { BRUSHES, FLAGS, TOOLS, TREASURES, type BrushKind, type MoldId, type ThingKind, type ToolId } from "../core/catalog";
+import { THING_LOOKS } from "../game/tables";
 import type { GameState } from "../core/contracts";
 import { t } from "../core/i18n";
 import { clear, h, setText, toggle, replay } from "./dom";
@@ -10,6 +11,21 @@ import { moldImg, thingImg } from "./icon-img";
 import { usingKeyboard, type Ctx } from "./ctx";
 
 const isBrush = (tool: ToolId): tool is BrushKind => (BRUSHES as readonly string[]).includes(tool);
+
+/** The thing picker's shelves. Everything not listed (treasures, bottles) goes under finds. */
+type Shelf = "castle" | "garden" | "sea" | "finds";
+const SHELVES: Shelf[] = ["castle", "garden", "sea", "finds"];
+const SHELF_OF: Partial<Record<ThingKind, Shelf>> = {
+  flag: "castle", arch: "castle", bridge: "castle", lantern: "castle", torch: "castle", pinwheel: "castle", parasol: "castle", fence: "castle",
+  marram: "garden", thrift: "garden", daisies: "garden", sea_lavender: "garden", poppies: "garden", shrub: "garden", little_pine: "garden",
+  kelp: "sea", coral_fan: "sea", coral_dome: "sea", seaweed: "sea", shell_small: "sea", pebbles: "sea", driftwood: "sea", plank: "sea",
+  rock: "sea", paper_boat: "sea", beach_ball: "sea",
+};
+const shelfOf = (k: ThingKind): Shelf => SHELF_OF[k] ?? "finds";
+const ORDER = Object.keys(SHELF_OF) as ThingKind[];
+const rank = (k: ThingKind) => { const i = ORDER.indexOf(k); return i >= 0 ? i : 100 + TREASURES.indexOf(k); };
+/** How many looks the player can choose between for a kind (flags come from the flag flown). */
+export const looksOf = (k: ThingKind): number => (k === "flag" ? 1 : THING_LOOKS[k] ?? 1);
 
 export function createRack(ctx: Ctx) {
   const { game, renderer } = ctx;
@@ -95,14 +111,29 @@ export function createRack(ctx: Ctx) {
   const moldOpt = h("div.opt.opt--mold", moldPick, h("div.opt__scale", scale.el), rotate);
   const rotate2 = paddle("", { icon: "rotate", aria: t("ui.rotate"), paint: "white", onClick: () => { ctx.sound("tap"); act.rotate(Math.PI / 8); }, hint: "R", cls: "opt__rotate" });
   const stockTag = h("span.opt__stock");
-  const thingOpt = h("div.opt.opt--thing", thingPick, stockTag, rotate2);
+  // The next look of the thing in hand (colour or shape), without opening the picker.
+  const nextLook = paddle("", { icon: "remix", aria: t("ui.pick.look.next"), paint: "white", cls: "opt__look", onClick: () => {
+    const s = game.state;
+    const n = looksOf(s.thing);
+    if (n < 2) return;
+    ctx.sound("tap");
+    const v = (s.thingVariant + 1) % n;
+    lastLook.set(s.thing, v);
+    act.setThing(s.thing, v);
+  } });
+  const thingOpt = h("div.opt.opt--thing", thingPick, stockTag, nextLook, rotate2);
   const options = h("div.options.pe", brushOpt, moldOpt, thingOpt);
 
   // ---------- Pickers ----------
   const tray = h("div.tray.planks.board.pe", { role: "dialog", "aria-label": "" });
   const trayGrid = h("div.tray__grid");
   const trayTitle = h("div.tray__title.chalk");
-  tray.append(trayTitle, trayGrid);
+  const trayTabs = h("div.tray__tabs", { role: "tablist" });
+  const trayLooks = h("div.tray__looks");
+  tray.append(trayTitle, trayTabs, trayGrid, trayLooks);
+  let shelf: Shelf | null = null;
+  /** The look last chosen for each kind, so coming back to it keeps it. */
+  const lastLook = new Map<ThingKind, number>();
   let picker: "mold" | "thing" | null = null;
   let pickerKey = "";
 
@@ -126,24 +157,57 @@ export function createRack(ctx: Ctx) {
     } else if (picker === "thing") {
       tray.setAttribute("aria-label", t("ui.pick.thing"));
       setText(trayTitle, t("ui.pick.thing"));
-      const kinds = Object.keys(s.stock) as ThingKind[];
-      for (const kind of kinds) {
+      const kinds = (Object.keys(s.stock) as ThingKind[]).sort((a, b) => rank(a) - rank(b));
+      // Shelves with something on them; the one shown is the last chosen, or the one of the thing in hand.
+      const have = SHELVES.filter((sh) => kinds.some((k) => shelfOf(k) === sh));
+      if (!shelf || !have.includes(shelf)) shelf = have.includes(shelfOf(s.thing)) ? shelfOf(s.thing) : have[0] ?? null;
+      clear(trayTabs);
+      toggle(trayTabs, "is-hidden", have.length < 2);
+      for (const sh of have) {
+        const on = sh === shelf;
+        trayTabs.appendChild(peel(h(`button.tray__tab.painted.light.board.${on ? "p-sun" : "p-white"}`, {
+          type: "button", role: "tab", "aria-selected": String(on),
+          onclick: () => { if (shelf === sh) return; ctx.sound("tap"); shelf = sh; fillPicker(game.state); },
+        }, h("span.paint-ink", t(`ui.pick.shelf.${sh}`))), "tab" + sh));
+      }
+      for (const kind of kinds.filter((k) => shelfOf(k) === shelf)) {
         const left = s.stock[kind] ?? 0;
-        const variants = kind === "flag" ? ownedFlags() : [0];
+        const variants = kind === "flag" ? ownedFlags() : [s.thing === kind ? s.thingVariant : lastLook.get(kind) ?? 0];
+        const many = looksOf(kind) > 1;
         for (const v of variants) {
           const on = s.thing === kind && (kind !== "flag" || s.thingVariant === v);
           const name = kind === "flag" ? t(`flag.${FLAGS[v]}.name`) : t(`thing.${kind}.name`);
           trayGrid.appendChild(h("button.slot-pick", {
             type: "button", "aria-pressed": String(on), disabled: left <= 0,
             "aria-label": `${name}, ${left === Infinity ? t("ui.stock.endless") : t("ui.stock.left", { n: left })}`,
-            onclick: () => { ctx.sound("tap"); act.setThing(kind, v); closePicker(); },
+            onclick: () => {
+              ctx.sound("tap");
+              act.setThing(kind, v);
+              // Things with several looks keep the picker open to choose one.
+              if (!many) closePicker(); else fillPicker(game.state);
+            },
           },
           thingImg(renderer, kind, v, "", "slot-pick__img"),
           h("span.slot-pick__name", name),
+          many ? h("span.slot-pick__looks", { "aria-hidden": "true" }, "◆".repeat(Math.min(4, looksOf(kind)))) : null,
           h("span.slot-pick__count", left === Infinity ? "∞" : `×${left}`)));
         }
       }
       if (!kinds.length) trayGrid.appendChild(h("p.tray__empty.chalk", t("ui.stock.none")));
+      // The looks of the thing in hand, as a row of little swatches.
+      clear(trayLooks);
+      const n = shelfOf(s.thing) === shelf && s.stock[s.thing] !== undefined ? looksOf(s.thing) : 1;
+      toggle(trayLooks, "is-hidden", n < 2);
+      if (n > 1) {
+        trayLooks.appendChild(h("span.tray__looks-label.chalk", t("ui.pick.look")));
+        for (let v = 0; v < n; v++) {
+          const on = s.thingVariant % n === v;
+          trayLooks.appendChild(h("button.look-pick", {
+            type: "button", "aria-pressed": String(on), "aria-label": t("ui.pick.look.n", { n: v + 1, name: t(`thing.${s.thing}.name`) }),
+            onclick: () => { ctx.sound("tap"); lastLook.set(s.thing, v); act.setThing(s.thing, v); closePicker(); },
+          }, thingImg(renderer, s.thing, v, "", "look-pick__img", 64)));
+        }
+      }
     }
   };
 
@@ -205,6 +269,7 @@ export function createRack(ctx: Ctx) {
         thingPick.append(thingImg(renderer, s.thing, s.thingVariant, "", "opt__img"), h("span.opt__pick-name.paint-ink", name));
         thingPick.setAttribute("aria-label", t("ui.pick.thing.current", { name }));
       }
+      toggle(nextLook, "is-hidden", looksOf(s.thing) < 2);
       const left = s.stock[s.thing] ?? 0;
       setText(stockTag, left === Infinity ? "∞" : `×${left}`);
       toggle(stockTag, "is-out", left <= 0);

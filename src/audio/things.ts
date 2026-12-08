@@ -19,6 +19,14 @@ export interface Things {
 
 const CAP: Partial<Record<Tag, number>> = { fx: 14 };
 
+/** How a thing sounds when it is put down or picked up, where it differs from its class. */
+const SOUND_OF: Partial<Record<ThingKind, "plant" | "coral" | "ball" | "torch">> = {
+  marram: "plant", thrift: "plant", daisies: "plant", sea_lavender: "plant", poppies: "plant", shrub: "plant",
+  little_pine: "plant", kelp: "plant", seaweed: "plant",
+  coral_fan: "coral", coral_dome: "coral", coral_branch: "coral",
+  beach_ball: "ball", torch: "torch",
+};
+
 export function createThings(k: Kit, m: Master): Things {
   const out = m.bus.fx;
 
@@ -92,7 +100,23 @@ export function createThings(k: Kit, m: Master): Things {
       const cls = THINGS[kind].cls;
       const { m0, o } = open(MIX.fx.place * MIX.fx.placeBy[cls], panOf(x, HALF), MIX.send.fx);
       let last: AudioScheduledSourceNode;
-      if (cls === "stake") {
+      const snd = SOUND_OF[kind];
+      if (snd === "plant") {
+        // Leaves: a soft rustle, a few quick brushes of noise, and a little push into the sand.
+        for (let i = 0; i < 3; i++) burst(k, o, t + i * k.r(0.03, 0.06), { buf: "white", type: "bandpass", f: k.r(3000, 5200), q: 0.8, a: 0.008, d: k.r(0.05, 0.09), level: 0.35 });
+        last = burst(k, o, t + 0.02, { buf: "pink", type: "lowpass", f: 900, d: 0.1, level: 0.35 });
+      } else if (snd === "coral") {
+        // Light and stony: a dry click.
+        last = modal(k, o, t, [k.r(1700, 2100), 3900, 6100], [1, 0.4, 0.2], [0.07, 0.04, 0.02], 0.45);
+        burst(k, o, t, { buf: "crackle", type: "bandpass", f: 2600, q: 0.9, d: 0.05, level: 0.4 });
+      } else if (snd === "ball") {
+        // A hollow rubbery bounce.
+        tone(k, o, t, { f: 190, f1: 120, glide: 0.09, a: 0.004, d: 0.14, level: 0.8 });
+        last = tone(k, o, t + 0.16, { f: 170, f1: 120, glide: 0.07, a: 0.004, d: 0.09, level: 0.35 });
+      } else if (snd === "torch") {
+        burst(k, o, t, { buf: "white", type: "bandpass", f: 2000, f1: 900, q: 1, a: 0.01, d: 0.12, level: 0.5 });
+        last = burst(k, o, t + 0.05, { buf: "pink", type: "bandpass", f: 700, f1: 1400, q: 0.6, a: 0.05, d: 0.25, level: 0.35 });
+      } else if (cls === "stake") {
         // Pushed into the sand.
         burst(k, o, t, { buf: "white", type: "bandpass", f: 2000, f1: 900, q: 1, a: 0.01, d: 0.12, level: 0.5 });
         last = tone(k, o, t + 0.02, { f: 210, f1: 150, glide: 0.04, d: 0.08, level: 0.5 });
@@ -119,6 +143,11 @@ export function createThings(k: Kit, m: Master): Things {
       const t = k.now + 0.005;
       if (full(t)) return;
       const { m0, o } = open(MIX.fx.take, panOf(x, HALF));
+      if (SOUND_OF[kind] === "plant") {
+        const a = burst(k, o, t, { buf: "white", type: "bandpass", f: 4200, f1: 2600, q: 0.8, a: 0.01, d: 0.12, level: 0.45 });
+        k.voice(m0, t + 0.3, a, o, "fx");
+        return;
+      }
       // Lifted off the sand: a soft rising "fft" and a little pluck.
       burst(k, o, t, { buf: "white", type: "bandpass", f: 900, f1: 2600, q: 0.9, a: 0.02, d: 0.12, level: 0.6 });
       const heavy = THINGS[kind].cls === "heavy" || THINGS[kind].cls === "log";

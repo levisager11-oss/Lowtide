@@ -178,11 +178,14 @@ export function createTerrain(u: Shared): Terrain {
       if (key === built) return;
       const qualityChanged = built.slice(-1) !== String(q);
       built = key;
-      const M = q === 0 ? 128 : 256;
+      // The plot's mesh is finer than the 4 cm grid on medium and high: it follows the smoothed ground.
+      const M = q === 0 ? 128 : q === 1 ? 384 : 512;
       const MW = q === 0 ? 128 : 256;
       const t0 = performance.now();
       plot.geometry.dispose(); plot.geometry = plotGeometry(M);
-      beach.geometry.dispose(); beach.geometry = beachGeometry(id, M, q === 0);
+      // The beach joins the plot's edge at every other vertex there (the edge is untouched sand,
+      // smooth enough that the seams never show) to keep its triangle count down.
+      beach.geometry.dispose(); beach.geometry = beachGeometry(id, q === 0 ? M : M / 2, q === 0);
       water.geometry.dispose(); water.geometry = plotGeometry(MW);
       waterU.uGridStep.value = SIZE / MW;
       sea.geometry.dispose(); sea.geometry = seaGeometry(id, q === 0);

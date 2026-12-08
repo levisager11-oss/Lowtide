@@ -1,0 +1,399 @@
+// Dressing a beach: where every plant, stone, tree, post and bird goes. Deterministic from the
+// beach's seed. Produces geometry for world.ts to wrap in meshes.
+import * as THREE from "three";
+import { HALF, LOW_TIDE } from "../../core/constants";
+import { beachProfile } from "../../core/beachProfile";
+import type { BeachId } from "../../core/catalog";
+import { fbm2, hash2, rng } from "../../core/noise";
+import { C, Geo, mix, mul, V3, vary, type RGB } from "./geo";
+import { Instances } from "./kit";
+import { DRESSINGS, type Dressing, type PlantKind, type SeaKind } from "./beaches";
+import * as P from "./plants";
+import { banana, birch, bush, palm, pine } from "./trees";
+import { basalt, boulder } from "./rocks";
+import { boardwalk, driftwood, groynes, jetty, lamp, lobsterPots, perch, ropeFence, rowingBoat, signpost } from "./wood";
+import { farTrees, headland, islet, lighthouse, seaStack, volcano } from "./far";
+import { LIFE } from "./life";
+
+export interface KitOut { name: string; base: THREE.BufferGeometry; inst: Instances; sea: boolean; }
+export interface LampOut { at: THREE.Vector3; color: THREE.Color; radius: number; phase: number; }
+
+export interface Dressed {
+  kits: KitOut[];
+  /** Static scenery near the plot (casts shadows on it), and further away. */
+  near: THREE.BufferGeometry;
+  far: THREE.BufferGeometry;
+  glow: THREE.BufferGeometry;
+  lava: THREE.BufferGeometry | null;
+  blobs: number[];
+  lamps: LampOut[];
+  life: Instances;
+  /** Lighthouse lamp (for its glow sprite and beam) */
+  beacon: THREE.Vector3 | null;
+  crater: THREE.Vector3 | null;
+}
+
+interface Hole { x: number; z: number; r: number; }
+interface Seg { a: THREE.Vector2; b: THREE.Vector2; w: number; }
+
+export interface DressCtx {
+  hut: { x: number; z: number; yaw: number; rampFoot: THREE.Vector2 };
+}
+
+const distSeg = (x: number, z: number, s: Seg): number => {
+  const ab = s.b.clone().sub(s.a), ap = new THREE.Vector2(x - s.a.x, z - s.a.y);
+  const t = Math.max(0, Math.min(1, ap.dot(ab) / ab.lengthSq()));
+  return Math.hypot(x - (s.a.x + ab.x * t), z - (s.a.y + ab.y * t));
+};
+
+export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
+  const D: Dressing = DRESSINGS[beach];
+  const r = rng(D.seed);
+  const G = (x: number, z: number) => beachProfile(beach, x, z);
+  const holes: Hole[] = [];
+  const segs: Seg[] = [];
+  const blobs: number[] = [];
+  const blob = (x: number, z: number, rad: number, k = 0.55, sq = 1) => { blobs.push(x, G(x, z) + 0.012, z, rad, k, sq); };
+  const free = (x: number, z: number, pad = 0) => {
+    for (const h of holes) if (Math.hypot(x - h.x, z - h.z) < h.r + pad) return false;
+    for (const s of segs) if (distSeg(x, z, s) < s.w + pad) return false;
+    return true;
+  };
+  const plotDist = (x: number, z: number) => Math.hypot(Math.max(0, Math.abs(x) - HALF), Math.max(0, Math.abs(z) - HALF));
+  const inPlot = (x: number, z: number, m: number) => Math.abs(x) < HALF + m && Math.abs(z) < HALF + m;
+
+  const near = new Geo(), far = new Geo(), glow = new Geo();
+  let lava: Geo | null = null;
+  const lamps: LampOut[] = [];
+  const life = new Instances();
+  const WARM = new THREE.Color(1.0, 0.62, 0.28), LANTERN = new THREE.Color(1.0, 0.75, 0.42);
+  const addLamp = (at: THREE.Vector3, kind: "torch" | "lantern", radius = 4) => {
+    lamps.push({ at, color: (kind === "torch" ? WARM : LANTERN).clone(), radius, phase: r() * 10 });
+  };
+  const nearOrFar = (x: number, z: number) => (Math.hypot(x, z) < HALF + 9 ? near : far);
+
+  // ---- The hut area and the boardwalk down to the plot's back corner.
+  holes.push({ x: cx.hut.x, z: cx.hut.z, r: 2.1 });
+  const foot = cx.hut.rampFoot;
+  const walk = [new THREE.Vector2(cx.hut.x - 3.2, cx.hut.z - 7.5), new THREE.Vector2(cx.hut.x - 2.2, cx.hut.z - 3.2), new THREE.Vector2(foot.x - 0.4, foot.y - 0.4), new THREE.Vector2(foot.x + 0.25, foot.y + 0.55), new THREE.Vector2(-HALF - 0.6, -HALF + 1.6)];
+  boardwalk(near, walk, 1.0, G, r);
+  for (let i = 0; i < walk.length - 1; i++) segs.push({ a: walk[i], b: walk[i + 1], w: 0.65 });
+  // torches along the walk
+  const lampKind = D.lamp;
+  for (const [i, t, sd] of [[1, 0.35, 1], [2, 0.6, -1], [3, 0.95, 1]] as const) {
+    const a = walk[i], b = walk[i + 1];
+    const p = a.clone().lerp(b, t);
+    const d = b.clone().sub(a).normalize();
+    const x = p.x + d.y * sd * 0.75, z = p.y - d.x * sd * 0.75;
+    const at = lamp(near, glow, V3(x, G(x, z), z), lampKind);
+    addLamp(at, lampKind);
+    blob(x, z, 0.25);
+  }
+  // signpost where the walk meets the beach
+  const sp = V3(-HALF - 1.7, 0, -HALF + 0.4); sp.y = G(sp.x, sp.z);
+  signpost(near, sp, 0.6, r);
+  holes.push({ x: sp.x, z: sp.z, r: 0.4 });
+  blob(sp.x, sp.z, 0.3);
+
+  // ---- Rope fence along the dune foot behind the plot.
+  const fence = [new THREE.Vector2(-HALF + 1.5, -HALF - 4.6), new THREE.Vector2(3, -HALF - 5.3), new THREE.Vector2(HALF + 3.2, -HALF - 4.4), new THREE.Vector2(HALF + 6.5, -HALF - 2.6)];
+  ropeFence(near, fence, G, r);
+  for (let i = 0; i < fence.length - 1; i++) segs.push({ a: fence[i], b: fence[i + 1], w: 0.25 });
+
+  // ---- Boat, pots, driftwood on the +x side of the plot.
+  const bx = HALF + 3.0, bz = -1.6;
+  rowingBoat(near, V3(bx, G(bx, bz), bz), 0.35, D.boat.hull, D.boat.stripe, r, D.boat.upturned);
+  holes.push({ x: bx, z: bz, r: 1.6 });
+  blob(bx, bz, 1.4, 0.6, 1.8);
+  const lx = HALF + 4.2, lz = -4.4;
+  lobsterPots(near, V3(lx, G(lx, lz), lz), -0.4, r);
+  holes.push({ x: lx + 0.3, z: lz, r: 1.0 });
+  blob(lx + 0.3, lz, 0.9, 0.5);
+  const dwx = -HALF - 2.4, dwz = 1.2;
+  driftwood(near, V3(dwx, G(dwx, dwz), dwz), 0.5, 1.8, r);
+  holes.push({ x: dwx, z: dwz, r: 0.9 });
+  blob(dwx, dwz, 0.9, 0.4, 0.35);
+
+  // ---- Groynes or a jetty into the sea on the +x side; a perch on the other.
+  const gullSpots: THREE.Vector3[] = [];
+  if (D.groynes) {
+    const a = new THREE.Vector2(HALF + 6.5, -1.5), b = new THREE.Vector2(HALF + 8.5, HALF + 14);
+    const tops = groynes(near, a, b, G, r);
+    segs.push({ a, b, w: 0.4 });
+    tops.forEach((t, i) => { if (i % 5 === 2) gullSpots.push(t); });
+  }
+  if (D.jetty) {
+    const a = new THREE.Vector2(HALF + 6.2, -2.5), b = new THREE.Vector2(HALF + 7.6, HALF + 9.5);
+    const spots = jetty(near, a, b, 0.75, G, r);
+    segs.push({ a, b, w: 1.0 });
+    const end = V3(b.x - 0.5, 0.78, b.y - 0.2);
+    const la = lamp(near, glow, end, "lantern", 1.3);
+    addLamp(la, "lantern", 5);
+    const mid = a.clone().lerp(b, 0.45);
+    const lm = lamp(near, glow, V3(mid.x + 0.55, 0.78, mid.y), "lantern", 1.2);
+    addLamp(lm, "lantern", 4.5);
+    gullSpots.push(spots[spots.length - 1], spots[2]);
+  }
+  if (D.perch) {
+    const pt = perch(near, -HALF - 5.5, HALF + 5.5, G);
+    gullSpots.push(pt);
+  }
+
+  // ---- Rocks: groups at the sides, on the beach and in the shallows; pebbles around them.
+  const pebbles = new Instances();
+  const rockGroups: [number, number, number][] = [
+    [-HALF - 4.6, -1.2, 1.1], [-HALF - 3.4, 3.8, 0.8], [HALF + 2.6, 4.0, 0.9], [-HALF - 7.5, 7.5, 1.4], [HALF + 11, 6.5, 1.6],
+    [-HALF - 10, -4, 1.2], [HALF + 10, -6, 1.0], [-3.5, HALF + 7.5, 0.7], [4.5, HALF + 9.5, 0.9], [-HALF - 14, 2, 2.0], [HALF + 15, 1, 1.8],
+  ];
+  if (beach === "volcanic") rockGroups.push([-HALF - 1.4, -2.2, 0.55], [HALF + 1.8, -3.6, 0.6], [-2.6, -HALF - 2.1, 0.5], [3.4, -HALF - 2.9, 0.55]);
+  rockGroups.forEach(([x, z, s], gi) => {
+    if (!free(x, z, s * 0.5)) return;
+    const g = Math.hypot(x, z) < HALF + 9 ? near : far;
+    const y = G(x, z);
+    boulder(g, V3(x, y, z), s, D.seed + gi * 7, D.rock, { tall: 0.55 + hash2(gi, 1, D.seed) * 0.35 });
+    holes.push({ x, z, r: s * 0.6 });
+    if (y > LOW_TIDE - 0.1) blob(x, z, s * 0.85, 0.6);
+    const k = 2 + Math.floor(r() * 3);
+    for (let i = 0; i < k; i++) {
+      const a = r() * 6.28, d = s * (0.55 + r() * 0.4);
+      const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+      if (inPlot(px, pz, 0.5)) continue;
+      const ss = s * (0.25 + r() * 0.3);
+      boulder(g, V3(px, G(px, pz), pz), ss, D.seed + gi * 7 + i + 100, D.rock, { tall: 0.5 + r() * 0.3, detail: 0 });
+      if (G(px, pz) > LOW_TIDE) blob(px, pz, ss * 0.8, 0.5);
+    }
+    for (let i = 0; i < 14; i++) {
+      const a = r() * 6.28, d = s * (0.5 + r() * 1.3);
+      const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+      if (inPlot(px, pz, 0.3)) continue;
+      const sc = 0.06 + r() * 0.12;
+      pebbles.push(px, G(px, pz) - sc * 0.15, pz, r() * 6.28, sc, sc, 0, Math.floor(r() * 2), vary(D.pebble[Math.floor(r() * D.pebble.length)], r(), 0.1));
+    }
+    if (s > 1 && gi < 6 && D.gulls > 0 && gi % 2 === 0) gullSpots.push(V3(x, y + s * 0.6, z));
+  });
+  if (D.basalt) {
+    for (const [x, z, s] of [[HALF + 4, HALF + 3, 1.6], [-HALF - 3, HALF + 5, 2.0], [1.5, HALF + 9, 1.4], [HALF + 9, HALF + 8, 2.2]] as const) {
+      basalt(nearOrFar(x, z), V3(x, G(x, z), z), s, Math.round(x * 13 + z), D.rock, 1.0 + s * 0.3);
+    }
+  }
+
+  // ---- Trees and big bushes.
+  for (const t of D.trees) {
+    for (const [x, z, h] of t.spots) {
+      const g = nearOrFar(x, z);
+      const at = V3(x, G(x, z), z);
+      const lean = new THREE.Vector2(-x * 0.012 + (r() - 0.5) * 0.15, 0.12 + (r() - 0.5) * 0.1);
+      if (t.kind === "pine") pine(g, at, h, lean, r, t.leaf);
+      else if (t.kind === "palm") palm(g, at, h, new THREE.Vector2(lean.x * 2, 0.22 + r() * 0.1), r, t.leaf);
+      else if (t.kind === "birch") birch(g, at, h, r, t.leaf);
+      else if (t.kind === "rowan") birch(g, at, h, r, t.leaf, t.flowers);
+      else if (t.kind === "bush") bush(g, at, h, r, t.leaf, t.flowers, t.flowers ? Math.round(h * 18) : 0);
+      else if (t.kind === "banana") banana(g, at, h, r, t.leaf);
+      const foot = t.kind === "bush" ? h * 0.9 : t.kind === "banana" ? h * 0.35 : h * 0.12;
+      holes.push({ x, z, r: foot });
+      blob(x, z, t.kind === "bush" ? h * 1.1 : t.kind === "banana" ? h * 0.45 : h * 0.3, 0.55);
+    }
+  }
+
+  // ---- Plants: grass in clumps, flowers in drifts. Density highest at the plot's land side
+  // edges and on the dunes, thinning to bare sand towards the water.
+  const qk = [0.5, 1, 1.7][q];
+  const grass = new Instances();
+  const species = D.species;
+  const flowerInst = species.map(() => new Instances());
+  const landW = (x: number, z: number): number => {
+    const h = G(x, z);
+    const dry = THREE.MathUtils.smoothstep(h, 0.1, 0.27);
+    if (dry <= 0) return 0;
+    const d = plotDist(x, z);
+    const landSide = THREE.MathUtils.smoothstep(-z, -1.5, 3.5);
+    const edge = Math.exp(-d / 2.4) * landSide * 1.1;
+    const behind = THREE.MathUtils.smoothstep(-z, HALF + 0.5, HALF + 3) * 0.7;
+    const sides = THREE.MathUtils.smoothstep(Math.abs(x), HALF + 2, HALF + 6) * landSide * 0.55;
+    const drift = THREE.MathUtils.smoothstep(fbm2(x * 0.16, z * 0.16, 3, D.seed), 0.36, 0.58);
+    const far = 1 - THREE.MathUtils.smoothstep(Math.hypot(x, z * 1.2), 26, 40);
+    return dry * far * (edge * (0.55 + 0.45 * drift) + (behind + sides) * drift);
+  };
+  const maxH = (x: number, z: number) => 0.28 + plotDist(x, z) * 0.45;
+  const totalW = species.reduce((s, x) => s + x.weight, 0);
+  const cell = 0.42;
+  for (let gx = -30; gx < 30; gx += cell) for (let gz = -34; gz < 4; gz += cell) {
+    const x = gx + r() * cell, z = gz + r() * cell;
+    const rr = r(), pick = r(), sz = r(), yaw = r() * 6.28, tint = r(), ph = r() * 6.28;
+    if (inPlot(x, z, 0.3)) continue;
+    const w = landW(x, z);
+    if (w <= 0.02 || !free(x, z, 0.15)) continue;
+    // grass clumps
+    if (rr < w * 0.42 * D.grass.density * qk) {
+      const n = 1 + Math.floor(r() * 3);
+      for (let k = 0; k < n; k++) {
+        const px = x + (r() - 0.5) * 0.5, pz = z + (r() - 0.5) * 0.5;
+        if (inPlot(px, pz, 0.3)) continue;
+        const h = Math.min(maxH(px, pz), D.grass.height * (0.6 + r() * 0.6));
+        grass.push(px, G(px, pz) - 0.03, pz, r() * 6.28, h * 0.9, h, r() * 6.28, 0, vary([1, 1, 1], r(), 0.12));
+      }
+      continue;
+    }
+    // flowers: species chosen by its own drift field, so each grows in patches
+    if (rr < w * (0.42 * D.grass.density + 0.5 * D.bloom) * qk) {
+      let best = -1, bestV = -1;
+      for (let i = 0; i < species.length; i++) {
+        const v = fbm2(x * 0.32 + i * 17.3, z * 0.32 - i * 9.1, 2, D.seed + i * 31) * (0.6 + species[i].weight / totalW * 2) + pick * 0.25;
+        if (v > bestV) { bestV = v; best = i; }
+      }
+      const s = species[best];
+      let scale = s.size[0] + (s.size[1] - s.size[0]) * sz;
+      const tall = s.kind === "spike" || s.kind === "reed" ? 1 : s.kind === "cushion" || s.kind === "creeper" ? 0.4 : s.kind === "daisy" ? 0.55 : 0.9;
+      scale = Math.min(scale, maxH(x, z) / tall);
+      if (scale < s.size[0] * 0.45) continue;
+      const tc = s.tints[Math.floor(tint * s.tints.length)];
+      flowerInst[best].push(x, G(x, z) - 0.02, z, yaw, scale, scale, ph, Math.floor(r() * 2), vary(tc, r(), 0.08));
+      if (s.kind === "shrub" || s.kind === "berryshrub" || s.kind === "broadleaf" || s.kind === "fern") blob(x, z, scale * 0.55, 0.4);
+    }
+  }
+
+  // ---- The reef and seabed in front of and beside the plot.
+  const reef = D.reef;
+  const reefInst = reef.map(() => new Instances());
+  const litter = new Instances();
+  const reefW = reef.reduce((s, x) => s + x.weight, 0);
+  const rc = 0.5;
+  for (let gx = -24; gx < 24; gx += rc) for (let gz = 1; gz < HALF + 17; gz += rc) {
+    const x = gx + r() * rc, z = gz + r() * rc;
+    const rr = r(), pick = r(), sz = r(), yaw = r() * 6.28, tint = r(), ph = r() * 6.28;
+    if (inPlot(x, z, 0.7)) continue;
+    const bed = G(x, z);
+    const depth = LOW_TIDE - bed;
+    if (depth < 0.03 || depth > 2.7 || !free(x, z, 0.1)) continue;
+    const patch = THREE.MathUtils.smoothstep(fbm2(x * 0.2, z * 0.2, 3, D.seed + 50), 0.4, 0.62);
+    const nearK = 1 - THREE.MathUtils.smoothstep(Math.hypot(x, z - HALF), 6, 20);
+    const dens = patch * (0.35 + 0.65 * nearK) * D.reefDensity * qk;
+    if (rr < dens * 0.75) {
+      let best = -1, bestV = -1;
+      for (let i = 0; i < reef.length; i++) {
+        const sp = reef[i];
+        if (depth < sp.depth[0] || depth > sp.depth[1]) continue;
+        const v = fbm2(x * 0.4 + i * 13.7, z * 0.4 - i * 5.3, 2, D.seed + 70 + i) * (0.6 + sp.weight / reefW * 2) + pick * 0.3;
+        if (v > bestV) { bestV = v; best = i; }
+      }
+      if (best < 0) continue;
+      const sp = reef[best];
+      const scale = sp.size[0] + (sp.size[1] - sp.size[0]) * sz;
+      const tc = sp.tints[Math.floor(tint * sp.tints.length)];
+      reefInst[best].push(x, bed - 0.03, z, yaw, scale, scale * (sp.kind === "grass" || sp.kind === "weed" ? Math.min(1, depth / 0.8 + 0.4) : 1), ph, Math.floor(r() * 2), vary(tc, r(), 0.1));
+      if (sp.kind === "grass" || sp.kind === "weed") {
+        for (let k = 0; k < 3; k++) {
+          const px = x + (r() - 0.5) * 0.6, pz = z + (r() - 0.5) * 0.6;
+          if (inPlot(px, pz, 0.7)) continue;
+          reefInst[best].push(px, G(px, pz) - 0.03, pz, r() * 6.28, scale * (0.7 + r() * 0.4), scale * (0.6 + r() * 0.5), r() * 6.28, Math.floor(r() * 2), vary(tc, r(), 0.1));
+        }
+      }
+    } else if (rr < dens * 0.75 + 0.06 * qk) {
+      // urchins, starfish, shells, mossy stones
+      const kind = Math.floor(pick * 4);
+      const sc = kind === 3 ? 0.15 + sz * 0.25 : 0.8 + sz * 0.6;
+      const col = kind === 0 ? D.seabed.urchin : kind === 1 ? D.seabed.star : kind === 2 ? D.seabed.shell : D.pebble;
+      litter.push(x, bed - 0.01, z, yaw, sc, sc, ph, kind, vary(col[Math.floor(tint * col.length)], r(), 0.1));
+    }
+  }
+  // a few shells on the wet sand beside the plot
+  for (let i = 0; i < 26 * qk; i++) {
+    const x = (r() < 0.5 ? -1 : 1) * (HALF + 0.6 + r() * 8), z = -1 + r() * 7;
+    const c = D.seabed.shell;
+    if (!free(x, z)) continue;
+    litter.push(x, G(x, z) - 0.005, z, r() * 6.28, 0.7 + r() * 0.5, 0.7, 0, 2, vary(c[Math.floor(r() * c.length)], r(), 0.1));
+  }
+
+  // ---- The far distance.
+  const trees: THREE.Vector3[] = [];
+  const sgn = beach === "volcanic" ? 1 : -1;
+  headland(far, new THREE.Vector2(sgn * 1300, 260), new THREE.Vector2(sgn * 330, 700), 360, beach === "nordic" ? 95 : 70, D.seed * 13, D.far, trees, q === 0 ? 50 : 80, q === 0 ? 18 : 26);
+  if (q > 0) headland(far, new THREE.Vector2(-sgn * 1600, 900), new THREE.Vector2(-sgn * 520, 1500), 500, 40, D.seed * 7 + 1, D.far, trees, 50, 18);
+  if (q > 0) farTrees(far, trees.slice(0, q === 2 ? 220 : 120), D.far, 14, D.seed);
+  const stacks: [number, number, number, number][] = [[-58, 78, 14, 4.5], [-70, 96, 8, 2.8], [-46, 120, 10, 3.2], [64, 140, 18, 5.5], [80, 150, 7, 2.4]];
+  for (const [x, z, h, rad] of stacks) seaStack(far, x * (beach === "lagoon" ? 1.6 : 1), z, h, rad, Math.round(x + z), D.far);
+  let beacon: THREE.Vector3 | null = null, crater: THREE.Vector3 | null = null;
+  if (beach === "nordic" || beach === "moonlit") {
+    const tipX = sgn * 330 - sgn * 25, tipZ = 690;
+    beacon = lighthouse(far, glow, tipX, beach === "nordic" ? 40 : 30, tipZ);
+  }
+  if (D.islet) {
+    const spots = islet(far, 260, 520, 40, 6, C(0xf0e6cf), C(0x3f9a40), 9);
+    for (let k = 0; k < spots.length; k++) palm(far, spots[k], 9 + (k % 3) * 2, new THREE.Vector2(0.15 * Math.sin(k), 0.1), r);
+  } else if (q > 0) {
+    islet(far, -210, 620, 26, 9, mul(D.far.cliff, 0.9), D.far.top, 13);
+  }
+  if (beach === "volcanic") {
+    lava = new Geo();
+    volcano(far, lava, -620, 1250, 320, 900);
+    crater = V3(-620, 318, 1250);
+  }
+
+  // ---- Small life.
+  if (q > 0) {
+    for (const s of gullSpots.slice(0, D.gulls)) life.push(s.x, s.y, s.z, r() * 6.28, 1.1, 0, r() * 6.28, LIFE.gull, [1, 1, 1]);
+    for (let i = 0; i < Math.min(D.gulls, 4); i++) life.push((r() - 0.5) * 60, 9 + r() * 8, 30 + r() * 40, 0, 1.4, 12 + r() * 14, r() * 6.28, LIFE.glider, [1, 1, 1]);
+    life.push(-34, LOW_TIDE + 0.05, 95, 0.6, 2.2, 0, 1, LIFE.boat, [1, 1, 1]);
+    for (const [x, z] of [[11, 26], [-16, 34], [30, 48]]) life.push(x, LOW_TIDE, z, 0, 1, 0, x, LIFE.buoy, [1, 1, 1]);
+    const bf = D.butterflies;
+    for (let i = 0; i < (bf.length ? 8 * qk : 0); i++) {
+      const x = (r() < 0.5 ? -1 : 1) * (HALF + 1 + r() * 5), z = -HALF - 1 + r() * 6 - 3;
+      life.push(x, G(x, z), z, 0, 1.2, 1.2 + r() * 1.5, r() * 6.28, LIFE.butterfly, bf[Math.floor(r() * bf.length)]);
+    }
+    for (let i = 0; i < D.fireflies * qk * 0.6; i++) {
+      const a = r() * 6.28, d = HALF + 1 + r() * 10;
+      const x = Math.cos(a) * d * 1.2, z = -Math.abs(Math.sin(a)) * d + 1;
+      life.push(x, G(x, z), z, 0, 1, 0.8 + r() * 1.5, r() * 6.28, LIFE.firefly, mix([1, 0.95, 0.5], [0.7, 1, 0.6], r()));
+    }
+  }
+
+  // ---- Kits (one base geometry per kind of plant, two shape variants each).
+  const kits: KitOut[] = [];
+  const build = (name: string, inst: Instances, sea: boolean, make: (g: Geo, rr: () => number, v: number) => void, variants = 2) => {
+    if (!inst.count) return;
+    const g = new Geo();
+    const rr = rng(D.seed + name.length * 97);
+    for (let v = 0; v < variants; v++) { g.variant = v; make(g, rr, v); }
+    if (variants === 1) for (let i = 0; i < inst.count; i++) inst.shape[i * 4 + 3] = 0;
+    kits.push({ name, base: g.build(), inst, sea });
+  };
+  build("grass", grass, false, (g, rr) => P.grassTuft(g, rr, D.grass.base, D.grass.tip, q === 0 ? 8 : 11), 1);
+  species.forEach((s, i) => build(`plant-${s.kind}-${i}`, flowerInst[i], false, (g, rr) => plantShape(s.kind, g, rr, s.leaf)));
+  reef.forEach((s, i) => build(`reef-${s.kind}-${i}`, reefInst[i], true, (g, rr) => seaShape(s.kind, g, rr, s.leaf ?? C(0x5a9a4a))));
+  build("pebbles", pebbles, false, (g, rr, v) => P.pebble(g, rr, v === 1 ? D.mossyPebbles : undefined));
+  build("seabed", litter, true, (g, rr, v) => (v === 0 ? P.urchin(g, rr) : v === 1 ? P.starfish(g, rr) : v === 2 ? P.shell(g, rr) : P.pebble(g, rr, C(0x5a8a3a))), 4);
+
+  return {
+    kits, near: near.build(), far: far.build(), glow: glow.build(), lava: lava ? lava.build() : null,
+    blobs, lamps, life, beacon, crater,
+  };
+}
+
+function plantShape(kind: PlantKind, g: Geo, r: () => number, leaf: RGB): void {
+  switch (kind) {
+    case "cushion": return P.cushion(g, r, leaf, 9);
+    case "spike": return P.spikes(g, r, leaf, 3, 6);
+    case "daisy": return P.daisies(g, r, leaf, 6);
+    case "creeper": return P.creeper(g, r, leaf, 6);
+    case "rosette": return P.rosette(g, r, leaf, 11, 0.5);
+    case "shrub": return P.shrub(g, r, leaf, 12, 0.035, 4);
+    case "berryshrub": return P.shrub(g, r, leaf, 16, 0.05, 4);
+    case "fern": return P.fern(g, r, leaf, 7);
+    case "reed": return P.reeds(g, r, leaf, [1, 1, 1], 7);
+    case "broadleaf": return P.broadleaf(g, r, leaf, 6);
+  }
+}
+
+function seaShape(kind: SeaKind, g: Geo, r: () => number, leaf: RGB): void {
+  switch (kind) {
+    case "branch": return P.branchCoral(g, r, 3);
+    case "head": return P.headCoral(g, r);
+    case "tube": return P.tubeCoral(g, r, 7);
+    case "fan": return P.seaFan(g, r);
+    case "kelp": return P.kelp(g, r, leaf, 3);
+    case "anemone": return P.anemone(g, r);
+    case "pen": return P.seaPen(g, r);
+    case "weed": return P.seaGrass(g, r, [0.75, 0.75, 0.75], [1.1, 1.1, 1.1], 9);
+    case "grass": return P.seaGrass(g, r, mul(leaf, 0.7), mix(leaf, [0.9, 1, 0.6], 0.3), 8);
+  }
+}

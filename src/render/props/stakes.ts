@@ -7,6 +7,7 @@ import {
   Builder, cone, curve, cyl, lathe, material, mix, noise3, paint, rgb, sat, sphere, surface, tf, torus, tube, box,
 } from "./kit";
 import { CLOTH_H, CLOTH_W, clothDepthMaterial, clothMaterial, flagId } from "./flags";
+import { flameHalo } from "./garden";
 
 type Model = (variant: number) => THREE.Object3D;
 
@@ -20,15 +21,19 @@ function stick(h: number, r: number, hex = 0xd8b98a): THREE.BufferGeometry {
 const flag: Model = (variant) => {
   const b = new Builder();
   const H = 0.42;
-  b.add(stick(H, 0.0055), "wood");
-  b.add(tf(sphere(0.0105, 12, 8), [0, H + 0.006, 0]), "metal", 0xe0b04a);
+  // A sturdy painted pole with a gold knob, so the flag reads from the play camera.
+  const pole = stick(H, 0.0095, 0xf2e6cc);
+  paint(pole, (x, y) => (y < 0.06 ? rgb(0xc8442f) : mix(rgb(0xfbf3e2), rgb(0xe8d6b0), sat(noise3(x * 300, y * 30, 0) * 1.2 - 0.1))));
+  b.add(pole, "satin");
+  b.add(tf(sphere(0.017, 12, 8), [0, H + 0.01, 0]), "metal", 0xf0b83a);
+  b.add(tf(torus(0.0105, 0.0028, 5, 12), [0, H - 0.008, 0], [Math.PI / 2, 0, 0]), "metal", 0xf0b83a);
   const grp = b.done("flag");
   const cloth = new THREE.Mesh(new THREE.PlaneGeometry(CLOTH_W, CLOTH_H, 18, 8).translate(CLOTH_W / 2, -CLOTH_H / 2, 0), clothMaterial(flagId(variant)));
   cloth.customDepthMaterial = clothDepthMaterial();
   cloth.castShadow = true;
   cloth.receiveShadow = true;
   cloth.frustumCulled = false;
-  cloth.position.set(0.004, H - 0.008, 0);
+  cloth.position.set(0.008, H - 0.012, 0);
   const vane = new THREE.Group();
   vane.name = "vane";
   vane.add(cloth);
@@ -39,11 +44,11 @@ const flag: Model = (variant) => {
 /** The lantern's glass: it glows by itself once evening comes (the prop system sets the intensity). */
 export function lanternGlass(): THREE.MeshStandardMaterial {
   return material("lantern:glass", () => new THREE.MeshStandardMaterial({
-    color: 0xfff0cf, roughness: 0.2, transparent: true, opacity: 0.55, emissive: 0xffb04a, emissiveIntensity: 0.2, depthWrite: false,
+    color: 0xfff0cf, roughness: 0.15, transparent: true, opacity: 0.6, emissive: 0xffa040, emissiveIntensity: 0.2, depthWrite: true,
   }));
 }
 export function flameMaterial(): THREE.MeshBasicMaterial {
-  return material("lantern:flame", () => new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.95 }));
+  return material("lantern:flame", () => { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.6, 0.9) }); m.userData.noRim = true; return m; });
 }
 
 const lantern: Model = () => {
@@ -59,7 +64,7 @@ const lantern: Model = () => {
   swing.name = "swing";
   swing.position.set(0.055, H + 0.006, 0);
   const lb = new Builder();
-  const tin = 0x3b3631;
+  const tin = 0x2f5d6a;
   lb.add(tf(torus(0.006, 0.0015, 5, 12), [0, -0.004, 0]), "metal", tin);
   lb.add(tf(cone(0.03, 0.022, 6), [0, -0.019, 0]), "metalWorn", tin);
   lb.add(tf(cyl(0.031, 0.031, 0.006, 6), [0, -0.031, 0]), "metalWorn", tin);
@@ -73,8 +78,13 @@ const lantern: Model = () => {
   const glass = new THREE.Mesh(tf(cyl(0.026, 0.026, 0.054, 6, true), [0, -0.062, 0]), lanternGlass());
   glass.name = "glass";
   glass.renderOrder = 2;
-  const flame = new THREE.Mesh(tf(sphere(0.0045, 8, 6), [0, -0.062, 0], [0, 0, 0], [1, 2.1, 1]), flameMaterial());
+  // The flame and its glow hang together on one part, which the prop system flickers and lights.
+  const flame = new THREE.Group();
   flame.name = "flame";
+  flame.position.set(0, -0.07, 0);
+  const fm = new THREE.Mesh(tf(sphere(0.005, 8, 6), [0, 0.008, 0], [0, 0, 0], [1, 2.1, 1]), flameMaterial());
+  fm.castShadow = false;
+  flame.add(fm, flameHalo(0.16));
   body.add(flame, glass);
   swing.add(body);
   grp.add(swing);

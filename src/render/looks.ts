@@ -108,13 +108,13 @@ const dunes: Look = {
   own: {
     zenith: 0x2a70d6, horizon: 0xa9d6f2, glow: 0xffe4b0,
     sun: 0xffecd0, sunIntensity: 1.6,
-    ambient: 0x8a9cf2, ambientIntensity: 0.46, bounce: 0xffc68a,
+    ambient: 0x94aef2, ambientIntensity: 0.46, bounce: 0xffc68a,
     cloudLit: 0xffffff, cloudShade: 0xaebde4,
   },
   noon: {
     zenith: 0x2672dc, horizon: 0xb4dcf6, glow: 0xfff2dc,
     sun: 0xfff4e4, sunIntensity: 1.75,
-    ambient: 0x90a6f2, ambientIntensity: 0.44, bounce: 0xffd6a0,
+    ambient: 0x98b2f2, ambientIntensity: 0.44, bounce: 0xffd6a0,
     cloudLit: 0xffffff, cloudShade: 0xb4c2e2,
   },
   morning: {
@@ -141,7 +141,7 @@ const dunes: Look = {
   grassBase: 0x7a9040, grassTip: 0xe2d48e, grass: 1,
   scenery: ["headland"],
   bloom: 0.14,
-  grade: { saturation: 1.16, contrast: 0.22, split: 0.35, lift: 0.012, shadowTint: 0xc8ccff, highTint: 0xfff0dc },
+  grade: { saturation: 1.16, contrast: 0.22, split: 0.24, lift: 0.012, shadowTint: 0xd2e0ff, highTint: 0xfff0dc },
 };
 
 // Dazzling tropical noon: pale coral sand, vivid aqua water, a high sun and short shadows.
@@ -171,7 +171,7 @@ const lagoon: Look = {
   grassBase: 0x5f8a3a, grassTip: 0xb9c97a, grass: 0.6,
   scenery: ["palms", "headland"],
   bloom: 0.14,
-  grade: { saturation: 1.18, contrast: 0.2, split: 0.3, lift: 0.012, shadowTint: 0xc4d0ff, highTint: 0xfff6e6 },
+  grade: { saturation: 1.18, contrast: 0.2, split: 0.21, lift: 0.012, shadowTint: 0xd2e0ff, highTint: 0xfff6e6 },
 };
 
 // A crisp, clear northern morning: low cool sun from the side, big clouds, silvery-beige sand
@@ -202,7 +202,7 @@ const nordic: Look = {
   grassBase: 0x5a6340, grassTip: 0xa8a27a, grass: 1.2,
   scenery: ["headland", "lighthouse"],
   bloom: 0.12,
-  grade: { saturation: 1.14, contrast: 0.26, split: 0.32, lift: 0.014, shadowTint: 0xc0ccff, highTint: 0xfff2e4 },
+  grade: { saturation: 1.14, contrast: 0.26, split: 0.22, lift: 0.014, shadowTint: 0xd2e0ff, highTint: 0xfff2e4 },
 };
 
 // A deep blue night you can build in: a big moon, silver light, glowing blue foam, stars.
@@ -232,7 +232,7 @@ const moonlit: Look = {
   grassBase: 0x3c4a3a, grassTip: 0x8c9480, grass: 0.8,
   scenery: ["headland", "lighthouse"],
   bloom: 0.22,
-  grade: { saturation: 1.12, contrast: 0.18, split: 0.25, lift: 0.02, shadowTint: 0xc8c4ff, highTint: 0xf0f4ff },
+  grade: { saturation: 1.12, contrast: 0.18, split: 0.17, lift: 0.02, shadowTint: 0xd2e0ff, highTint: 0xf0f4ff },
 };
 
 // Black glittering sand under a violet-to-orange sky, a low sun straight ahead throwing warm rim
@@ -263,7 +263,7 @@ const volcanic: Look = {
   grassBase: 0x4a5230, grassTip: 0x9a8e5a, grass: 0.45,
   scenery: ["volcano", "headland"],
   bloom: 0.2,
-  grade: { saturation: 1.15, contrast: 0.2, split: 0.3, lift: 0.016, shadowTint: 0xccc4ff, highTint: 0xffeedc },
+  grade: { saturation: 1.15, contrast: 0.2, split: 0.21, lift: 0.016, shadowTint: 0xd2e0ff, highTint: 0xffeedc },
 };
 
 export const LOOKS: Record<BeachId, Look> = { dunes, lagoon, nordic, moonlit, volcanic };

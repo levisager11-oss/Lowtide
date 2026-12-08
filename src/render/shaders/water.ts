@@ -4,7 +4,7 @@
 // caustics: see sand.ts). The surfaces add what the surface itself does: reflection of the sky
 // (fresnel), the sun's glitter, foam, murk from sand in the water, and the night sea's glow.
 // They are drawn with premultiplied alpha (ONE, ONE_MINUS_SRC_ALPHA).
-import { FOG, GLOBALS, NOISE, PLOT, SEA, SKY } from "./common";
+import { FOG, GLOBALS, LIGHTS, NOISE, PLOT, SEA, SKY } from "./common";
 
 const TONE = /* glsl */ `
   #include <tonemapping_fragment>
@@ -29,6 +29,23 @@ float foamLace(vec2 q, float amount) {
   float r2 = 1.0 - abs(vnoise2(q * 2.7 + 4.1) * 2.0 - 1.0);
   float lace = r * 0.55 + r2 * 0.3 + vnoise2(q * 0.5 + 9.0) * 0.25;
   return smoothstep(1.08 - amount * 0.75, 1.2 - amount * 0.6, lace) * smoothstep(0.0, 0.15, amount);
+}
+
+// The colour light picks up in water of a depth (as on the sand under it, see sand.ts).
+vec3 waterTintW(float depth) {
+  vec3 c = mix(uWaterShallow, uWaterMid, smoothstep(0.03, 0.35, depth));
+  return mix(c, uWaterDeep, smoothstep(0.3, 2.2, depth));
+}
+vec3 waterLight() { return uSunColor * max(uSunDir.y, 0.1) * 0.35 + uAmbient * 0.75; }
+
+// Single sun facets flashing on the surface. scale: facets per metre.
+float sparkles(vec2 p, float scale, vec3 R, float sharp) {
+  vec2 cp = p * scale + vec2(0.0, uTime * 0.7);
+  vec2 cell = floor(cp);
+  float h = hash12(cell + floor(uTime * 4.0 + hash12(cell) * 3.0) * 1.37);
+  vec2 off = hash22(cell + 3.1) - 0.5;
+  float dotm = smoothstep(0.24, 0.0, length(fract(cp) - 0.5 - off * 0.5));
+  return step(0.88, h) * dotm * pow(max(dot(R, uSunDir), 0.0), sharp);
 }
 
 // Put a surface layer over what is behind it: c, a are premultiplied colour and coverage so far.
@@ -79,6 +96,7 @@ ${NOISE}
 ${SKY}
 ${FOG}
 ${PLOT}
+${LIGHTS}
 ${SURFACE}
 uniform sampler2D uSilt;
 uniform sampler2D uShade;
@@ -123,12 +141,13 @@ void main() {
   vec3 H = normalize(V + L);
   float Fs = 0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0);
   vec3 spec = uSunColor * sunVis * ggxW(N, V, L, 0.05) * Fs * 1.2;
+  spec += uSunColor * sunVis * sparkles(p, 22.0, R, 900.0) * 3.0 * smoothstep(0.004, 0.03, depth);
 
   // A faint body colour so clear water still reads as water over the sand, murk from sand
   // stirred up in it, and the sky's reflection on top.
-  vec3 bodyCol = uWaterScatter * (uSunColor * 0.14 + uAmbient * 0.6);
+  vec3 bodyCol = waterTintW(depth) * waterLight();
   vec3 c = vec3(0.0); float a = 0.0;
-  over(c, a, bodyCol, smoothstep(0.0, 0.6, depth) * 0.1);
+  over(c, a, bodyCol, smoothstep(0.0, 0.4, depth) * 0.3);
   vec3 lightC = uSunColor * max(L.y, 0.15) * sunVis + uAmbient;
   over(c, a, uSiltColor * lightC * 0.55, clamp(silt * 1.5, 0.0, 0.85) * smoothstep(0.0, 0.05, depth));
   over(c, a, refl, F);
@@ -136,12 +155,19 @@ void main() {
   // Foam: from the foam field, plus a soft line where the water runs out on the sand.
   vec2 fq0 = (p - flow * ph0 * 0.9) * 16.0, fq1 = (p - flow * ph1 * 0.9) * 16.0 + 7.7;
   float lace = mix(foamLace(fq0, foam), foamLace(fq1, foam), wb);
-  float shore = (1.0 - smoothstep(0.003, 0.022, depth)) * clamp(0.35 + speed * 1.5 + foam, 0.0, 1.0);
-  float shoreLace = shore * (0.55 + 0.45 * vnoise2(p * 26.0 + uTime * 0.4));
-  float fm = clamp(max(lace, shoreLace * 0.8), 0.0, 1.0);
+  // A thin lacy line hugging every shoreline, breathing gently.
+  float breathe = 0.5 + 0.5 * sin(uTime * 0.9 + vnoise2(p * 1.7) * 6.0);
+  float band = 1.0 - smoothstep(0.002, 0.012 + 0.008 * breathe + speed * 0.02, depth);
+  float shore = band * clamp(0.55 + speed * 1.5 + foam, 0.0, 1.0);
+  float sl = foamLace(p * 30.0 + vec2(uTime * 0.25, -uTime * 0.2), 0.75) ;
+  float shoreLace = shore * mix(0.45, 1.0, sl);
+  float fm = clamp(max(lace, shoreLace * 0.9), 0.0, 1.0);
   vec3 foamCol = uFoamColor * (uSunColor * max(dot(N, L), 0.0) * (0.5 + 0.5 * sunVis) * 0.9 + uAmbient * 1.15);
+  foamCol += uFoamColor * pointLights(vWorld, vec3(0.0, 1.0, 0.0));
   over(c, a, foamCol, fm * 0.95);
   c += spec * (1.0 - fm);
+  // Warm lights glint on the water.
+  if (uLightAmt > 0.0) c += pointLights(vWorld, N) * (F * 2.0 + 0.04) * (1.0 - fm);
 
   // At night the sea glows blue where it moves and foams.
   if (uBiolum > 0.0) {
@@ -195,6 +221,7 @@ ${NOISE}
 ${SKY}
 ${FOG}
 ${PLOT}
+${LIGHTS}
 ${SURFACE}
 uniform float uBodyNear;
 uniform float uBodyFar;
@@ -250,15 +277,18 @@ void main() {
   float sp = step(0.9, h) * dotm * pow(max(dot(R, L), 0.0), mix(700.0, 140.0, smoothstep(5.0, 300.0, dist)));
   spec += uSunColor * sp * 5.0;
 
-  // Out where the beach is far below, the sea is a body of colour of its own; the sky's
-  // reflection lies on top of it.
-  vec3 bodyCol = uWaterScatter * (uSunColor * 0.14 + uAmbient * 0.6);
+  // Out where the beach is far below, the sea is a body of colour of its own: the shallows'
+  // turquoise near the shore deepening to the open sea's blue; the sky's reflection on top.
+  float offShore = length(p - vec2(0.0, PLOT_HALF));
+  vec3 bodyCol = mix(waterTintW(max(depth, 0.4)), uSeaFar, smoothstep(6.0, 90.0, offShore)) * waterLight();
+  // A touch lighter in the troughs facing the sun: the swell's body lit through.
+  bodyCol *= 1.0 + 0.25 * clamp(dot(N, vec3(0.0, 0.0, -1.0)) * 4.0, 0.0, 1.0);
   // It takes over with the length of the view's path through the water (the sand below fades
   // out, more so at grazing angles) and, at the latest, with distance (the beach mesh ends there).
   float path = depth / max(V.y, 0.04);
   float body = max(smoothstep(uBodyNear, uBodyFar, length(p - vec2(0.0, PLOT_HALF))), 1.0 - exp(-path * 0.35));
   vec3 c = bodyCol * body; float a = body;
-  over(c, a, refl, F);
+  over(c, a, refl, F * 0.85);
 
   // Foam: breaking crests and the run-up's edge.
   float foam = clamp(vFoam, 0.0, 1.0);
@@ -266,7 +296,7 @@ void main() {
   vec2 fq = p * 9.0 + vec2(0.0, uTime * 0.6);
   float fm = max(foamLace(fq, foam), shore * (0.5 + 0.5 * vnoise2(p * 20.0 + uTime * 0.3)));
   fm *= 1.0 - smoothstep(30.0, 90.0, dist);
-  vec3 foamCol = uFoamColor * (uSunColor * max(dot(N, L), 0.0) * 0.9 + uAmbient * 1.15);
+  vec3 foamCol = uFoamColor * (uSunColor * max(dot(N, L), 0.0) * 0.9 + uAmbient * 1.15 + pointLights(vWorld, vec3(0.0, 1.0, 0.0)));
   over(c, a, foamCol, fm * 0.92);
   c += spec * (1.0 - fm);
 
