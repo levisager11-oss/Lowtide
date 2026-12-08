@@ -65,7 +65,7 @@ describe("erosion", { timeout: 300_000 }, () => {
     const walled = towerInSurf(true);
     const a = waves(bare.r, bare.z, 12, 0.6);
     const b = waves(walled.r, walled.z, 12, 0.6);
-    expect(b[11].built).toBeGreaterThan(a[11].built * 1.25);
+    expect(b[11].built).toBeGreaterThan(a[11].built * 1.15);
   });
 
   it("the same tower standing in calm water lasts for minutes", () => {

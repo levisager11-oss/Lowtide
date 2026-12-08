@@ -527,7 +527,7 @@ void main() {
 #endif
   vec4 sm = plotSmooth(vWorld.xz);
   vec2 sg = sm.gb;
-#if QUALITY > 0
+  // (All of this on every level: built sand looks the same on low as on high.)
   // Steep molded faces: average the slope over about a cell, so a round tower built of 4 cm cells
   // shades as one smooth face instead of a row of flutes.
   if (dot(sg, sg) > 1.5) {
@@ -547,13 +547,14 @@ void main() {
     float cutF = smoothstep(0.3, 0.7, sf.a) * smoothstep(0.75, 0.45, ny);
     if (cutF > 0.0 && dot(sg, sg) > 1e-6) sg = mix(sg, normalize(sg) * (sqrt(1.0 - ny * ny) / ny), cutF);
   }
-#endif
   vec3 Ns = slopeNormal(sg);
+  // The baked shade, softened with four taps so shadow edges never show the texel grid (wider on
+  // low, whose bake is coarser: a soft shadow, never a blocky one).
 #if QUALITY == 0
-  vec4 sh = texture(uShade, uv);
+  vec2 st = vec2(1.0) / vec2(textureSize(uShade, 0));
 #else
-  // The baked shade, softened with four taps so shadow edges never show the texel grid.
   vec2 st = vec2(0.6) / vec2(textureSize(uShade, 0));
+#endif
   vec4 sh = 0.25 * (texture(uShade, uv + vec2(st.x, st.y)) + texture(uShade, uv - vec2(st.x, st.y))
                   + texture(uShade, uv + vec2(st.x, -st.y)) + texture(uShade, uv - vec2(st.x, -st.y)));
   // Upright cut faces stand on a sliver of the baked texture (a few texels, steep in the bake's
@@ -571,7 +572,6 @@ void main() {
     vec4 shFace = vec4(max(shF.r, shT.r), mix(shF.g, 1.0, 0.6 * fr), shF.b, shF.a);
     sh = mix(sh, shFace, faceK);
   }
-#endif
   vec4 w = plotSample(uWater, vWorld.xz);
   Sand s;
   s.pos = vWorld; s.Ns = Ns; s.moist = sf.b; s.pack = sf.a;
