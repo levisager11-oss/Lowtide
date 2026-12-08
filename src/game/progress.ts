@@ -35,6 +35,12 @@ export const ITEM_DEFS: ItemDef[] = [
   it("thing:driftwood", 60, "first_tide"), it("thing:plank", 70, "first_tide"), it("thing:lantern", 90),
   it("thing:parasol", 120, "three_tides"), it("thing:paper_boat", null, "first_bottle"), it("thing:pinwheel", null, "daily_first"),
   it("thing:arch", null, "five_tides"), it("thing:bridge", null, "tall_60"),
+  // The garden: three come with the first milestones, the rest from the shop (and the torch from
+  // the moonlit lantern walk).
+  it("thing:marram", null, "first_mold"), it("thing:daisies", null, "first_flag"), it("thing:thrift", null, "first_tide"),
+  it("thing:poppies", 35), it("thing:fence", 45), it("thing:shrub", 55), it("thing:sea_lavender", 45, "first_tide"),
+  it("thing:kelp", 50, "first_tide"), it("thing:coral_dome", 70, "first_find"), it("thing:coral_fan", 85, "first_find"),
+  it("thing:beach_ball", 60, "first_tide"), it("thing:little_pine", 110, "three_tides"), it("thing:torch", 140, "three_tides"),
   // Flags.
   it("flag:red", null), it("flag:stripes", null, "first_flag"), it("flag:checker", 50), it("flag:wave", 60), it("flag:crab", 80),
   it("flag:skull", 150, "three_tides"), it("flag:sun", null, "score_1000"), it("flag:star", null, "legend"),
@@ -74,9 +80,9 @@ const ms = (id: string, stat: string, target: number, gives: string[], shells: n
 
 /** Every milestone is also a Toki achievement (same id). At most 30. */
 export const MILESTONES: MilestoneDef[] = [
-  ms("first_mold", "stamps", 1, ["tool:smooth"], 10, "🏰"),
-  ms("first_flag", "flags", 1, ["flag:stripes"], 10, "🚩"),
-  ms("first_tide", "tidesTotal", 1, ["tool:trench"], 20, "🌊"),
+  ms("first_mold", "stamps", 1, ["tool:smooth", "thing:marram"], 10, "🏰"),
+  ms("first_flag", "flags", 1, ["flag:stripes", "thing:daisies"], 10, "🚩"),
+  ms("first_tide", "tidesTotal", 1, ["tool:trench", "thing:thrift"], 20, "🌊"),
   ms("digger", "dug", 250, ["tool:water"], 20, "⛏️"),
   ms("three_tides", "bestTides", 3, ["tool:wall"], 30, "🧱"),
   ms("mold_maker", "stamps", 30, ["mold:square"], 30, "🪣"),

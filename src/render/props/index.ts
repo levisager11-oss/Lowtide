@@ -7,7 +7,8 @@ import type { PropSystem, RenderCtx, Thing } from "../../core/contracts";
 import { type CrabShellId, type ThingKind, thingDef } from "../../core/catalog";
 import { instance, clearProtos } from "./models";
 import { createEnvMapper } from "./envmap";
-import { disposeKit, glintSprite, setEnvMap } from "./kit";
+import { disposeKit, glintSprite, rimUniforms, setEnvMap } from "./kit";
+import { gardenUniforms, torchFlameMaterial } from "./garden";
 import { flagUniforms } from "./flags";
 import { flameMaterial, lanternGlass } from "./stakes";
 import { ownPieceMaterials, sandUniforms } from "./sandPieces";
@@ -27,6 +28,7 @@ interface Live {
   glintBase: number;
   integrity: { value: number } | null;
   lantern: boolean;
+  torch: boolean;
   sway: boolean;
   seed: number;
   /** For buried treasures: when the next faint glint shows. */
@@ -54,7 +56,8 @@ export function createProps(ctx: RenderCtx): PropSystem {
       const l = new THREE.PointLight(0xffb35a, 0, 2.2, 2);
       l.castShadow = false;
       lights.push(l);
-      group.add(l);
+      // In the scene, not in the props' group: the renderer looks for lights there.
+      ctx.scene.add(l);
     }
   }
 
@@ -80,7 +83,7 @@ export function createProps(ctx: RenderCtx): PropSystem {
       vane: find("vane"), spin: find("spin"), swing: find("swing"), flame: find("flame"),
       glint, glintBase: obj.userData.legendary ? 1 : (obj.userData.glint ?? 0),
       integrity: obj.userData.piece ? ownPieceMaterials(obj, t.kind, t.id * 7 + 3) : null,
-      lantern: !!obj.userData.lantern, sway: !!obj.userData.sway,
+      lantern: !!obj.userData.lantern, torch: !!obj.userData.torch, sway: !!obj.userData.sway,
       seed: (t.id * 0.6180339) % 1,
       nextGlint: time + 1 + Math.random() * 5,
       seen: true,
@@ -137,6 +140,7 @@ export function createProps(ctx: RenderCtx): PropSystem {
 
   function animate(L: Live, dt: number) {
     const env = ctx.env;
+    const lit = litness;
     const wind = Math.hypot(env.windX, env.windZ);
     const windYaw = Math.atan2(env.windX, env.windZ);
     const t = L.thing;
@@ -154,9 +158,21 @@ export function createProps(ctx: RenderCtx): PropSystem {
       L.swing.rotation.x = Math.sin(time * 1.4 + L.seed * 7) * 0.03 * (0.4 + wind * 0.15);
     }
     if (L.flame) {
-      const f = 0.85 + 0.15 * Math.sin(time * 17 + L.seed * 50) + 0.08 * Math.sin(time * 31);
-      L.flame.scale.set(1, f, 1);
-      L.flame.visible = env.night > 0.05;
+      const f = 0.85 + 0.15 * Math.sin(time * 17 + L.seed * 50) + 0.08 * Math.sin(time * 31 + L.seed * 9);
+      const on = lit > 0.08 && t.state === "ok";
+      L.flame.visible = on;
+      if (on) {
+        const k = 0.55 + 0.45 * Math.min(1, lit * 1.6);
+        if (L.torch) {
+          // A torch flame leans away from the wind and licks about.
+          L.flame.scale.set(k * (1 + 0.08 * Math.sin(time * 23 + L.seed * 7)), k * f, k);
+          const lean = Math.min(0.6, wind * 0.07);
+          const wl = windYaw - t.rot;
+          L.flame.rotation.set(Math.cos(wl) * lean + Math.sin(time * 9 + L.seed) * 0.06, 0, -Math.sin(wl) * lean + Math.sin(time * 7.3 + L.seed * 3) * 0.06);
+        } else {
+          L.flame.scale.set(1, f, 1);
+        }
+      }
     }
     if (L.sway) {
       L.obj.rotation.z = Math.sin(time * 1.1 + L.seed * 4) * 0.015 * (0.5 + wind * 0.2);
@@ -187,10 +203,10 @@ export function createProps(ctx: RenderCtx): PropSystem {
   }
 
   function updateLights() {
-    const night = ctx.env.night;
-    lanternGlass().emissiveIntensity = 0.15 + night * 2.4;
-    lanternGlass().opacity = 0.5 + night * 0.35;
-    flameMaterial().color.setRGB(1, 0.75 + 0.1 * Math.sin(time * 13), 0.4);
+    const night = litness;
+    lanternGlass().emissiveIntensity = 0.2 + night * 3.2;
+    flameMaterial().color.setRGB(4.2, 2.6 + 0.4 * Math.sin(time * 13), 0.9);
+    torchFlameMaterial(false).color.setRGB(3.6, 1.3 + 0.25 * Math.sin(time * 11.3), 0.25);
     if (!maxLights) return;
     if (night < 0.12 && !lights.length) return;
     ensureLights();
@@ -204,13 +220,22 @@ export function createProps(ctx: RenderCtx): PropSystem {
       if (!L || night < 0.12) { l.intensity = 0; return; }
       const flame = L.flame ?? L.holder;
       flame.getWorldPosition(l.position);
-      l.intensity = night * 0.6 * (0.9 + 0.1 * Math.sin(time * 15 + i));
+      l.intensity = night * (L.torch ? 0.9 : 0.6) * (0.9 + 0.1 * Math.sin(time * 15 + i));
     });
   }
+
+  /** 0 in daylight .. 1 at night: when flames burn. Also lit when the sun is low. */
+  let litness = 0;
 
   function update(dt: number) {
     time += dt;
     const env = ctx.env;
+    litness = Math.max(env.night, Math.min(1, Math.max(0, (0.16 - env.sunDir.y) / 0.14)));
+    gardenUniforms.uGTime.value = time;
+    gardenUniforms.uGWind.value.set(env.windX, env.windZ);
+    // Sky light on every prop's edge, and a little fill so nothing goes black at night.
+    rimUniforms.uRimColor.value.copy(env.skyColor).multiplyScalar(0.55 + env.night * 0.9);
+    rimUniforms.uFillColor.value.copy(env.skyColor).multiplyScalar(0.04 + env.night * 0.22);
     flagUniforms.uTime.value = time;
     flagUniforms.uWind.value = Math.hypot(env.windX, env.windZ);
     sandUniforms.uSandDry.value.copy(env.sandDry);
@@ -327,6 +352,8 @@ export function createProps(ctx: RenderCtx): PropSystem {
     dispose() {
       for (const L of live.values()) drop(L);
       live.clear();
+      for (const l of lights) { ctx.scene.remove(l); l.dispose(); }
+      lights.length = 0;
       crab.dispose();
       envMapper.dispose();
       for (const g of ghostMats.values()) g.dispose();

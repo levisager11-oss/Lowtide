@@ -71,7 +71,7 @@ export function waterStep(W: World, dt: number): void {
 
 function velocityPass(W: World, dt: number): void {
   const u = W.u, w = W.w, u2 = W.u2, w2 = W.w2;
-  const h = W.water, g = W.ground, solid = W.solid;
+  const h = W.water, g = W.ground, solid = W.solid, ih = W.invH;
   const rowLo = W.rowLo, rowHi = W.rowHi;
   const adv = dt / CELL, gdx = (GRAVITY * dt) / CELL, inv2g = 1 / (2 * GRAVITY);
   const level = W.level;
@@ -98,6 +98,8 @@ function velocityPass(W: World, dt: number): void {
     const lo = rowLo[j], hi = rowHi[j];
     if (lo <= hi) {
       const rowC = j * N, rowU = j * NP;
+      // 1 / depth for this row (the friction below needs it twice per cell).
+      for (let i = lo; i <= hi; i++) { const hc = h[rowC + i]; ih[rowC + i] = hc > H_DRY ? 1 / hc : 0; }
       const damp = 1 + dt * DAMPING;
       const sponge = j >= N - SPONGE_ROWS ? damp + dt * SPONGE_DAMP * (j - (N - SPONGE_ROWS) + 1) / SPONGE_ROWS : damp;
       // Faces between columns.
@@ -127,7 +129,8 @@ function velocityPass(W: World, dt: number): void {
         let un = uo - ka * (uo * ddx + wb * ddz) - gdx * (eR - eL);
         const hu = un > 0 ? hL : hR;
         if (hu <= H_DRY) { u2[f] = 0; continue; }
-        un /= sponge + dt * ((FRICTION * (un < 0 ? -un : un)) / hu + FILM_FRICTION / (hu * hu));
+        const iu = ih[un > 0 ? L : R];
+        un /= sponge + dt * iu * (FRICTION * (un < 0 ? -un : un) + FILM_FRICTION * iu);
         if (un > SAFE_SPEED || un < -SAFE_SPEED) { const lim = speedLimit(hu); un = un > lim ? lim : un < -lim ? -lim : un; }
         u2[f] = un;
       }
@@ -157,7 +160,8 @@ function velocityPass(W: World, dt: number): void {
           let wn = wo - ka * (wo * ddz + ub * ddx) - gdx * (eD - eU);
           const hu = wn > 0 ? hU : hD;
           if (hu <= H_DRY) { w2[f] = 0; continue; }
-          wn /= damp + dt * ((FRICTION * (wn < 0 ? -wn : wn)) / hu + FILM_FRICTION / (hu * hu));
+          const iu = ih[wn > 0 ? U : f];
+          wn /= damp + dt * iu * (FRICTION * (wn < 0 ? -wn : wn) + FILM_FRICTION * iu);
           if (wn > SAFE_SPEED || wn < -SAFE_SPEED) { const lim = speedLimit(hu); wn = wn > lim ? lim : wn < -lim ? -lim : wn; }
           w2[f] = wn;
         }
@@ -187,7 +191,7 @@ function scaleRow(W: World, j: number, dt: number): void {
     const fl = u[rowU + i], fr = u[rowU + i + 1], fu = w[c], fd = w[c + N];
     const out = ((fr > 0 ? fr : 0) - (fl < 0 ? fl : 0) + (fd > 0 ? fd : 0) - (fu < 0 ? fu : 0)) * fluxDepth(hc, 0) * k;
     s[c] = out > hc ? hc / out : 1;
-    conc[c] = sed[c] / hc;
+    conc[c] = sed[c] * W.invH[c];
   }
 }
 
@@ -333,7 +337,8 @@ function updatePass(W: World, dt: number): void {
         const sp2 = cvx * cvx + cvz * cvz;
         if (sp2 > maxSp2) maxSp2 = sp2;
         if (moist[c] < 0.999) moist[c] += (1 - moist[c]) * soak;
-        let fo = foamMass > 0 ? foamMass / hn : 0;
+        const inv = 1 / hn;
+        let fo = foamMass > 0 ? foamMass * inv : 0;
 
         if (solid[c] === 0) {
           const p = pack[c];
@@ -346,7 +351,7 @@ function updatePass(W: World, dt: number): void {
             if (lift > avail) lift = avail > 0 ? avail : 0;
           }
           let drop = 0;
-          if (sn > 0) { drop = (sn * settleK) / (hn > 0.005 ? hn : 0.005); if (drop > sn) drop = sn; }
+          if (sn > 0) { drop = sn * settleK * (hn > 0.005 ? inv : 200); if (drop > sn) drop = sn; }
           const net = drop - lift;
           if (net !== 0) {
             if (recEdits) H.touch(c, 2);
@@ -387,7 +392,7 @@ function updatePass(W: World, dt: number): void {
         }
         fo *= foamKeep;
         foam[c] = fo > 1 ? 1 : fo;
-        if (sn > 0) { const cs = (sn / hn) * SILT_VISIBLE; silt[c] = cs > 1 ? 1 : cs; } else silt[c] = 0;
+        if (sn > 0) { const cs = sn * inv * SILT_VISIBLE; silt[c] = cs > 1 ? 1 : cs; } else silt[c] = 0;
       } else {
         // The water left (or is a film too thin to move): its sand stays behind.
         if (sn > 0) {

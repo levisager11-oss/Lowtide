@@ -6,7 +6,7 @@ import { BRUSHES, THINGS, type BrushKind, type ThingDef, type ThingKind, type To
 import { CELL, EDGE_FADE, HALF, LITRE, N, clamp, lerp } from "../core/constants";
 import type { CursorSpec, Events } from "../core/contracts";
 import type { Ctx } from "./ctx";
-import { BRUSH_FEEL, ENDLESS_LITRES, MALLET_STRENGTH, SPADE_RADIUS, STILL_AFTER, STROKE_FULL_RATE } from "./tables";
+import { BRUSH_FEEL, ENDLESS_LITRES, MALLET_STRENGTH, SPADE_RADIUS, STILL_AFTER, STROKE_FULL_RATE, WATER_THINGS } from "./tables";
 
 export interface Tools {
   update(dt: number): void;
@@ -207,7 +207,7 @@ export function createTools(ctx: Ctx): Tools {
     if (kind === "flag" && state.tide && state.phase !== "build" && state.mode !== "free") { deny("phase"); return; }
     if ((state.stock[kind] ?? 0) <= 0) { deny("stock"); return; }
     if (nearEdge(x, z, def.radius)) { deny("edge"); return; }
-    if (def.cls !== "float" && sim.waterAt(x, z) > 0.04) { deny("water"); return; }
+    if (def.cls !== "float" && !WATER_THINGS.includes(kind) && sim.waterAt(x, z) > 0.04) { deny("water"); return; }
     const open = !ptr.stroke;
     if (open) beginStroke();
     const variant = kind === "flag" ? flagVariant() : state.thingVariant;

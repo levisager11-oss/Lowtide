@@ -16,7 +16,7 @@ import { HALF, LOW_TIDE, N, cellX, cellZ, clamp, colOf, rowOf } from "../src/cor
 import { beachProfile } from "../src/core/beachProfile";
 import { createProps } from "../src/render/props";
 import { createFx } from "../src/render/fx";
-import { MISSING } from "../src/render/props/models";
+import { MISSING, looksOf } from "../src/render/props/models";
 import { crabModel } from "../src/render/props/crab";
 
 const Q = new URLSearchParams(location.search);
@@ -237,11 +237,16 @@ if (view === "sheet" && Q.get("set") === "crabs") {
 } else if (view === "sheet") {
   // A contact sheet: every model in its own little frame, framed to its size.
   const set = Q.get("set") ?? "all";
-  const kinds: ThingKind[] =
-    set === "all" ? THING_KINDS : set === "decor" ? THING_KINDS.filter((k) => !TREASURES.includes(k)) : treasuresOf(set as BeachId);
   const variant = Number(Q.get("variant") ?? 0);
-  sheet = kinds.map((k) => {
-    const o = Q.get("ghost") === "1" ? props.ghost(k, variant) : props.build(k, variant);
+  // set=garden: every garden thing in every look; set=treasures: all forty; set=kinds&kinds=a,b:1,c
+  const GARDEN: ThingKind[] = ["torch", "marram", "thrift", "daisies", "sea_lavender", "poppies", "shrub", "little_pine", "kelp", "coral_fan", "coral_dome", "fence", "beach_ball"];
+  const items: [ThingKind, number][] =
+    set === "garden" ? GARDEN.flatMap((k) => Array.from({ length: looksOf(k) }, (_, v) => [k, v] as [ThingKind, number])) :
+    set === "kinds" ? (Q.get("kinds") ?? "").split(",").map((s) => { const [k, v] = s.split(":"); return [k as ThingKind, Number(v ?? 0)]; }) :
+    (set === "all" ? THING_KINDS : set === "treasures" ? TREASURES : set === "decor" ? THING_KINDS.filter((k) => !TREASURES.includes(k)) : treasuresOf(set as BeachId)).map((k) => [k, variant]);
+  const kinds = items.map((i) => i[0]);
+  sheet = items.map(([k, v]) => {
+    const o = Q.get("ghost") === "1" ? props.ghost(k, v) : props.build(k, v);
     o.visible = false;
     scene.add(o);
     const box = new THREE.Box3().setFromObject(o);
@@ -252,7 +257,7 @@ if (view === "sheet" && Q.get("set") === "crabs") {
   const rows = Math.ceil(kinds.length / cols);
   kinds.forEach((k, i) => {
     const el = document.createElement("div");
-    el.textContent = k;
+    el.textContent = set === "garden" || set === "kinds" ? `${k} ${items[i][1]}` : k;
     el.style.left = (((i % cols) + 0.5) * innerWidth) / cols + "px";
     el.style.top = ((Math.floor(i / cols) + 1) * innerHeight) / rows - 16 + "px";
     labels.appendChild(el);

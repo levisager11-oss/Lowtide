@@ -73,140 +73,197 @@ export interface Look {
   grassTip: number;
   grass: number;
   scenery: Scenery[];
+  /** Built, molded or packed sand: a touch deeper and richer than the loose beach. */
+  sandPacked: number;
+  /** Sprinkle of small dark pebbles and pale shell crumbs on untouched sand (0 none .. 1 sparse .. 3 a pebble beach). */
+  pebbles: number;
+  pebble: number;
+  shell: number;
+  /** Water by depth: almost clear at the edge, the shallows, deep water; the open sea far out. */
+  waterShallow: number;
+  waterMid: number;
+  waterDeep: number;
+  seaFar: number;
+  /** Strength of the caustic net on the seabed. */
+  caustics: number;
+  /** Post: bloom strength and the colour grade. */
+  bloom: number;
+  grade: Grade;
 }
 
-// The hero: a bright, warm late afternoon. Clear blue sky, soft clouds, light golden sand, cool
-// blue-violet skylight in the shadows, inviting turquoise water.
+/** A colour grade (see post.ts). Tints are sRGB hex multipliers blended in by `split`. */
+export interface Grade {
+  saturation: number;
+  contrast: number;
+  split: number;
+  lift: number;
+  shadowTint: number;
+  highTint: number;
+}
+
+// The hero: a bright, warm afternoon. Deep blue sky with a few fat clouds, golden sand, cool
+// blue-violet skylight in the shade, clear turquoise water.
 const dunes: Look = {
-  sunElev: 24, sunAzim: 38,
+  sunElev: 30, sunAzim: 40,
   own: {
-    zenith: 0x3f8ee0, horizon: 0xc4e2f2, glow: 0xffe2b4,
-    sun: 0xffe8c8, sunIntensity: 3.7,
-    ambient: 0x9cbef2, ambientIntensity: 0.78, bounce: 0xf2d29e,
-    cloudLit: 0xfff8ee, cloudShade: 0xb0bedc,
+    zenith: 0x2a70d6, horizon: 0xa9d6f2, glow: 0xffe4b0,
+    sun: 0xffecd0, sunIntensity: 1.6,
+    ambient: 0x8a9cf2, ambientIntensity: 0.46, bounce: 0xffc68a,
+    cloudLit: 0xffffff, cloudShade: 0xaebde4,
   },
   noon: {
-    zenith: 0x3a8ce8, horizon: 0xcbe9f8, glow: 0xfff6e6,
-    sun: 0xfff6e8, sunIntensity: 2.4,
-    ambient: 0xa6ccf4, ambientIntensity: 0.55, bounce: 0xf2dcb0,
-    cloudLit: 0xffffff, cloudShade: 0xb4c2da,
+    zenith: 0x2672dc, horizon: 0xb4dcf6, glow: 0xfff2dc,
+    sun: 0xfff4e4, sunIntensity: 1.75,
+    ambient: 0x90a6f2, ambientIntensity: 0.44, bounce: 0xffd6a0,
+    cloudLit: 0xffffff, cloudShade: 0xb4c2e2,
   },
   morning: {
-    zenith: 0x5b9be2, horizon: 0xf4ddd2, glow: 0xffd2b4,
-    sun: 0xffe0c4, sunIntensity: 2.7,
-    ambient: 0xaac2ee, ambientIntensity: 0.78, bounce: 0xf2d4b4,
-    cloudLit: 0xffe8e0, cloudShade: 0xaeaed0,
+    zenith: 0x3f84dc, horizon: 0xf2dccc, glow: 0xffc8a0,
+    sun: 0xffdcb8, sunIntensity: 1.4,
+    ambient: 0x96a2ec, ambientIntensity: 0.48, bounce: 0xf8c49c,
+    cloudLit: 0xffeade, cloudShade: 0xa8a8d4,
   },
   golden: {
-    zenith: 0x4868b2, horizon: 0xf7b07a, glow: 0xff8a36,
-    sun: 0xffa860, sunIntensity: 3.6,
-    ambient: 0x8c96d0, ambientIntensity: 0.7, bounce: 0xeea068,
-    cloudLit: 0xffcc94, cloudShade: 0x9c8cb4,
+    zenith: 0x3556b0, horizon: 0xffb27a, glow: 0xff8834,
+    sun: 0xffa458, sunIntensity: 1.7,
+    ambient: 0x8a84d8, ambientIntensity: 0.44, bounce: 0xf09a5e,
+    cloudLit: 0xffc690, cloudShade: 0x9a84bc,
   },
-  cloudCover: 0.42, cloudSharp: 0.55, discSize: 1.05, discIntensity: 40,
-  fogDensity: 0.0022, exposure: 1.0, night: 0, stars: 0, biolum: 0,
-  sandDry: 0xecc98c, sandDamp: 0xc49c68, sandWet: 0x8e6c48, sandSpeck: 0x9a8670,
+  cloudCover: 0.34, cloudSharp: 0.8, discSize: 1.05, discIntensity: 14,
+  fogDensity: 0.0006, exposure: 1.0, night: 0, stars: 0, biolum: 0,
+  sandDry: 0xf2c584, sandDamp: 0xcc955a, sandWet: 0x8e5e34, sandSpeck: 0x8a7660,
+  sandPacked: 0xe8ae68,
   grain: 0.8, glitter: 1, glitterTint: 0xfff4dc,
-  waterScatter: 0x2ec4c0, absorb: [1.7, 0.3, 0.26], foam: 0xffffff, silt: 0xd2b07a,
-  chop: 0.35, wind: [1.6, -0.6],
+  pebbles: 1, pebble: 0x6c6058, shell: 0xfff2e2,
+  waterScatter: 0x2cc4c4, absorb: [1.6, 0.3, 0.24], foam: 0xffffff, silt: 0xd8b47a,
+  waterShallow: 0xd8fff2, waterMid: 0x36d6cc, waterDeep: 0x0a6ea8, seaFar: 0x0c6cb2,
+  caustics: 1, chop: 0.35, wind: [1.6, -0.6],
   grassBase: 0x7a9040, grassTip: 0xe2d48e, grass: 1,
   scenery: ["headland"],
+  bloom: 0.14,
+  grade: { saturation: 1.16, contrast: 0.22, split: 0.35, lift: 0.012, shadowTint: 0xc8ccff, highTint: 0xfff0dc },
 };
 
+// Dazzling tropical noon: pale coral sand, vivid aqua water, a high sun and short shadows.
 const lagoon: Look = {
-  sunElev: 48, sunAzim: -35,
+  sunElev: 58, sunAzim: -32,
   own: {
-    zenith: 0x2e7fd6, horizon: 0xc4ecf5, glow: 0xfff5dc,
-    sun: 0xfff4e2, sunIntensity: 3.7,
-    ambient: 0x9cc8f0, ambientIntensity: 0.8, bounce: 0xf2e4c8,
-    cloudLit: 0xffffff, cloudShade: 0xb4c4d8,
+    zenith: 0x1c68d4, horizon: 0xa2def4, glow: 0xfff6e0,
+    sun: 0xfff6ea, sunIntensity: 1.75,
+    ambient: 0x8eb2f4, ambientIntensity: 0.46, bounce: 0xffdcc0,
+    cloudLit: 0xffffff, cloudShade: 0xb0c6e4,
   },
   noon: {
-    zenith: 0x2a7ad8, horizon: 0xc8eef7, glow: 0xfffbe8,
-    sun: 0xfff8ec, sunIntensity: 3.8,
-    ambient: 0x9ccbf2, ambientIntensity: 0.82, bounce: 0xf4e8cf,
-    cloudLit: 0xffffff, cloudShade: 0xb8c8dc,
+    zenith: 0x1a66d6, horizon: 0xa6e2f6, glow: 0xfffbe8,
+    sun: 0xfff8ee, sunIntensity: 1.8,
+    ambient: 0x90b6f4, ambientIntensity: 0.46, bounce: 0xffe0c4,
+    cloudLit: 0xffffff, cloudShade: 0xb4c8e4,
   },
-  cloudCover: 0.3, cloudSharp: 0.75, discSize: 1.3, discIntensity: 45,
-  fogDensity: 0.0022, exposure: 0.74, night: 0, stars: 0, biolum: 0,
-  sandDry: 0xeedcb6, sandDamp: 0xd2ba92, sandWet: 0xb49a76, sandSpeck: 0xc9a98c,
-  grain: 0.7, glitter: 0.9, glitterTint: 0xffffff,
-  waterScatter: 0x22c8c6, absorb: [1.6, 0.24, 0.2], foam: 0xffffff, silt: 0xe8dcc0,
-  chop: 0.25, wind: [1.0, -0.4],
+  cloudCover: 0.26, cloudSharp: 0.85, discSize: 1.3, discIntensity: 16,
+  fogDensity: 0.0005, exposure: 0.95, night: 0, stars: 0, biolum: 0,
+  sandDry: 0xf6dcc6, sandDamp: 0xdcae90, sandWet: 0xb2826a, sandSpeck: 0xc9a08c,
+  sandPacked: 0xf0c6a8,
+  grain: 0.65, glitter: 0.9, glitterTint: 0xffffff,
+  pebbles: 0.9, pebble: 0xd08a7c, shell: 0xffffff,
+  waterScatter: 0x22c8c6, absorb: [1.4, 0.2, 0.18], foam: 0xffffff, silt: 0xeadcc4,
+  waterShallow: 0xe4fff8, waterMid: 0x28e0d2, waterDeep: 0x0a86c2, seaFar: 0x0a82c8,
+  caustics: 1.2, chop: 0.25, wind: [1.0, -0.4],
   grassBase: 0x5f8a3a, grassTip: 0xb9c97a, grass: 0.6,
   scenery: ["palms", "headland"],
+  bloom: 0.14,
+  grade: { saturation: 1.18, contrast: 0.2, split: 0.3, lift: 0.012, shadowTint: 0xc4d0ff, highTint: 0xfff6e6 },
 };
 
+// A crisp, clear northern morning: low cool sun from the side, big clouds, silvery-beige sand
+// and pebbles, a deep teal sea. Dramatic, never grey.
 const nordic: Look = {
-  sunElev: 16, sunAzim: 30,
+  sunElev: 17, sunAzim: -48,
   own: {
-    zenith: 0x7f93a8, horizon: 0xd0d8dc, glow: 0xdcdcd4,
-    sun: 0xdfe2e2, sunIntensity: 1.25,
-    ambient: 0xb2bcc4, ambientIntensity: 1.05, bounce: 0x8a8378,
-    cloudLit: 0xd9dcdc, cloudShade: 0x6f7880,
+    zenith: 0x2c5eae, horizon: 0xc6dcec, glow: 0xffe6c8,
+    sun: 0xfff0dc, sunIntensity: 1.45,
+    ambient: 0x8aa2e2, ambientIntensity: 0.52, bounce: 0xdccab0,
+    cloudLit: 0xfffcf6, cloudShade: 0x8a9abc,
   },
   noon: {
-    zenith: 0x8796a2, horizon: 0xd2d6d8, glow: 0xe8e8e2,
-    sun: 0xeef0f0, sunIntensity: 1.6,
-    ambient: 0xbcc6ce, ambientIntensity: 1.15, bounce: 0x908a80,
-    cloudLit: 0xe2e5e6, cloudShade: 0x7a838b,
+    zenith: 0x2c62b4, horizon: 0xcadeee, glow: 0xfff0dc,
+    sun: 0xfff4e6, sunIntensity: 1.55,
+    ambient: 0x8ea8e6, ambientIntensity: 0.5, bounce: 0xd8ccb8,
+    cloudLit: 0xffffff, cloudShade: 0x92a2c2,
   },
-  cloudCover: 0.92, cloudSharp: 0.25, discSize: 2.6, discIntensity: 3,
-  fogDensity: 0.008, exposure: 1.2, night: 0, stars: 0, biolum: 0,
-  sandDry: 0xb0a594, sandDamp: 0x857a6c, sandWet: 0x645c52, sandSpeck: 0x4a4440,
-  grain: 1.1, glitter: 0.45, glitterTint: 0xeef2f6,
-  waterScatter: 0x3f7f86, absorb: [2.0, 0.7, 0.6], foam: 0xf0f2f2, silt: 0x7a6e60,
-  chop: 0.85, wind: [5.5, 2.2],
+  cloudCover: 0.48, cloudSharp: 0.7, discSize: 1.4, discIntensity: 12,
+  fogDensity: 0.0009, exposure: 1.0, night: 0, stars: 0, biolum: 0,
+  sandDry: 0xcfc2aa, sandDamp: 0x938672, sandWet: 0x605446, sandSpeck: 0x3a3634,
+  sandPacked: 0xbfae92,
+  grain: 1.0, glitter: 0.55, glitterTint: 0xeef2f6,
+  pebbles: 2.6, pebble: 0x4c4c54, shell: 0xece6da,
+  waterScatter: 0x2a8a8c, absorb: [1.9, 0.5, 0.42], foam: 0xf6f8f8, silt: 0x857a68,
+  waterShallow: 0xd6f4ee, waterMid: 0x36aaa6, waterDeep: 0x0a4c66, seaFar: 0x0b4a6c,
+  caustics: 0.8, chop: 0.75, wind: [5.5, 2.2],
   grassBase: 0x5a6340, grassTip: 0xa8a27a, grass: 1.2,
   scenery: ["headland", "lighthouse"],
+  bloom: 0.12,
+  grade: { saturation: 1.14, contrast: 0.26, split: 0.32, lift: 0.014, shadowTint: 0xc0ccff, highTint: 0xfff2e4 },
 };
 
+// A deep blue night you can build in: a big moon, silver light, glowing blue foam, stars.
 const moonlit: Look = {
-  sunElev: 24, sunAzim: 8,
+  sunElev: 34, sunAzim: 14,
   own: {
-    zenith: 0x081634, horizon: 0x2a4a7c, glow: 0x8aa8dc,
-    sun: 0xb4c8ee, sunIntensity: 0.55,
-    ambient: 0x4a68a8, ambientIntensity: 0.48, bounce: 0x34446a,
-    cloudLit: 0x7488b0, cloudShade: 0x0c1428,
+    zenith: 0x05173f, horizon: 0x24497e, glow: 0x7c9ee0,
+    sun: 0xbcd0f6, sunIntensity: 0.62,
+    ambient: 0x4466b8, ambientIntensity: 0.4, bounce: 0x46588e,
+    cloudLit: 0x8aa0cc, cloudShade: 0x14203e,
   },
   noon: {
-    zenith: 0x06102a, horizon: 0x223a62, glow: 0x7f9cd0,
-    sun: 0xc4d4f2, sunIntensity: 0.7,
-    ambient: 0x3a5280, ambientIntensity: 0.36, bounce: 0x2e3a58,
-    cloudLit: 0x8496bc, cloudShade: 0x101a30,
+    zenith: 0x061846, horizon: 0x284d84, glow: 0x86a6e4,
+    sun: 0xc4d6f6, sunIntensity: 0.68,
+    ambient: 0x4668ba, ambientIntensity: 0.4, bounce: 0x46588e,
+    cloudLit: 0x90a4cc, cloudShade: 0x16223e,
   },
-  cloudCover: 0.3, cloudSharp: 0.45, discSize: 2.2, discIntensity: 14,
-  fogDensity: 0.0035, exposure: 1.75, night: 1, stars: 1, biolum: 1,
-  sandDry: 0xd9c9a8, sandDamp: 0xa8977a, sandWet: 0x7c6e58, sandSpeck: 0x6a6258,
-  grain: 0.9, glitter: 1.2, glitterTint: 0xdfe8ff,
-  waterScatter: 0x2468a8, absorb: [2.2, 0.6, 0.4], foam: 0xdfe8ff, silt: 0x8a8070,
-  chop: 0.2, wind: [0.6, -0.2],
+  cloudCover: 0.22, cloudSharp: 0.7, discSize: 3.2, discIntensity: 9,
+  fogDensity: 0.0012, exposure: 1.7, night: 1, stars: 1, biolum: 1,
+  sandDry: 0xdcccb0, sandDamp: 0xa8977c, sandWet: 0x76685a, sandSpeck: 0x6a6258,
+  sandPacked: 0xd0bc9c,
+  grain: 0.8, glitter: 1.3, glitterTint: 0xdfe8ff,
+  pebbles: 1, pebble: 0x5a5660, shell: 0xf2eee8,
+  waterScatter: 0x2468a8, absorb: [2.0, 0.55, 0.36], foam: 0xe4ecff, silt: 0x8a8070,
+  waterShallow: 0xcde6ff, waterMid: 0x2c7cc4, waterDeep: 0x0a2c6a, seaFar: 0x0c2c64,
+  caustics: 0.7, chop: 0.2, wind: [0.6, -0.2],
   grassBase: 0x3c4a3a, grassTip: 0x8c9480, grass: 0.8,
   scenery: ["headland", "lighthouse"],
+  bloom: 0.22,
+  grade: { saturation: 1.12, contrast: 0.18, split: 0.25, lift: 0.02, shadowTint: 0xc8c4ff, highTint: 0xf0f4ff },
 };
 
+// Black glittering sand under a violet-to-orange sky, a low sun straight ahead throwing warm rim
+// light, water from clear to deep purple-blue.
 const volcanic: Look = {
-  sunElev: 6, sunAzim: 24,
+  sunElev: 9, sunAzim: 22,
   own: {
-    zenith: 0x34307a, horizon: 0xf2905e, glow: 0xff5a22,
-    sun: 0xff8a4c, sunIntensity: 3.4,
-    ambient: 0x9a84c8, ambientIntensity: 0.8, bounce: 0x8a4a34,
-    cloudLit: 0xff9a6a, cloudShade: 0x4c3848,
+    zenith: 0x34247e, horizon: 0xff9a5c, glow: 0xff6626,
+    sun: 0xffa262, sunIntensity: 2.1,
+    ambient: 0x8a76d8, ambientIntensity: 0.5, bounce: 0x9a5438,
+    cloudLit: 0xffa070, cloudShade: 0x5a3c6a,
   },
   noon: {
-    zenith: 0x5c7aa8, horizon: 0xe8d2bc, glow: 0xffd8b0,
-    sun: 0xfff0dc, sunIntensity: 3.3,
-    ambient: 0xa4b4cc, ambientIntensity: 0.7, bounce: 0x5a4a42,
-    cloudLit: 0xf4eee8, cloudShade: 0x8a8490,
+    zenith: 0x4a62b0, horizon: 0xf2d2bc, glow: 0xffd8b0,
+    sun: 0xfff0dc, sunIntensity: 1.8,
+    ambient: 0x9aaada, ambientIntensity: 0.45, bounce: 0x6a5048,
+    cloudLit: 0xfaf2ec, cloudShade: 0x8a8498,
   },
-  cloudCover: 0.42, cloudSharp: 0.4, discSize: 1.8, discIntensity: 30,
-  fogDensity: 0.0035, exposure: 1.18, night: 0, stars: 0, biolum: 0,
-  sandDry: 0x4a4442, sandDamp: 0x302b2a, sandWet: 0x201c1b, sandSpeck: 0x8a7a70,
-  grain: 1.4, glitter: 2.2, glitterTint: 0xffe6d0,
-  waterScatter: 0x2a8a90, absorb: [2.3, 0.7, 0.5], foam: 0xf6eee8, silt: 0x3a3430,
-  chop: 0.5, wind: [2.2, 0.8],
+  cloudCover: 0.36, cloudSharp: 0.7, discSize: 1.8, discIntensity: 14,
+  fogDensity: 0.0008, exposure: 1.05, night: 0, stars: 0, biolum: 0,
+  sandDry: 0x403a3a, sandDamp: 0x2c2728, sandWet: 0x1a1617, sandSpeck: 0x8a7a70,
+  sandPacked: 0x35302f,
+  grain: 1.2, glitter: 2.6, glitterTint: 0xffe2c8,
+  pebbles: 1.4, pebble: 0x7a4a3c, shell: 0xd8d0cc,
+  waterScatter: 0x3a5aa0, absorb: [2.1, 0.8, 0.45], foam: 0xfff2ea, silt: 0x3a3430,
+  waterShallow: 0xe8f0ff, waterMid: 0x4a6ed0, waterDeep: 0x2a1a72, seaFar: 0x2c2a7a,
+  caustics: 1, chop: 0.5, wind: [2.2, 0.8],
   grassBase: 0x4a5230, grassTip: 0x9a8e5a, grass: 0.45,
   scenery: ["volcano", "headland"],
+  bloom: 0.2,
+  grade: { saturation: 1.15, contrast: 0.2, split: 0.3, lift: 0.016, shadowTint: 0xccc4ff, highTint: 0xffeedc },
 };
 
 export const LOOKS: Record<BeachId, Look> = { dunes, lagoon, nordic, moonlit, volcanic };

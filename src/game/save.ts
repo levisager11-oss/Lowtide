@@ -4,6 +4,8 @@ import { BEACHES, BOTTLES, CRAB_SHELLS, FLAGS, THINGS, type CrabShellId, type Fl
 import type { Profile, Settings } from "../core/contracts";
 import { defaultProfile, defaultSettings, STARTER_ITEMS } from "./state";
 import { SAVE_DEBOUNCE } from "./tables";
+import { MILESTONES } from "./progress";
+import { CHALLENGES } from "./challenges";
 
 export const SAVE_KEY = "lowtide.save.v1";
 const VERSION = 1;
@@ -65,12 +67,15 @@ export function parseProfile(raw: unknown): Profile {
   const best = obj(p.best);
   const flag = FLAGS.includes(p.flag as FlagId) && owned.includes("flag:" + p.flag) ? (p.flag as FlagId) : d.flag;
   const crabShell = CRAB_SHELLS.includes(p.crabShell as CrabShellId) && owned.includes("crabshell:" + p.crabShell) ? (p.crabShell as CrabShellId) : d.crabShell;
+  const milestonesDone = Array.from(new Set(strs(p.milestonesDone)));
+  const stars = Object.fromEntries(Object.entries(numMap(p.stars)).map(([k, v]) => [k, Math.max(0, Math.min(3, Math.floor(v)))]));
+  catchUp(owned, milestonesDone, stars);
   return {
     shells: Math.floor(num(p.shells, 0, 0, 1e7)),
     owned,
     milestones: numMap(p.milestones),
-    milestonesDone: Array.from(new Set(strs(p.milestonesDone))),
-    stars: Object.fromEntries(Object.entries(numMap(p.stars)).map(([k, v]) => [k, Math.max(0, Math.min(3, Math.floor(v)))])),
+    milestonesDone,
+    stars,
     treasures,
     bottles: Array.from(new Set((Array.isArray(p.bottles) ? p.bottles : []).filter((n): n is number => Number.isInteger(n) && n >= 0 && n < BOTTLES))).sort((a, b) => a - b),
     best: { score: num(best.score, 0, 0), tides: num(best.tides, 0, 0), tallest: num(best.tallest, 0, 0) },
@@ -80,6 +85,16 @@ export function parseProfile(raw: unknown): Profile {
     stats: numMap(p.stats),
     seen: Array.from(new Set(strs(p.seen))),
   };
+}
+
+/**
+ * Rewards added in an update: whoever already finished a milestone or starred a challenge gets
+ * what it gives now (the garden plants of the first milestones, the torch of the lantern walk).
+ */
+function catchUp(owned: string[], done: string[], stars: Record<string, number>): void {
+  const add = (ids: string[]) => { for (const id of ids) if (!owned.includes(id)) owned.push(id); };
+  for (const m of MILESTONES) if (done.includes(m.id)) add(m.gives);
+  for (const c of CHALLENGES) if ((stars[c.id] ?? 0) > 0) add(c.gives);
 }
 
 export function loadProfile(): Profile {

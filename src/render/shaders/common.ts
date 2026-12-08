@@ -3,7 +3,9 @@
 //   NOISE     hashes and value noise
 //   SKY       the procedural sky (also used for reflections and fog colour)
 //   FOG       distance haze that fades into the sky's horizon colour
-//   PLOT      sampling the simulation's grids (ground, water) with manual bilinear filtering
+//   PLOT      sampling the simulation's grids (ground, water) with manual bilinear filtering, and the
+//             smoothed ground (bicubic, baked at twice the grid's resolution, with its slope)
+//   LIGHTS    warm point lights (lanterns, torches, lamps): pointLights(worldPos, normal)
 //   SEA       the sea surface height: swell, incoming wave fronts, run-up, and the plot's own water
 //   SAND      the sand material (shared by the plot and the beach around it)
 // GLSL ES 3.00 through three's ShaderMaterial (texture(), texelFetch(), gl_FragColor all work).
@@ -45,6 +47,42 @@ uniform vec4 uLanded[4];
 uniform float uWetLine;
 uniform sampler2D uHeight;   // RG32F: ground, base (nearest; filtered by hand)
 uniform sampler2D uWater;    // RGBA32F: depth, vx, vz, foam (nearest; filtered by hand)
+uniform sampler2D uSmooth;   // RGBA16F: smoothed ground, its slope d/dx, d/dz, ground minus base (linear)
+// Warm point lights (lanterns, torches, the scenery's lamps): see src/render/lights.ts.
+uniform vec4 uLightPos[8];   // xyz position (m), w reach (m); w <= 0: unused
+uniform vec3 uLightCol[8];   // linear colour times strength (flicker and darkness included)
+uniform float uLightAmt;     // 0 day .. 1 night
+// Look: built sand, pebbles and shell crumbs, water colour by depth, far sea.
+uniform vec3 uSandPacked;
+uniform float uPebbles;
+uniform vec3 uPebbleColor;
+uniform vec3 uShellColor;
+uniform vec3 uWaterShallow;
+uniform vec3 uWaterMid;
+uniform vec3 uWaterDeep;
+uniform vec3 uSeaFar;
+uniform float uCaustics;
+`;
+
+export const LIGHTS = /* glsl */ `
+// Light from the warm point lights arriving at a surface (multiply by its albedo): a smooth pool
+// that ends at each light's reach, a little wrap so it reads on slopes facing away.
+vec3 pointLights(vec3 wp, vec3 N) {
+  vec3 s = vec3(0.0);
+  if (uLightAmt <= 0.001) return s;
+  for (int i = 0; i < 8; i++) {
+    vec4 lp = uLightPos[i];
+    if (lp.w <= 0.0) continue;
+    vec3 d = lp.xyz - wp;
+    float r = length(d);
+    float x = clamp(r / lp.w, 0.0, 1.0);
+    float fall = (1.0 - x * x); fall *= fall;
+    fall /= 1.0 + r * r * 6.0;
+    float facing = clamp((dot(N, d / max(r, 1e-3)) + 0.35) / 1.35, 0.0, 1.0);
+    s += uLightCol[i] * fall * facing;
+  }
+  return s;
+}
 `;
 
 export const NOISE = /* glsl */ `
@@ -163,6 +201,12 @@ vec4 plotSample(sampler2D tex, vec2 xz) {
   return mix(mix(v00, v10, fr.x), mix(v01, v11, fr.x), fr.y);
 }
 float plotGround(vec2 xz) { return plotSample(uHeight, xz).r; }
+
+// The smoothed ground (see plotdata.ts): rounder than the 4 cm grid, crisp where walls are.
+vec2 smoothUV(vec2 xz) { return clamp((xz + PLOT_HALF) / (2.0 * PLOT_HALF), 0.0, 1.0); }
+vec4 plotSmooth(vec2 xz) { return texture(uSmooth, smoothUV(xz)); }
+float plotGroundS(vec2 xz) { return texture(uSmooth, smoothUV(xz)).r; }
+vec3 slopeNormal(vec2 g) { return normalize(vec3(-g.x, 1.0, -g.y)); }
 `;
 
 export const SEA = /* glsl */ `

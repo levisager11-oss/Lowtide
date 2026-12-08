@@ -24,13 +24,14 @@ function towerInSurf(withWall: boolean) {
   return { r, z };
 }
 
-/** Send waves 9 s apart; the tower's height after each. */
-function waves(r: ReturnType<typeof rig>, z: number, n: number, power: number): number[] {
-  const out: number[] = [];
+/** Send waves 9 s apart; the tower's height and the sand left in it after each. */
+function waves(r: ReturnType<typeof rig>, z: number, n: number, power: number): { tallest: number; built: number }[] {
+  const out: { tallest: number; built: number }[] = [];
   for (let w = 0; w < n; w++) {
     r.sim.sendWave(power);
     run(r.sim, 9);
-    out.push(r.sim.measureAround(0, z, 0.2).tallest);
+    const m = r.sim.measureAround(0, z, 0.2);
+    out.push({ tallest: m.tallest, built: m.built });
   }
   return out;
 }
@@ -38,13 +39,14 @@ function waves(r: ReturnType<typeof rig>, z: number, n: number, power: number): 
 describe("erosion", { timeout: 300_000 }, () => {
   it("a packed tower in surging water stands one wave but loses its shape within six", () => {
     const { r, z } = towerInSurf(false);
-    const h0 = r.sim.measureAround(0, z, 0.2).tallest;
-    const v0 = r.sim.measureAround(0, z, 0.2).built;
-    expect(h0).toBeGreaterThan(0.5);
-    const hs = waves(r, z, 6, 0.6);
-    expect(hs[0]).toBeGreaterThan(h0 * 0.9);
-    expect(Math.min(...hs.slice(2))).toBeLessThan(h0 * 0.5);
-    expect(r.sim.measureAround(0, z, 0.2).built).toBeLessThan(v0 * 0.6);
+    const m0 = r.sim.measureAround(0, z, 0.2);
+    expect(m0.tallest).toBeGreaterThan(0.5);
+    const after = waves(r, z, 6, 0.6);
+    // One wave takes a bite, no more.
+    expect(after[0].tallest).toBeGreaterThan(m0.tallest * 0.9);
+    expect(after[0].built).toBeGreaterThan(m0.built * 0.75);
+    // By the sixth, more than half of it is gone.
+    expect(after[5].built).toBeLessThan(m0.built * 0.5);
     // It went in lumps, which were announced.
     const lumps = r.events["sim:collapse"] ?? [];
     expect(lumps.length).toBeGreaterThan(2);
@@ -56,7 +58,7 @@ describe("erosion", { timeout: 300_000 }, () => {
     const walled = towerInSurf(true);
     const a = waves(bare.r, bare.z, 5, 0.6);
     const b = waves(walled.r, walled.z, 5, 0.6);
-    expect(b[4]).toBeGreaterThan(a[4] + 0.15);
+    expect(b[4].built).toBeGreaterThan(a[4].built * 1.3);
   });
 
   it("the same tower standing in calm water lasts much longer", () => {

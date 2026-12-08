@@ -311,11 +311,50 @@ const mats = new Map<string, THREE.Material>();
 const envMats = new Set<THREE.MeshStandardMaterial>();
 let envTex: THREE.Texture | null = null;
 
+/**
+ * Light every prop gets on top of the scene's lights, so nothing goes black on the night beach
+ * and every silhouette has a soft edge: a sky-coloured rim (fresnel) and a little fill. The prop
+ * system sets both from the beach's light each frame.
+ */
+export const rimUniforms = {
+  uRimColor: { value: new THREE.Color(0.25, 0.3, 0.38) },
+  uFillColor: { value: new THREE.Color(0, 0, 0) },
+};
+
+const RIM_FRAG = /* glsl */ `
+#include <emissivemap_fragment>
+{
+  vec3 rimV = normalize(vViewPosition);
+  float rimF = 1.0 - clamp(dot(normal, rimV), 0.0, 1.0);
+  totalEmissiveRadiance += diffuseColor.rgb * (uRimColor * (rimF * rimF * rimF) + uFillColor);
+}
+`;
+
+/** Add the rim and fill light to a standard material (keeps any patch it already has). */
+export function withRim<T extends THREE.Material>(m: T): T {
+  const sm = m as unknown as THREE.MeshStandardMaterial;
+  if (!sm.isMeshStandardMaterial || m.userData.rim) return m;
+  m.userData.rim = true;
+  const prev = m.onBeforeCompile;
+  const prevKey = m.customProgramCacheKey;
+  m.onBeforeCompile = (s, r) => {
+    prev.call(m, s, r);
+    s.uniforms.uRimColor = rimUniforms.uRimColor;
+    s.uniforms.uFillColor = rimUniforms.uFillColor;
+    s.fragmentShader = s.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 uRimColor;\nuniform vec3 uFillColor;")
+      .replace("#include <emissivemap_fragment>", RIM_FRAG);
+  };
+  m.customProgramCacheKey = () => prevKey.call(m) + "|rim";
+  return m;
+}
+
 export function material<T extends THREE.Material>(name: string, make: () => T): T {
   let m = mats.get(name) as T | undefined;
   if (!m) {
     m = make();
     m.name = name;
+    if (!m.userData.noRim) withRim(m);
     mats.set(name, m);
     if ((m as unknown as THREE.MeshStandardMaterial).isMeshStandardMaterial && m.userData.env) {
       envMats.add(m as unknown as THREE.MeshStandardMaterial);
@@ -351,7 +390,8 @@ export function finish(f: Finish): THREE.Material {
       case "metal": m = new THREE.MeshStandardMaterial({ ...base, roughness: 0.3, metalness: 0.92 }); m.userData.env = 1; break;
       case "metalWorn": m = new THREE.MeshStandardMaterial({ ...base, roughness: 0.55, metalness: 0.7 }); m.userData.env = 1; break;
       case "pearl": m = new THREE.MeshPhysicalMaterial({ ...base, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08, iridescence: 1, iridescenceIOR: 1.35, sheen: 0.6, sheenColor: new THREE.Color(0xfff2e0) }); m.userData.env = 1; break;
-      case "glass": m = new THREE.MeshPhysicalMaterial({ ...base, roughness: 0.05, transparent: true, opacity: 0.5, clearcoat: 1, clearcoatRoughness: 0.02, specularIntensity: 1, depthWrite: false }); m.userData.env = 1; break;
+      // Glass writes depth (for the depth of field and the shadow map): its insides are drawn first.
+      case "glass": m = new THREE.MeshPhysicalMaterial({ ...base, roughness: 0.05, transparent: true, opacity: 0.62, clearcoat: 1, clearcoatRoughness: 0.02, specularIntensity: 1, depthWrite: true }); m.userData.env = 1.2; break;
       case "frost": m = new THREE.MeshPhysicalMaterial({ ...base, roughness: 0.5, transparent: true, opacity: 0.86, sheen: 1, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xffffff) }); m.userData.env = 0.6; break;
     }
     m.userData.env ??= 0;

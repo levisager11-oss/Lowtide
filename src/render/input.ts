@@ -7,29 +7,40 @@
 //         wheel = zoom (towards the pointer). Keys: Q/E turn, arrow keys pan.
 // title:  drifts by itself and takes no input.
 import * as THREE from "three";
-import { HALF, clamp } from "../core/constants";
+import { HALF, N, cellX, cellZ, clamp } from "../core/constants";
 import type { Bus } from "../core/bus";
 import type { CameraMode, Sim } from "../core/contracts";
 
 const DEG = Math.PI / 180;
-export const PITCH_MIN = 12 * DEG, PITCH_MAX = 85 * DEG;
-export const DIST_MIN = 1.2, DIST_MAX = 16;
+export const PITCH_MIN = 5 * DEG, PITCH_MAX = 88 * DEG;
+export const DIST_MIN = 1.7, DIST_MAX = 24;
+/** The lens is longer than it used to be (30 instead of 42 degrees): distances given from outside
+ *  in the old lens's terms are multiplied by this to keep the same framing. */
+export const LENS = Math.tan(21 * DEG) / Math.tan(15 * DEG);
+/** The default play view: a three-quarter look down at the plot with the sea beyond. */
+export const PLAY_PITCH = 38 * DEG, PLAY_DIST = 15.5;
+const PLAY_FOCUS_Z = 0.4;
 
 export class CameraRig {
   mode: CameraMode = "play";
-  yaw = 0; pitch = 34 * DEG; dist = 10.5;
-  focus = new THREE.Vector3(0, 0, 0.6);
-  tYaw = 0; tPitch = 34 * DEG; tDist = 10.5;
-  tFocus = new THREE.Vector3(0, 0, 0.6);
+  yaw = 0; pitch = PLAY_PITCH; dist = PLAY_DIST;
+  focus = new THREE.Vector3(0, 0, PLAY_FOCUS_Z);
+  tYaw = 0; tPitch = PLAY_PITCH; tDist = PLAY_DIST;
+  tFocus = new THREE.Vector3(0, 0, PLAY_FOCUS_Z);
+  /** Tall screens step back so the plot still fits across (set by the renderer from the aspect). */
+  distScale = 1;
   private shakeAmt = 0;
   private shakeT = 0;
   private focusY = 0;
   private titleT = 0;
+  private titleScan = -1;
+  private titleC = new THREE.Vector3(0, 0, -0.8);
+  private titleSize = 1.5;
 
   setMode(m: CameraMode): void {
-    if (m === "title" && this.mode !== "title") this.titleT = 0;
+    if (m === "title" && this.mode !== "title") { this.titleT = 0; this.titleScan = -1; }
     if (this.mode === "title" && m !== "title") {
-      this.tPitch = 34 * DEG; this.tDist = 10.5; this.tFocus.set(0, 0, 0.6);
+      this.tPitch = PLAY_PITCH; this.tDist = PLAY_DIST; this.tFocus.set(0, 0, PLAY_FOCUS_Z);
       this.tYaw = Math.round(this.yaw / (Math.PI * 2)) * Math.PI * 2;
     }
     this.mode = m;
@@ -62,15 +73,47 @@ export class CameraRig {
     this.tFocus.z = clamp(this.tFocus.z, -HALF, HALF);
   }
 
+  /** Where the castle is: the centre and size of what was built (rescanned now and then on the title). */
+  private scanCastle(sim: Sim): void {
+    let sx = 0, sz = 0, sw = 0, top = 0;
+    try {
+      const f = sim.fields;
+      const g = f.ground, b = f.base;
+      for (let j = 0; j < N; j += 2) for (let i = 0; i < N; i += 2) {
+        const k = j * N + i;
+        const h = g[k] - b[k];
+        if (h > 0.06) { const w = h * h; sx += cellX(i) * w; sz += cellZ(j) * w; sw += w; if (h > top) top = h; }
+      }
+      if (sw > 0) {
+        const cx = sx / sw, cz = sz / sw;
+        let r2 = 0, rw = 0;
+        for (let j = 0; j < N; j += 2) for (let i = 0; i < N; i += 2) {
+          const k = j * N + i, h = g[k] - b[k];
+          if (h > 0.06) { const w = h * h; r2 += ((cellX(i) - cx) ** 2 + (cellZ(j) - cz) ** 2) * w; rw += w; }
+        }
+        this.titleC.set(cx, 0, cz);
+        this.titleSize = clamp(Math.sqrt(r2 / Math.max(rw, 1e-6)) * 1.6 + top * 0.8, 0.8, 4);
+        return;
+      }
+    } catch { /* sim not ready */ }
+    this.titleC.set(0, 0, -0.8);
+    this.titleSize = 1.5;
+  }
+
   update(dt: number, cam: THREE.PerspectiveCamera, sim: Sim): void {
     if (this.mode === "title") {
       this.titleT += dt;
-      this.tYaw += dt * 0.045;
-      this.tPitch = (16 + 4 * Math.sin(this.titleT * 0.07)) * DEG;
-      this.tDist = 13;
-      this.tFocus.set(Math.sin(this.titleT * 0.05) * 1.2, 0, 0.4);
+      if (this.titleScan < 0 || this.titleT - this.titleScan > 2.5) { this.scanCastle(sim); this.titleScan = this.titleT; }
+      // From the sea side, looking back across the castle towards the hut: the castle large in
+      // front, the hut and the dunes behind it, the sea along the left. A slow sway around that.
+      const sway = Math.sin(this.titleT * 0.045);
+      this.tYaw = 1.72 + sway * 0.38;
+      this.tPitch = (15 + 3 * Math.sin(this.titleT * 0.06 + 1)) * DEG;
+      this.tDist = clamp(this.titleSize * 4.2, 6.5, 13);
+      // Frame a little towards the hut so it joins the picture.
+      this.tFocus.set(this.titleC.x - 0.35, 0, this.titleC.z - 0.25);
     }
-    const k = 1 - Math.exp(-dt * 7.5);
+    const k = 1 - Math.exp(-dt * (this.mode === "title" ? 1.2 : 7.5));
     this.yaw += (this.tYaw - this.yaw) * k;
     this.pitch += (this.tPitch - this.pitch) * k;
     this.dist += (this.tDist - this.dist) * k;
@@ -79,27 +122,29 @@ export class CameraRig {
     // The focus rides on the sand under it (smoothly, so the camera doesn't jump over towers).
     let gy = 0;
     try { gy = Math.max(sim.groundAt(this.focus.x, this.focus.z), sim.sea.level); } catch { /* sim not ready */ }
-    this.focusY += (gy * 0.7 - this.focusY) * (1 - Math.exp(-dt * 2.5));
+    if (this.mode === "title") gy += this.titleSize * 0.12;
+    this.focusY += (gy * 0.8 - this.focusY) * (1 - Math.exp(-dt * 2.5));
     this.focus.y = this.focusY;
 
+    const d = this.dist * this.distScale;
     const cp = Math.cos(this.pitch);
     const pos = cam.position.set(
-      this.focus.x + Math.sin(this.yaw) * cp * this.dist,
-      this.focus.y + Math.sin(this.pitch) * this.dist,
-      this.focus.z - Math.cos(this.yaw) * cp * this.dist,
+      this.focus.x + Math.sin(this.yaw) * cp * d,
+      this.focus.y + Math.sin(this.pitch) * d,
+      this.focus.z - Math.cos(this.yaw) * cp * d,
     );
     // Never under the sand or the water.
     let floor = -10;
-    try { floor = Math.max(sim.groundAt(pos.x, pos.z), sim.sea.level) + 0.3; } catch { /* */ }
+    try { floor = Math.max(sim.groundAt(pos.x, pos.z), sim.sea.level) + 0.25; } catch { /* */ }
     if (pos.y < floor) pos.y = floor;
     cam.lookAt(this.focus);
     if (this.shakeAmt > 0.001) {
       this.shakeT += dt;
-      const a = this.shakeAmt * this.shakeAmt * 0.05 * Math.min(1.5, this.dist / 6);
+      const a = this.shakeAmt * this.shakeAmt * 0.05 * Math.min(1.5, d / 8);
       cam.position.x += Math.sin(this.shakeT * 53) * a;
       cam.position.y += Math.sin(this.shakeT * 61 + 1) * a;
       cam.position.z += Math.sin(this.shakeT * 47 + 2) * a;
-      cam.rotation.z += Math.sin(this.shakeT * 39) * a * 0.15;
+      cam.rotation.z += Math.sin(this.shakeT * 39) * a * 0.1;
       this.shakeAmt *= Math.exp(-dt * 4);
     }
   }
@@ -275,7 +320,7 @@ export function createInput(d: InputDeps): Input {
         rig.orbit(-dx * ORBIT_K, dy * ORBIT_K);
         break;
       case "pan": {
-        const k = rig.dist * 0.0016;
+        const k = rig.dist * rig.distScale * 0.0016 / LENS;
         rig.pan(-dx * k, dy * k);
         break;
       }
@@ -368,7 +413,7 @@ export function createInput(d: InputDeps): Input {
       if (keys.size) {
         if (keys.has("q")) rig.orbit(dt * 1.6, 0);
         if (keys.has("e")) rig.orbit(-dt * 1.6, 0);
-        const sp = dt * Math.max(2, rig.dist * 0.45);
+        const sp = dt * Math.max(2, rig.dist * rig.distScale * 0.45 / LENS);
         if (keys.has("arrowleft")) rig.pan(-sp, 0);
         if (keys.has("arrowright")) rig.pan(sp, 0);
         if (keys.has("arrowup")) rig.pan(0, sp);

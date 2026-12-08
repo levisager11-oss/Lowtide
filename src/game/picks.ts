@@ -1,7 +1,7 @@
 // The picks: six showcase castles that come with the game, as recipes that build each one on a
 // fresh beach with brushes, molds and things. Their pictures are picks/<id>.jpg.
 // The plot is x −5.1..5.1 (along the shore), z −5.1 (land) .. 5.1 (sea); the dry berm is z < 0.5.
-import type { BeachId } from "../core/catalog";
+import type { BeachId, ThingKind } from "../core/catalog";
 import type { Builder } from "./builder";
 
 export interface Pick {
@@ -38,6 +38,18 @@ export const PICKS: Pick[] = [
       b.thing("flag", cx, cz, 0);
       for (let k = 0; k < 4; k++) b.thing("pinwheel", pts[k][0], pts[k][1], k);
       for (let k = 0; k < 9; k++) b.thing("pebbles", cx - 0.5 + k * 0.12, cz + 2.1 + Math.sin(k) * 0.05, k % 4);
+      // The garden: torches at the gate, flowers along the moat, grass and a pine behind.
+      b.thing("torch", cx - 0.3, cz + 1.05, 1);
+      b.thing("torch", cx + 0.3, cz + 1.05, 1);
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * TAU + 0.3;
+        if (Math.abs(a - Math.PI / 2) < 0.4) continue;
+        b.thing(k % 3 === 0 ? "thrift" : "daisies", cx + Math.cos(a) * 1.85, cz + Math.sin(a) * 1.78, k % 3, a);
+      }
+      b.thing("marram", cx - 2.2, cz - 0.9, 0, 0.4);
+      b.thing("marram", cx + 2.3, cz - 1.2, 0, 2.2);
+      b.thing("little_pine", cx - 2.0, cz - 1.9, 0, 0.7);
+      b.thing("shrub", cx + 2.1, cz - 2.0, 1, 1.1);
     },
   },
   {
@@ -63,6 +75,13 @@ export const PICKS: Pick[] = [
       b.thing("seaweed", cx + 1.8, cz - 0.3, 2, 2.1);
       b.thing("coral_branch", cx + 1.1, cz + 1.2, 0);
       b.thing("parasol", cx - 2.2, cz - 1.1, 2);
+      b.thing("beach_ball", cx - 1.7, cz - 0.6, 1, 0.3);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * TAU + 0.5;
+        b.thing(k % 2 ? "thrift" : "sea_lavender", cx + Math.cos(a) * 2.0, cz + Math.sin(a) * 1.9, k % 2 ? 0 : 2, a);
+      }
+      b.thing("coral_dome", cx + 1.6, cz + 1.6, 1, 0.4);
+      b.thing("coral_fan", cx - 1.3, cz + 1.7, 0, 0.2);
     },
   },
   {
@@ -92,6 +111,17 @@ export const PICKS: Pick[] = [
       for (const x of [-2.6, -1.4, 1.4, 2.6]) b.thing("lantern", x, wz - 0.2, 0);
       b.thing("flag", 0, -2.4, 9);
       b.thing("plank", 1.2, 0.6, 0, 0.3);
+      // A sea garden in the basin, a fence along the beach and gardens behind the houses.
+      b.thing("kelp", -0.35, 1.25, 1, 0.3);
+      b.thing("kelp", 0.4, 0.7, 0, 1.9);
+      b.thing("coral_fan", 0.1, 1.4, 1, 0.1);
+      b.thing("coral_dome", -0.45, 0.55, 0, 0);
+      b.thing("torch", -0.45, wz + 0.25, 2);
+      b.thing("torch", 0.45, wz + 0.25, 2);
+      b.thing("fence", -2.2, 0.45, 0, 0.05);
+      b.thing("fence", 2.2, 0.45, 1, -0.05);
+      b.thing("beach_ball", 2.9, 1.0, 0, 0);
+      for (let k = 0; k < 6; k++) b.thing(k % 2 ? "poppies" : "shrub", -2.6 + k * 1.05, -1.95, k % 3, k);
     },
   },
   {
@@ -110,6 +140,9 @@ export const PICKS: Pick[] = [
       b.thing("obsidian", -1.0, 0.1, 0);
       b.thing("lava_bead", 1.0, 0.15, 0);
       b.thing("flag", -1.6, -2.2, 3);
+      // Torches down the causeway and dry grass round the pyramids.
+      for (const x of [-2.4, -0.8, 0.8, 2.4]) b.thing("torch", x, 0.05, 2, 0);
+      for (const [x, z] of [[-2.6, -2.6], [2.6, -1.2], [-0.4, -3.3], [1.6, -3.4]] as [number, number][]) b.thing("marram", x, z, 1, x * 3);
     },
   },
   {
@@ -137,6 +170,14 @@ export const PICKS: Pick[] = [
       b.thing("flag", cx, cz, 5);
       b.thing("moon_snail", cx + 1.9, cz + 1.5, 0);
       b.thing("seaglass_blue", cx - 1.8, cz + 1.6, 0);
+      b.thing("torch", cx - 0.32, cz + r + 0.25, 0);
+      b.thing("torch", cx + 0.32, cz + r + 0.25, 0);
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * TAU + 0.2;
+        b.thing(k % 2 ? "sea_lavender" : "marram", cx + Math.cos(a) * (r + 1.25), cz + Math.sin(a) * (r + 1.2), k % 2 ? 2 : 2, a);
+      }
+      b.thing("little_pine", cx - 2.4, cz - 1.2, 2, 0.4);
+      b.thing("little_pine", cx + 2.5, cz - 0.9, 1, 2.6);
     },
   },
   {
@@ -160,6 +201,10 @@ export const PICKS: Pick[] = [
       b.thing("starfish", 1.6, -2.8, 0, 0.7);
       b.thing("parasol", -3.6, -3.6, 4);
       b.thing("driftwood", 3.4, -3.7, 0, 0.5);
+      b.thing("shrub", -3.2, -2.4, 2, 0);
+      b.thing("shrub", 3.3, -1.0, 2, 0);
+      for (let k = 0; k < 7; k++) b.thing((["daisies", "poppies", "thrift"] as ThingKind[])[k % 3], -1.5 + k * 0.5, 0.15, k % 3, k);
+      b.thing("beach_ball", 2.2, 0.2, 3, 0);
     },
   },
 ];

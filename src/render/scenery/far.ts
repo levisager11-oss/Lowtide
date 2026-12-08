@@ -1,0 +1,217 @@
+// The far distance: headlands with painted cliffs and green tops, sea stacks, a lighthouse, an
+// islet, and the volcano. Big soft shapes that read as painted scenery behind the beach.
+import * as THREE from "three";
+import { fbm2, hash2, noise2 } from "../../core/noise";
+import { C, Geo, M, mix, mul, V3, type RGB } from "./geo";
+import { PAINT } from "./wood";
+
+export interface FarPaint {
+  cliff: RGB;
+  strata: RGB;
+  top: RGB;
+  topLit: RGB;
+  base: RGB;
+  trees: RGB;
+  /** "pine" dots, "palm" tufts or none */
+  treeKind: "pine" | "palm" | "none";
+}
+
+const lift = (c: RGB, k: number): RGB => mix(c, [1, 1, 1], k);
+
+/** A headland ridge from `root` (inland, far) to `tip` (out at sea). Tree spots are pushed to `trees`. */
+export function headland(g: Geo, root: THREE.Vector2, tip: THREE.Vector2, width: number, height: number, seed: number, p: FarPaint, trees: THREE.Vector3[] = [], NU = 80, NV = 26): void {
+  const dirL = tip.clone().sub(root);
+  const len = dirL.length();
+  dirL.normalize();
+  const dirW = new THREE.Vector2(-dirL.y, dirL.x);
+  const geo = new THREE.PlaneGeometry(1, 1, NU, NV);
+  const pos = geo.attributes.position;
+  const hn: number[] = [];
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) + 0.5, v = pos.getY(i) * 2;
+    const taper = 1 - Math.pow(u, 2.5) * 0.7;
+    const wv = width * (0.4 + 0.6 * taper) * (1 + (fbm2(u * 5, 1.3, 3, seed) - 0.5) * 0.5);
+    const across = Math.abs(v);
+    // a plateau with rounded shoulders and steep cliffs to the sea
+    const plateau = 1 - Math.pow(Math.min(1, across / 0.78), 5);
+    const cliff = Math.min(1, Math.max(0, (1 - across) / 0.22));
+    const hills = 0.72 + 0.4 * fbm2(u * 6, v * 1.5 + 4, 3, seed + 3);
+    let h = height * (0.3 + 0.7 * taper) * hills * (plateau * 0.85 + 0.15) * Math.pow(cliff, 0.5);
+    if (u > 0.97) h *= Math.max(0, (1 - u) / 0.03);
+    if (across > 0.985) h = -5;
+    const x = root.x + dirL.x * u * len + dirW.x * v * wv * 0.5;
+    const z = root.y + dirL.y * u * len + dirW.y * v * wv * 0.5;
+    pos.setXYZ(i, x, h, z);
+    hn.push(h / height);
+    if (plateau > 0.6 && h > height * 0.2 && hash2(Math.round(u * NU), Math.round(v * NV), seed) < 0.18) trees.push(V3(x, h, z));
+  }
+  geo.computeVertexNormals();
+  const nrm = geo.attributes.normal;
+  g.add(geo, {
+    color: (_lp, wp, _n, i) => {
+      const ny = nrm.getY(i);
+      const flat = THREE.MathUtils.smoothstep(ny, 0.55, 0.8);
+      const band = 0.5 + 0.5 * Math.sin(wp.y * 0.55 + noise2(wp.x * 0.02, wp.z * 0.02, seed) * 3);
+      let c = mix(p.cliff, p.strata, band * 0.7);
+      c = mix(c, lift(p.cliff, 0.15), THREE.MathUtils.smoothstep(hn[i], 0.5, 1) * 0.4);
+      const grass = mix(p.top, p.topLit, THREE.MathUtils.smoothstep(ny, 0.85, 1) * fbm2(wp.x * 0.03, wp.z * 0.03, 2, seed));
+      c = mix(c, grass, flat * THREE.MathUtils.smoothstep(hn[i], 0.08, 0.25));
+      if (wp.y < 2.2) c = mix(p.base, c, Math.max(0, wp.y / 2.2));
+      if (wp.y > -0.6 && wp.y < 0.7) c = mix(c, [0.95, 0.97, 1.0], 0.75);      // a ring of surf at the foot
+      return c;
+    },
+    mat: (_lp, wp) => [0, 0, 0, Math.min(1, 0.55 + wp.y / height)],
+  });
+}
+
+/** Little trees standing on far land: pine cones or palm tufts. */
+export function farTrees(g: Geo, spots: THREE.Vector3[], p: FarPaint, size: number, seed: number): void {
+  if (p.treeKind === "none") return;
+  spots.forEach((s, i) => {
+    const k = size * (0.7 + hash2(i, 5, seed) * 0.6);
+    if (p.treeKind === "pine") {
+      g.add(new THREE.ConeGeometry(k * 0.35, k, 5, 1), { m: M(s.x, s.y + k * 0.45, s.z), color: (lp) => mix(mul(p.trees, 0.6), p.trees, lp.y / k + 0.5), mat: [0, 0, 0, 0.8], flat: true });
+    } else {
+      g.add(new THREE.CylinderGeometry(k * 0.03, k * 0.04, k, 4, 1, true), { m: M(s.x, s.y + k * 0.5, s.z, 0.1, 0, 0.12), color: C(0x8a6a4a), mat: [0, 0, 0, 1] });
+      g.add(new THREE.IcosahedronGeometry(k * 0.28, 0), { m: M(s.x + k * 0.1, s.y + k, s.z + k * 0.06, 0, i, 0, 1, 0.45, 1), color: p.trees, mat: [0, 0, 0, 1], flat: true });
+    }
+  });
+}
+
+/** A sea stack: a tall eroded pillar with a green cap and pale bird streaks. */
+export function seaStack(g: Geo, x: number, z: number, h: number, r: number, seed: number, p: FarPaint): void {
+  const geo = new THREE.CylinderGeometry(r * 0.75, r, h + 4, 9, 8);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+    const a = Math.atan2(pz, px);
+    const t = (py + (h + 4) / 2) / (h + 4);
+    const k = 1 + (noise2(a * 1.6, t * 3, seed) - 0.5) * 0.5 - Math.sin(t * 9 + seed) * 0.06;
+    const cap = t > 0.97 ? 0.75 : 1;
+    pos.setXYZ(i, px * k * cap, py + (t > 0.97 ? (noise2(a * 2, 9, seed) - 0.5) * r * 0.3 : 0), pz * k * cap);
+  }
+  g.add(geo, {
+    m: M(x, (h + 4) / 2 - 4, z, 0, seed, 0), flat: true,
+    color: (lp, wp, n) => {
+      const t = (lp.y + (h + 4) / 2) / (h + 4);
+      let c = mix(p.cliff, p.strata, 0.5 + 0.5 * Math.sin(wp.y * 1.3 + seed));
+      if (n.y > 0.5 && t > 0.9) c = mix(p.top, p.topLit, n.y);
+      if (wp.y < 1.2) c = mix(p.base, c, Math.max(0, wp.y / 1.2));
+      if (wp.y > -0.4 && wp.y < 0.35) c = mix(c, [0.95, 0.97, 1], 0.7);
+      if (hash2(Math.round(Math.atan2(lp.z, lp.x) * 3), 1, seed) > 0.75 && t > 0.6) c = mix(c, [0.95, 0.94, 0.9], 0.45);
+      return c;
+    },
+    mat: [0, 0, 0, 1],
+  });
+}
+
+/** A lighthouse on a rocky base with a keeper's house. Returns the lamp position. */
+export function lighthouse(g: Geo, glow: Geo, x: number, y: number, z: number, s = 1): THREE.Vector3 {
+  const m = (px: number, py: number, pz: number, ry = 0) => M(x + px * s, y + py * s, z + pz * s, 0, ry, 0, s);
+  const tower = new THREE.CylinderGeometry(2.0, 3.2, 24, 16, 6);
+  g.add(tower, { m: m(0, 12, 0), color: (lp) => (Math.floor((lp.y + 12) / 4.8) % 2 ? PAINT.red : PAINT.cream), mat: [0, 0, 0, 1] });
+  g.add(new THREE.CylinderGeometry(3.1, 2.4, 0.9, 16), { m: m(0, 24.4, 0), color: PAINT.teal, mat: [0, 0, 0, 1] });
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    g.add(new THREE.BoxGeometry(0.12, 1.0, 0.12), { m: m(Math.cos(a) * 2.95, 25.3, Math.sin(a) * 2.95), color: PAINT.cream, mat: [0, 0, 0, 1] });
+  }
+  g.add(new THREE.TorusGeometry(2.95, 0.08, 4, 24), { m: M(x, y + 25.8 * s, z, Math.PI / 2, 0, 0, s), color: PAINT.cream, mat: [0, 0, 0, 1] });
+  const lampAt = V3(x, y + 26.6 * s, z);
+  glow.add(new THREE.CylinderGeometry(1.5, 1.5, 2.4, 12), { m: m(0, 26.6, 0), color: [1, 0.9, 0.62], mat: [0, 0, 0, 1] });
+  g.add(new THREE.SphereGeometry(1.9, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), { m: m(0, 27.8, 0), color: PAINT.red, mat: [0, 0, 0, 1] });
+  g.add(new THREE.ConeGeometry(0.25, 1.2, 6), { m: m(0, 30, 0), color: PAINT.teal, mat: [0, 0, 0, 1] });
+  // keeper's house
+  g.add(new THREE.BoxGeometry(7, 4, 5), { m: m(6, 2, 0.5), color: (lp, _wp, n) => (n.y > 0.5 ? PAINT.cream : lp.y < -1.6 ? mul(PAINT.cream, 0.8) : PAINT.cream), mat: [0, 0, 0, 1], flat: true });
+  const roof = new THREE.CylinderGeometry(0.01, 4.1, 2.4, 4, 1);
+  g.add(roof, { m: M(x + 6 * s, y + 5.2 * s, z + 0.5 * s, 0, Math.PI / 4, 0, s * 1.25, s, s * 0.9), color: PAINT.red, mat: [0, 0, 0, 1], flat: true });
+  for (const dx of [4.4, 7.6]) g.add(new THREE.BoxGeometry(0.9, 1.1, 0.1), { m: m(dx, 2.2, 3.02), color: PAINT.teal, mat: [0, 0, 0, 1] });
+  g.add(new THREE.BoxGeometry(0.4, 1.6, 0.4), { m: m(7.8, 6.2, 0.5), color: PAINT.cream, mat: [0, 0, 0, 1] });
+  return lampAt;
+}
+
+/** A small island: sandy rim, green hump. */
+export function islet(g: Geo, x: number, z: number, r: number, h: number, sand: RGB, green: RGB, seed: number): THREE.Vector3[] {
+  const geo = new THREE.CircleGeometry(1, 40, 0, Math.PI * 2);
+  // turn the disc into a rounded hill (radial rings)
+  const rings = 8, segs = 40;
+  const pos: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings;
+    for (let k = 0; k < segs; k++) {
+      const a = (k / segs) * Math.PI * 2;
+      const rr = r * t * (1 + (noise2(Math.cos(a) * 2, Math.sin(a) * 2, seed) - 0.5) * 0.5) * (1 + (i === rings ? 0.04 : 0));
+      const y = h * Math.pow(Math.max(0, 1 - t * t), 1.5) - (i === rings ? 1.5 : 0) + (i === rings - 1 ? 0.15 : 0);
+      pos.push(x + Math.cos(a) * rr * 1.5, y, z + Math.sin(a) * rr);
+    }
+  }
+  for (let i = 0; i < rings; i++) for (let k = 0; k < segs; k++) {
+    const a = i * segs + k, b = i * segs + ((k + 1) % segs), c = a + segs, d = b + segs;
+    idx.push(a, c, b, b, c, d);
+  }
+  geo.dispose();
+  const bg = new THREE.BufferGeometry();
+  bg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  bg.setIndex(idx);
+  bg.computeVertexNormals();
+  g.add(bg, { color: (_lp, wp) => (wp.y > 1.2 ? mix(green, lift(green, 0.2), Math.min(1, (wp.y - 1.2) / h)) : wp.y > 0.3 ? sand : [0.95, 0.97, 1]), mat: [0, 0, 0, 1] });
+  const spots: THREE.Vector3[] = [];
+  for (let k = 0; k < 7; k++) {
+    const a = hash2(k, 1, seed) * Math.PI * 2, d = hash2(k, 2, seed) * r * 0.55;
+    const px = x + Math.cos(a) * d * 1.5, pz = z + Math.sin(a) * d;
+    const t = d / r;
+    spots.push(V3(px, h * Math.pow(Math.max(0, 1 - t * t), 1.5), pz));
+  }
+  return spots;
+}
+
+/** The volcano: ridged slopes, ash bands, a dark summit with a glowing rim. */
+export function volcano(g: Geo, glow: Geo, x: number, z: number, height: number, radius: number): void {
+  const pts: THREE.Vector2[] = [];
+  const n = 26;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const rr = radius * Math.pow(1 - t, 1.35) + radius * 0.08 * t;
+    const y = height * (t < 0.97 ? Math.pow(t, 0.9) : 0.97 - (t - 0.97) * 2);
+    pts.push(new THREE.Vector2(rr, y));
+  }
+  const geo = new THREE.LatheGeometry(pts, 64);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const px = p.getX(i), py = p.getY(i), pz = p.getZ(i);
+    const a = Math.atan2(pz, px);
+    const ridge = Math.pow(Math.abs(Math.sin(a * 9 + noise2(py * 0.01, a, 3) * 2)), 0.6);
+    const k = 1 + (ridge - 0.6) * 0.07 * (1 - py / height) + (noise2(a * 5, py * 0.02, 5) - 0.5) * 0.12 * (1 - py / height);
+    p.setXYZ(i, px * k, py, pz * k);
+  }
+  geo.computeVertexNormals();
+  const ash = C(0x3a2e38), rust = C(0x8a4a34), green = C(0x4f6a3a), dark = C(0x241c22);
+  g.add(geo, {
+    m: M(x, -6, z),
+    color: (lp, _wp, nn) => {
+      const t = lp.y / height;
+      let c = mix(green, ash, THREE.MathUtils.smoothstep(t, 0.05, 0.3));
+      c = mix(c, rust, (0.5 + 0.5 * Math.sin(t * 22 + Math.atan2(lp.z, lp.x) * 2)) * 0.35 * THREE.MathUtils.smoothstep(t, 0.25, 0.5));
+      c = mix(c, dark, THREE.MathUtils.smoothstep(t, 0.8, 0.95));
+      if (t > 0.95) c = mix(c, [1, 0.35, 0.1], 0.6);
+      return mix(c, lift(c, 0.12), Math.max(0, nn.y - 0.6));
+    },
+    mat: [0, 0, 0, 1],
+  });
+  // lava runs: thin glowing streaks down one side
+  for (let s = 0; s < 3; s++) {
+    const a0 = -2.2 + s * 0.25;
+    const path: THREE.Vector3[] = [];
+    for (let i = 0; i <= 10; i++) {
+      const t = 0.95 - i * 0.04;
+      const rr = radius * Math.pow(1 - t, 1.35) + radius * 0.08 * t;
+      const a = a0 + Math.sin(i * 0.8 + s) * 0.04;
+      path.push(V3(x + Math.cos(a) * rr * 1.01, -6 + height * Math.pow(t, 0.9) + 1, z + Math.sin(a) * rr * 1.01));
+    }
+    for (let i = 0; i < path.length - 1; i++) {
+      const a = path[i], b = path[i + 1];
+      const w = (1 - i / 10) * 7 + 2;
+      const side = V3(-(b.z - a.z), 0, b.x - a.x).normalize().multiplyScalar(w);
+      glow.tris([a.x - side.x, a.y, a.z - side.z, a.x + side.x, a.y, a.z + side.z, b.x, b.y, b.z], [[1, 0.5, 0.12], [1, 0.5, 0.12], [1, 0.3, 0.06]], [0, 0, 0, 1]);
+    }
+  }
+}

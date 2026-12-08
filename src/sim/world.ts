@@ -75,6 +75,8 @@ export class World {
   readonly outScale = new Float32Array(NN);
   /** Per cell: silt concentration at the start of the step. */
   readonly conc = new Float32Array(NN);
+  /** 1 / water depth of wet cells, worked out once per step for the friction (0 where dry). */
+  readonly invH = new Float32Array(NN);
   /** Per cell: foam at the start of the step. */
   readonly foamC = new Float32Array(NN);
   /** Per column: wave height arriving at the seaward edge this step. */

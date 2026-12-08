@@ -7,7 +7,8 @@
 //   sky.ts        the sky dome
 //   world.ts      dune grass, far scenery; hut.ts: the lifeguard hut
 //   input.ts      the orbit camera and pointer gestures; cursor.ts: what follows the pointer
-//   post.ts       bloom, vignette and tone mapping (high quality, captures, icons)
+//   post.ts       HDR target, depth of field, bloom, colour grade, vignette, FXAA (every level)
+//   lights.ts     warm point lights (lanterns, torches, the scenery's lamps) for the sand and water
 //   icons.ts      small pictures of things and molds
 //   shaders/      GLSL, one file per material family
 import * as THREE from "three";
@@ -27,8 +28,13 @@ import { CameraRig, createInput } from "./input";
 import { createCursor } from "./cursor";
 import { createPost } from "./post";
 import { createIcons, targetToCanvas } from "./icons";
+import { updateLights } from "./lights";
+import { DIST_MIN, DIST_MAX, LENS } from "./input";
+import type { DofOpts, GradeOpts } from "./post";
 
 const QN: Record<Quality, number> = { low: 0, medium: 1, high: 2 };
+/** Vertical field of view in landscape (degrees): a longer lens, like a photo of a model. */
+const FOV = 30;
 const SHADOW_LAYER = 5;
 
 /** A first guess at what the device can do. */
@@ -61,8 +67,8 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
 
   const scene = new THREE.Scene();
   scene.name = "lowtide";
-  scene.fog = new THREE.FogExp2(0xffcf9c, 0.004);
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 12000);
+  scene.fog = new THREE.FogExp2(0xffcf9c, 0.001);
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.08, 12000);
   camera.layers.enable(0);
 
   const u = createShared();
@@ -96,7 +102,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   const rig = new CameraRig();
   const input = createInput({ canvas, camera, rig, sim, bus, pick: (ray) => (props ? props.pick(ray) : null) });
   const cursor = createCursor(scene, u, sim, () => props);
-  const post = createPost(gl);
+  const post = createPost(gl, 1);
   const icons = createIcons(gl, () => props);
 
   // ---- Shadows of things on the sand: a small depth map looking down the sun.
@@ -105,7 +111,8 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   const shadowCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
   shadowCam.layers.set(SHADOW_LAYER);
   const depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
-  const shadowBox = new THREE.Box3(new THREE.Vector3(-HALF - 2.5, -0.7, -HALF - 2.5), new THREE.Vector3(HALF + 2.5, 2.6, HALF + 2.5));
+  // What the shadow map covers: the plot, the beach around it and the hut at the back.
+  const shadowBox = new THREE.Box3(new THREE.Vector3(-HALF - 6.5, -0.7, -HALF - 6), new THREE.Vector3(HALF + 4, 3.2, HALF + 3));
   const corner = new THREE.Vector3();
 
   function setShadowSize(s: number): void {
@@ -201,6 +208,13 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     u.uDiscIntensity.value = look.discIntensity;
     u.uNight.value = look.night; u.uStars.value = look.stars; u.uBiolum.value = look.biolum;
     u.uFogDensity.value = look.fogDensity;
+    u.uSandPacked.value.copy(c(look.sandPacked));
+    u.uPebbles.value = look.pebbles; u.uPebbleColor.value.copy(c(look.pebble)); u.uShellColor.value.copy(c(look.shell));
+    u.uWaterShallow.value.copy(c(look.waterShallow)); u.uWaterMid.value.copy(c(look.waterMid));
+    u.uWaterDeep.value.copy(c(look.waterDeep)); u.uSeaFar.value.copy(c(look.seaFar));
+    u.uCaustics.value = look.caustics;
+    grade.saturation = look.grade.saturation; grade.contrast = look.grade.contrast; grade.split = look.grade.split; grade.lift = look.grade.lift;
+    grade.shadowTint.setHex(look.grade.shadowTint); grade.highTint.setHex(look.grade.highTint);
     u.uWind.value.set(look.wind[0], look.wind[1]);
     gl.toneMappingExposure = look.exposure;
     env.sandDry.copy(u.uSandDry.value); env.sandWet.copy(u.uSandWet.value);
@@ -229,6 +243,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
 
   function setQualityLevel(qq: Quality): void {
     quality = qq; q = QN[qq]; env.quality = qq;
+    post.setQuality(q);
     terrain.build(beach, q);
     sky.setQuality(q);
     world.build(beach, look, q);
@@ -246,7 +261,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
 
   function dprCap(): number {
     const dpr = window.devicePixelRatio || 1;
-    return q === 0 ? Math.min(Math.max(dpr, 1), 1.5) : Math.min(dpr, 2);
+    return q === 0 ? Math.min(Math.max(dpr, 1), 1.5) : q === 1 ? Math.min(dpr, 1.75) : Math.min(dpr, 2);
   }
 
   function resize(): void {
@@ -260,9 +275,16 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   }
   function fitCamera(cam: THREE.PerspectiveCamera, aspect: number): void {
     cam.aspect = aspect;
-    // Keep a sensible horizontal view on tall phone screens.
-    const hfov = 2 * Math.atan(Math.tan((42 * Math.PI) / 360) * Math.max(aspect, 1));
-    cam.fov = aspect >= 1 ? 42 : Math.min(72, (2 * Math.atan(Math.tan(Math.min(hfov, 0.68) / 2) / aspect) * 180) / Math.PI);
+    // Tall phone screens: keep a horizontal view about as wide as a square screen's, widen the
+    // vertical view to match, and step back a little so the plot still fits across.
+    const t = Math.tan((FOV * Math.PI) / 360);
+    if (aspect >= 1) { cam.fov = FOV; rig.distScale = 1; }
+    else {
+      const ht = t * 1.08;
+      cam.fov = Math.min(66, (2 * Math.atan(ht / aspect) * 180) / Math.PI);
+      const fitted = Math.tan((cam.fov * Math.PI) / 360) * aspect;
+      rig.distScale = THREE.MathUtils.clamp(ht / fitted, 1, 1.6) * THREE.MathUtils.lerp(1, 1.18, THREE.MathUtils.smoothstep(aspect, 0.9, 0.5));
+    }
     cam.updateProjectionMatrix();
   }
 
@@ -317,9 +339,40 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     return moved;
   }
 
+  // ---- Depth of field per camera mode, eased from one to the next.
+  const DOF: Record<CameraMode, [number, number, number]> = {
+    // band (relative defocus kept sharp), blur scale and max (fractions of the picture height)
+    play: [0.22, 0.016, 0.012],
+    visit: [0.2, 0.02, 0.014],
+    title: [0.06, 0.05, 0.022],
+    photo: [0.1, 0.04, 0.02],
+  };
+  const dofNow = { band: 0.22, scale: 0.016, max: 0.012 };
+  const dofOpts: DofOpts = { focus: 10, band: 0.2, scale: 0.02, max: 0.012 };
+  const grade: GradeOpts = { saturation: 1, contrast: 0, split: 0, lift: 0, shadowTint: new THREE.Color(), highTint: new THREE.Color() };
+  const fwd = new THREE.Vector3();
+
+  function updateDof(dt: number): void {
+    const want = DOF[rig.mode];
+    const k = dt > 0 ? 1 - Math.exp(-dt * 3) : 1;
+    dofNow.band += (want[0] - dofNow.band) * k;
+    dofNow.scale += (want[1] - dofNow.scale) * k;
+    dofNow.max += (want[2] - dofNow.max) * k;
+  }
+  function dofFor(cam: THREE.PerspectiveCamera): DofOpts | null {
+    if (q === 0) return null;
+    cam.getWorldDirection(fwd);
+    dofOpts.focus = Math.max(0.5, fwd.dot(rig.focus.clone().sub(cam.position)));
+    dofOpts.band = dofNow.band; dofOpts.scale = dofNow.scale; dofOpts.max = dofNow.max;
+    return dofOpts;
+  }
+
   function renderScene(target: THREE.WebGLRenderTarget | null, forcePost: boolean): void {
-    if (q === 2 || forcePost) {
-      post.render(scene, camera, target, { bloom: q === 2 ? 0.1 : 0, vignette: q === 2 ? 0.16 : 0, exposure: gl.toneMappingExposure });
+    if (post.hdr || forcePost) {
+      post.render(scene, camera, target, {
+        bloom: look.bloom * (q === 0 ? 0.8 : 1), vignette: 0.14, exposure: gl.toneMappingExposure,
+        dof: dofFor(camera), grade,
+      });
     } else {
       gl.setRenderTarget(target);
       gl.render(scene, camera);
@@ -357,7 +410,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     },
     focus(x, z, distance) {
       rig.tFocus.set(x, 0, z); rig.clampFocus();
-      if (distance !== undefined) rig.tDist = THREE.MathUtils.clamp(distance, 1.2, 16);
+      if (distance !== undefined) rig.tDist = THREE.MathUtils.clamp(distance * LENS, DIST_MIN, DIST_MAX);
     },
     setCursor(c: CursorSpec) { cursor.set(c); },
     setInput(on) { inputOn = on; input.enabled = on; },
@@ -387,6 +440,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       updateSea(dt);
 
       rig.update(dt, camera, sim);
+      updateDof(dt);
       sky.follow(camera);
       input.update(dt);
       const showCursor = inputOn && rig.mode === "play" && (!input.touch || input.toolActive);
@@ -403,6 +457,11 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       }
       if (fx) { try { fx.update(dt); } catch (e) { console.error("[render] fx.update", e); } }
       world.update(time, look.wind[0], look.wind[1], { sun: light.sun, horizon: light.horizon, night: look.night });
+
+      // Warm lights: stronger the darker it is.
+      const dark = Math.max(look.night, THREE.MathUtils.smoothstep(0.32, 0.02, light.sunDir.y) * 0.9);
+      u.uLightAmt.value = dark;
+      updateLights(sim, time, dark, rig.focus, u.uLightPos.value, u.uLightCol.value);
 
       if (q > 0 || frameNo % 2 === 0) propShadowPass();
       plotData.bakeShade(gl, sunMovedSince());
@@ -424,7 +483,11 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       const p = icons.offPost();
       p.setSize(w, h);
       plotData.bakeShade(gl, true);
-      p.render(scene, camera, rt, { bloom: q === 2 ? 0.1 : 0, vignette: q === 2 ? 0.16 : 0, exposure: gl.toneMappingExposure });
+      p.setQuality(2);
+      camera.updateMatrixWorld();
+      const qWas = q; q = Math.max(q, 1);
+      p.render(scene, camera, rt, { bloom: look.bloom, vignette: 0.14, exposure: gl.toneMappingExposure, dof: dofFor(camera), grade });
+      q = qWas;
       const c = targetToCanvas(gl, rt);
       rt.dispose();
       camera.aspect = prevAspect; camera.fov = prevFov; camera.updateProjectionMatrix();

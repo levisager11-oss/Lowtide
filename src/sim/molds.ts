@@ -1,7 +1,7 @@
 // Molds: shapes pressed into the sand. Each is a height function over the mold's own flat
 // coordinates (u along its length, v across, metres at scale 1). At 4 cm cells only bold
-// features survive, so the details are sized to span at least a cell or two: six merlons on a
-// round tower, steps 6 cm deep, ribs and grooves a few centimetres wide.
+// features survive, so the details are sized to span at least two cells: battlements about
+// 8 cm wide and 8 cm deep, flat tops, near-vertical sides, steps a few centimetres deep.
 import { CELL, CELL_AREA, MAX_HEIGHT, N, cellX, cellZ, clamp, colOf, rowOf, smoothstep } from "../core/constants";
 import type { MoldId } from "../core/catalog";
 import type { MoldShape, StampOp, StampResult } from "../core/contracts";
@@ -20,33 +20,33 @@ const TAU = Math.PI * 2;
 /** Crenellation: true on a merlon for an angle around a ring with n merlons. */
 const merlon = (a: number, n: number) => Math.cos(a * n) > 0.05;
 
-/** Round tower with a slight taper, a sunken top and six merlons round the rim. */
+/** Round tower with a slight taper, a sunken top and merlons round the rim. */
 function tower(r0: number, r1: number, height: number, merlons: number, cren: number) {
   return (u: number, v: number) => {
     const r = Math.hypot(u, v);
     if (r >= r0) return 0;
     const side = r <= r1 ? height : height * smoothstep(r0, r1, r);
     if (r > r1) return side;
-    const inner = r1 * 0.55;
-    if (r < inner) return height - 0.012;
+    const inner = r1 * 0.4;
+    if (r < inner) return height - 0.015;
     return height + (merlon(Math.atan2(v, u), merlons) ? cren : 0);
   };
 }
 
 const MOLDS: Record<MoldId, MoldDef> = {
-  bucket: { size: 0.32, dent: false, h: tower(0.15, 0.13, 0.22, 6, 0.04) },
+  bucket: { size: 0.32, dent: false, h: tower(0.15, 0.138, 0.22, 4, 0.08) },
 
   square: {
     size: 0.3, dent: false,
     h(u, v) {
-      const a = 0.13, top = 0.115, H = 0.21, cren = 0.04;
+      const a = 0.13, top = 0.122, H = 0.21, cren = 0.08;
       const m = Math.max(Math.abs(u), Math.abs(v));
       if (m >= a) return 0;
       if (m > top) return H * smoothstep(a, top, m);
-      if (m < top - 0.05) return H - 0.012;
-      // Merlons at the corners and the middle of each side.
+      if (m < top - 0.065) return H - 0.015;
+      // A merlon on each corner, a wide gap in the middle of each side (all about two cells).
       const t = Math.min(Math.abs(u), Math.abs(v));
-      return H + (t < 0.03 || t > 0.075 ? cren : 0);
+      return H + (t > 0.042 ? cren : 0);
     },
   },
 
@@ -69,7 +69,7 @@ const MOLDS: Record<MoldId, MoldDef> = {
   wallblock: {
     size: 0.48, dent: false,
     h(u, v) {
-      const L = 0.22, T = 0.065, H = 0.15, cren = 0.045;
+      const L = 0.22, T = 0.065, H = 0.15, cren = 0.08;
       if (Math.abs(u) >= L || Math.abs(v) >= T) return 0;
       const edge = Math.min(smoothstep(L, L - 0.015, Math.abs(u)), smoothstep(T, T - 0.012, Math.abs(v)));
       // Five segments: merlon, gap, merlon, gap, merlon (each about two cells).
@@ -88,7 +88,7 @@ const MOLDS: Record<MoldId, MoldDef> = {
       const tr = Math.hypot(tx, tz);
       if (tr < 0.075) {
         if (tr > 0.065) return (H + 0.08) * smoothstep(0.075, 0.065, tr);
-        return H + 0.08 + (tr > 0.035 && merlon(Math.atan2(tz, tx) + 0.4, 4) ? 0.035 : tr < 0.03 ? -0.01 : 0);
+        return H + 0.08 + (tr > 0.03 && merlon(Math.atan2(tz, tx) + 0.4, 3) ? 0.07 : tr < 0.03 ? -0.01 : 0);
       }
       if (m >= A) return 0;
       let h = H * smoothstep(A, A - 0.015, m);
@@ -96,10 +96,10 @@ const MOLDS: Record<MoldId, MoldDef> = {
         // A crenellated parapet round the walk, a courtyard, and the central tower.
         if (m > A - 0.05) {
           const t = Math.min(Math.abs(u), Math.abs(v));
-          h = H + (Math.floor(t / 0.045) % 2 === 0 ? 0.035 : 0);
+          h = H + (Math.floor(t / 0.08) % 2 === 0 ? 0.07 : 0);
         } else if (m < 0.075) {
           h = H + (m < 0.065 ? 0.09 : 0.09 * smoothstep(0.075, 0.065, m));
-          if (m > 0.04 && m < 0.065 && merlon(Math.atan2(v, u), 4)) h += 0.03;
+          if (m > 0.03 && m < 0.065 && merlon(Math.atan2(v, u), 4)) h += 0.06;
         } else h = H - 0.015;
       }
       return h;

@@ -2,6 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { BRUSHES } from "../../src/core/catalog";
 import { CELL, N } from "../../src/core/constants";
+import { createBuilder } from "../../src/game/builder";
+import { pickById } from "../../src/game/picks";
 import { cellAt, op, rig, run, sandVolume } from "./helpers";
 
 /** Flank angle (degrees) of a heap centred at (x, z), measured along +x between 25% and 75% of its height. */
@@ -110,6 +112,36 @@ describe("sand", { timeout: 120_000 }, () => {
     expect(h0).toBeGreaterThan(0.2);
     run(r.sim, 60);
     expect(r.sim.measureAround(0, -2, 0.2).tallest).toBeGreaterThan(h0 * 0.95);
+  });
+
+  it("a castle built the game's way keeps its molded shape through settle() and minutes of rest", () => {
+    const r = rig();
+    pickById("classic_keep")!.build(createBuilder(r.sim));
+    const built = r.W.ground.slice(), packed = r.W.pack.slice();
+    r.sim.settle(2);
+    for (let n = 0; n < 3; n++) r.sim.settle(60);
+    // Molded and patted sand (the loose spoil from the moat may dry and run, as it should).
+    let moved = 0, cells = 0;
+    for (let k = 0; k < N * N; k++) {
+      if (built[k] - r.W.base[k] < 0.05 || packed[k] < 0.5) continue;
+      cells++;
+      moved = Math.max(moved, Math.abs(r.W.ground[k] - built[k]));
+    }
+    expect(cells).toBeGreaterThan(300);
+    expect(moved).toBeLessThan(0.02); // a handful of cells settle by about a centimetre
+  });
+
+  it("molds are crisp: flat tops, steep sides and battlements two cells wide and deep", () => {
+    const r = rig();
+    expect(r.sim.stamp({ mold: "bucket", x: 0, z: -3, rot: 0, scale: 1, carried: Infinity }).ok).toBe(true);
+    run(r.sim, 30);
+    // Round the rim: merlons and gaps differ by about 8 cm, each spanning a couple of cells.
+    const rim: number[] = [];
+    for (let a = 0; a < 64; a++) rim.push(r.sim.groundAt(Math.cos((a / 64) * 2 * Math.PI) * 0.11, -3 + Math.sin((a / 64) * 2 * Math.PI) * 0.11));
+    expect(Math.max(...rim) - Math.min(...rim)).toBeGreaterThan(0.06);
+    // The side: from the foot to near the top within a couple of cells.
+    const top = r.sim.groundAt(0, -3), foot = r.sim.groundAt(0.24, -3);
+    expect(r.sim.groundAt(0.15, -3) - foot).toBeGreaterThan(0.5 * (top - foot));
   });
 
   it("sand dries towards a floor set by packing: loose sand dries out, molded sand stays damp", () => {

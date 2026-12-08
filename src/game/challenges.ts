@@ -169,7 +169,7 @@ export const CHALLENGES: ChallengeDef[] = [
       { kind: "standing", thing: "lantern", value: 4, afterTide: true, star: 2 },
       { kind: "standing", thing: "lantern", value: 6, afterTide: true, star: 3 },
     ],
-    gives: ["thing:lantern"],
+    gives: ["thing:lantern", "thing:torch"],
   },
   {
     // 10. Nordic: hide behind the rocks from fast hard waves.

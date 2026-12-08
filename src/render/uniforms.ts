@@ -42,6 +42,7 @@ export function createShared() {
     uSilt: { value: null as THREE.Texture | null },
     uSurface: { value: null as THREE.Texture | null },
     uShade: { value: null as THREE.Texture | null },
+    uSmooth: { value: null as THREE.Texture | null },
     // Shadows of things.
     uPropShadow: { value: null as THREE.Texture | null },
     uPropShadowMatrix: { value: new THREE.Matrix4() },
@@ -62,6 +63,20 @@ export function createShared() {
     // Sea.
     uBodyNear: num(30),
     uBodyFar: num(62),
+    // Look additions: built sand, the sprinkle of pebbles and shell crumbs, water by depth.
+    uSandPacked: col(),
+    uPebbles: num(1),
+    uPebbleColor: col(),
+    uShellColor: col(),
+    uWaterShallow: col(),
+    uWaterMid: col(),
+    uWaterDeep: col(),
+    uSeaFar: col(),
+    uCaustics: num(1),
+    // Warm point lights (see lights.ts).
+    uLightPos: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
+    uLightCol: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
+    uLightAmt: num(0),
   };
 }
 

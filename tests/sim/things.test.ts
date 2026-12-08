@@ -33,6 +33,20 @@ describe("things", { timeout: 120_000 }, () => {
     expect(whats(r, id)).toEqual(["fell"]);
   });
 
+  it("a plant staked in shallow calm water stays (kelp in a moat); deep fast water takes it", () => {
+    const r = rig();
+    const z = zAtHeight(r, -0.33);
+    const kelp = r.sim.addThing({ kind: "kelp", x: 0, z });
+    r.sim.setSea({ level: -0.25, rate: 0.02 });
+    run(r.sim, 30);
+    expect(r.sim.waterAt(0, z)).toBeGreaterThan(0.03);
+    expect(r.sim.thing(kelp)?.state).toBe("ok");
+    // A hard surge over it pulls it out.
+    r.sim.setSea({ level: 0.1, rate: 1 });
+    for (let n = 0; n < 4; n++) { r.sim.sendWave(1.4); run(r.sim, 5); }
+    expect(whats(r, kelp)).toContain("fell");
+  });
+
   it("floats float off on rising water and strand when it goes; heavy things never move", () => {
     const r = rig();
     const z = zAtHeight(r, -0.25);

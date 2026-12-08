@@ -1,12 +1,13 @@
 // The simulation's grids as textures: ground (and the untouched base), surface normals with
-// moisture and packing, water, and the baked shade (shadows and occlusion).
+// moisture and packing, water, the smoothed ground (bicubic at twice the resolution, with its
+// slope: what the plot's mesh and shading use) and the baked shade (shadows and occlusion).
 // Ground textures update only where the simulation says something changed; water every frame
 // while it moves.
 import * as THREE from "three";
 import { CELL, N } from "../core/constants";
 import type { Sim } from "../core/contracts";
 import type { Shared } from "./uniforms";
-import { shadeFragment, shadeVertex } from "./shaders/shade";
+import { shadeFragment, shadeVertex, smoothFragment } from "./shaders/shade";
 
 export interface PlotData {
   heightTex: THREE.DataTexture;
@@ -50,6 +51,12 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
 
   let maxHeight = 0;
   let shadeDirty = true;
+  // Cells whose smoothed ground needs baking again (inclusive), or null.
+  let smoothDirty: { i0: number; j0: number; i1: number; j1: number } | null = { i0: 0, j0: 0, i1: N - 1, j1: N - 1 };
+  const markSmooth = (i0: number, j0: number, i1: number, j1: number) => {
+    if (!smoothDirty) smoothDirty = { i0, j0, i1, j1 };
+    else smoothDirty = { i0: Math.min(smoothDirty.i0, i0), j0: Math.min(smoothDirty.j0, j0), i1: Math.max(smoothDirty.i1, i1), j1: Math.max(smoothDirty.j1, j1) };
+  };
   let frame = 0;
   let waterWas = true;
 
@@ -94,6 +101,18 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
     siltTex.needsUpdate = true;
   }
 
+  // ---- The smoothed ground: a full-screen pass (scissored to what changed) into a half-float target.
+  let smoothRes = N * 2;
+  const mkSmoothRT = (res: number) => new THREE.WebGLRenderTarget(res, res, {
+    type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false,
+    magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping,
+  });
+  let smoothRT = mkSmoothRT(smoothRes);
+  const smoothMat = new THREE.ShaderMaterial({
+    vertexShader: shadeVertex, fragmentShader: smoothFragment, uniforms: u, depthTest: false, depthWrite: false,
+  });
+  u.uSmooth.value = smoothRT.texture;
+
   // ---- The shade bake: a full-screen pass into a small texture.
   let shadeRes = N;
   let shadeRT = new THREE.WebGLRenderTarget(shadeRes, shadeRes, { type: THREE.UnsignedByteType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
@@ -123,6 +142,7 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
         const moved = updateRect(i0, j0, i1, j1);
         surfaceTex.needsUpdate = true;
         if (moved || full) {
+          markSmooth(i0, j0, i1, j1);
           heightTex.needsUpdate = true;
           let mx = -10;
           const g = f.ground;
@@ -138,6 +158,22 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
       return changed;
     },
     bakeShade(gl, sunMoved) {
+      if (smoothDirty) {
+        // Texels of the smoothed ground the changed cells reach (the bicubic looks 2 cells out).
+        const k = smoothRes / N, m = 3;
+        const x0 = Math.max(0, Math.floor((smoothDirty.i0 - m) * k)), x1 = Math.min(smoothRes, Math.ceil((smoothDirty.i1 + 1 + m) * k));
+        const y0 = Math.max(0, Math.floor((smoothDirty.j0 - m) * k)), y1 = Math.min(smoothRes, Math.ceil((smoothDirty.j1 + 1 + m) * k));
+        smoothDirty = null;
+        const prev = gl.getRenderTarget();
+        quad.material = smoothMat;
+        smoothRT.scissor.set(x0, y0, x1 - x0, y1 - y0);
+        smoothRT.scissorTest = true;
+        gl.setRenderTarget(smoothRT);
+        gl.render(qScene, qCam);
+        smoothRT.scissorTest = false;
+        gl.setRenderTarget(prev);
+        quad.material = shadeMat;
+      }
       if (!shadeDirty && !sunMoved) return;
       shadeDirty = false;
       shadeMat.uniforms.uMaxHeight.value = maxHeight + 0.01;
@@ -147,7 +183,15 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
       gl.setRenderTarget(prev);
     },
     setShadeQuality(q) {
-      const res = q === 0 ? 128 : q === 1 ? N : N * 2;
+      const sres = q === 0 ? N : N * 2;
+      if (sres !== smoothRes) {
+        smoothRes = sres;
+        smoothRT.dispose();
+        smoothRT = mkSmoothRT(sres);
+        u.uSmooth.value = smoothRT.texture;
+      }
+      smoothDirty = { i0: 0, j0: 0, i1: N - 1, j1: N - 1 };
+      const res = q === 0 ? 192 : q === 1 ? N : N * 2;
       shadeMat.uniforms.uSteps.value = q === 0 ? 18 : q === 1 ? 36 : 52;
       shadeMat.uniforms.uAoDirs.value = q === 0 ? 4 : 8;
       if (res !== shadeRes) {
@@ -161,6 +205,7 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
     dispose() {
       heightTex.dispose(); surfaceTex.dispose(); waterTex.dispose(); siltTex.dispose();
       shadeRT.dispose(); shadeMat.dispose(); quad.geometry.dispose();
+      smoothRT.dispose(); smoothMat.dispose();
     },
   };
 }

@@ -21,7 +21,7 @@ varying vec2 vUv;
 void main() {
   vec2 xz = vUv * 2.0 * PLOT_HALF - PLOT_HALF;
   vec4 hb = plotSample(uHeight, xz);
-  float h0 = hb.r;
+  float h0 = plotGroundS(xz);
   // Shadow: only as far as the highest sand could still reach.
   float lh = max(length(uSunDir.xz), 1e-3);
   float reach = clamp((uMaxHeight - h0) / max(uSunDir.y / lh, 0.02), 0.0, 2.0 * PLOT_HALF * 1.42);
@@ -34,16 +34,73 @@ void main() {
     float a = 6.2831853 * (float(d) + 0.5) / float(uAoDirs);
     vec2 dir = vec2(cos(a), sin(a));
     float best = 0.0;
-    for (int r = 1; r <= 3; r++) {
-      float rad = 0.05 * float(r * r);
-      float h = plotGround(xz + dir * rad);
+    for (int r = 1; r <= 4; r++) {
+      float rad = 0.025 * float(r * r);
+      float h = plotGroundS(xz + dir * rad);
       best = max(best, (h - h0) / rad);
     }
     occ += best / sqrt(1.0 + best * best);
   }
   occ /= float(uAoDirs);
-  float ao = clamp(1.0 - occ * 1.1, 0.0, 1.0);
+  float ao = clamp(1.0 - occ * 1.25, 0.0, 1.0);
   float disturbed = smoothstep(0.002, 0.012, abs(hb.r - hb.g));
   gl_FragColor = vec4(vis, ao, disturbed, 1.0);
+}
+`;
+
+// The smoothed ground: a bicubic (Catmull-Rom) reconstruction of the 4 cm height grid at twice its
+// resolution, with its exact slope. Clamped to the four nearest cells so walls never overshoot
+// into lips and moats never get false trenches: shapes are rounded between the cells and stay
+// crisp where they are crisp. Packed sand gets a slightly steeper slope at its edges, so molded
+// shapes read as cut. Baked only where the ground changed.
+export const smoothFragment = /* glsl */ `
+${GLOBALS}
+${PLOT}
+uniform sampler2D uSurface;
+varying vec2 vUv;
+float hAt(ivec2 c) { return texelFetch(uHeight, clamp(c, ivec2(0), ivec2(int(PLOT_N) - 1)), 0).r; }
+void main() {
+  vec2 xz = vUv * 2.0 * PLOT_HALF - PLOT_HALF;
+  vec2 c = clamp(plotCell(xz), 0.0, PLOT_N - 1.0);
+  vec2 i = floor(c); vec2 f = c - i;
+  ivec2 b = ivec2(i);
+  // Catmull-Rom weights and their derivatives.
+  vec2 f2 = f * f, f3 = f2 * f;
+  vec2 w0 = -0.5 * f3 + f2 - 0.5 * f;
+  vec2 w1 = 1.5 * f3 - 2.5 * f2 + 1.0;
+  vec2 w2 = -1.5 * f3 + 2.0 * f2 + 0.5 * f;
+  vec2 w3 = 0.5 * f3 - 0.5 * f2;
+  vec2 d0 = -1.5 * f2 + 2.0 * f - 0.5;
+  vec2 d1 = 4.5 * f2 - 5.0 * f;
+  vec2 d2 = -4.5 * f2 + 4.0 * f + 0.5;
+  vec2 d3 = 1.5 * f2 - f;
+  float h = 0.0; vec2 g = vec2(0.0);
+  float lo = 1e9, hi = -1e9;
+  for (int y = 0; y < 4; y++) {
+    float wy = y == 0 ? w0.y : y == 1 ? w1.y : y == 2 ? w2.y : w3.y;
+    float dy = y == 0 ? d0.y : y == 1 ? d1.y : y == 2 ? d2.y : d3.y;
+    for (int x = 0; x < 4; x++) {
+      float wx = x == 0 ? w0.x : x == 1 ? w1.x : x == 2 ? w2.x : w3.x;
+      float dx = x == 0 ? d0.x : x == 1 ? d1.x : x == 2 ? d2.x : d3.x;
+      float v = hAt(b + ivec2(x - 1, y - 1));
+      h += wx * wy * v;
+      g += vec2(dx * wy, wx * dy) * v;
+      if (x > 0 && x < 3 && y > 0 && y < 3) { lo = min(lo, v); hi = max(hi, v); }
+    }
+  }
+  g /= PLOT_CELL;
+  float hc = clamp(h, lo, hi);
+  if (hc != h) {
+    // Where the curve would overshoot, flatten it out.
+    float k = clamp(abs(hc - h) / max(hi - lo, 1e-4) * 6.0, 0.0, 1.0);
+    g *= 1.0 - k;
+    h = hc;
+  }
+  // Packed sand: a touch steeper slopes (crisper molds); loose sand stays soft.
+  float pack = texture(uSurface, vUv).a;
+  float gl = length(g);
+  g *= 1.0 + pack * 0.35 * smoothstep(0.4, 2.0, gl);
+  float base = plotSample(uHeight, xz).g;
+  gl_FragColor = vec4(h, g, h - base);
 }
 `;

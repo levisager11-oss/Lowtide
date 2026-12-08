@@ -56,6 +56,23 @@ export const ENDLESS_LITRES = 999;
 export const THING_ALLOWANCE: Partial<Record<ThingKind, number>> = {
   pebbles: 12, shell_small: 12, seaweed: 8, driftwood: 3, plank: 2, rock: 3, lantern: 6,
   pinwheel: 4, parasol: 2, paper_boat: 4, arch: 2, bridge: 1,
+  // The garden: small plants come by the handful, big things a few at a time.
+  marram: 8, thrift: 8, daisies: 8, poppies: 6, sea_lavender: 6, shrub: 4, little_pine: 2,
+  kelp: 6, coral_fan: 3, coral_dome: 3, fence: 3, beach_ball: 2, torch: 4,
+};
+
+/** Things that may be put down in water (a sea garden for the moat). Everything else needs dry-ish sand. */
+export const WATER_THINGS: readonly ThingKind[] = ["kelp", "coral_fan", "coral_dome"];
+
+/**
+ * How many looks a thing has (its variant picks one; the picker shows them). Flags pick their
+ * look from the flag being flown, so they are not here. Kept in step with the models
+ * (src/render/props: tests/game/garden.test.ts checks).
+ */
+export const THING_LOOKS: Partial<Record<ThingKind, number>> = {
+  torch: 3, marram: 3, thrift: 3, daisies: 3, sea_lavender: 3, poppies: 3, shrub: 3, little_pine: 3,
+  kelp: 3, coral_fan: 3, coral_dome: 3, fence: 3, beach_ball: 4,
+  shell_small: 4, pebbles: 4, seaweed: 3, driftwood: 3, rock: 3, pinwheel: 2, parasol: 3,
 };
 /** In free build every owned decoration is (nearly) unlimited. */
 export const FREE_ALLOWANCE = 99;
