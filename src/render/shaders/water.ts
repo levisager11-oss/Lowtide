@@ -87,7 +87,9 @@ varying vec3 vN;
 void main() {
   vec4 w = plotSample(uWater, vWorld.xz);
   float depth = max(w.r, 0.0);
-  float edge = smoothstep(0.0006, 0.006, depth);
+  // Fade out both where the water gets thin and where the surface meets the sand, so the
+  // shoreline is soft instead of following the triangles.
+  float edge = smoothstep(0.0006, 0.006, depth) * smoothstep(0.0, 0.006, vWorld.y - plotGround(vWorld.xz));
   if (edge <= 0.002) discard;
   vec2 vel = w.gb;
   float speed = length(vel);

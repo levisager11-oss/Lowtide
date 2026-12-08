@@ -15,7 +15,7 @@
 import { CELL, N, cellX, cellZ } from "../core/constants";
 import type { World } from "./world";
 import {
-  ERODE_PACK_RESIST, ERODE_RATE, ERODE_SPEED, FACE_MIN, FILM_FRICTION, FOAM_BREAK, FOAM_FRONT, FOAM_LIFE, FOAM_LIFE_DRY,
+  ERODE_PACK_RESIST, ERODE_RATE, ERODE_SPEED, FACE_MIN, FACE_PACK_LOSS, FACE_SOAK, FILM_FRICTION, FOAM_BREAK, FOAM_FRONT, FOAM_LIFE, FOAM_LIFE_DRY,
   FRICTION, GRAVITY, H_CAP, H_DRY, H_SOAK, PACK_FLOW_LOSS, PACK_SOAK_LOSS, SETTLE_SPEED, SILT_MAX, SILT_VISIBLE,
   SIM_DT, SOAK_RATE, U_MAX, UNDERCUT_FLOW, UNDERCUT_PACK, UNDERCUT_SOAK,
 } from "./params";
@@ -220,6 +220,7 @@ function updatePass(W: World, dt: number): void {
   const packLoss = PACK_SOAK_LOSS * dt, packFlow = PACK_FLOW_LOSS * dt;
   const foamKeep = 1 - dt / FOAM_LIFE, foamKeepDry = 1 - dt / FOAM_LIFE_DRY;
   const cutSoak = dt * bp.undercut * UNDERCUT_SOAK, cutFlow = dt * bp.undercut * UNDERCUT_FLOW;
+  const faceSoak = dt * FACE_SOAK, facePack = dt * FACE_PACK_LOSS * bp.undercut;
   const H = W.history;
   const recEdits = H.rec === 2;
   let maxSp2 = 0;
@@ -348,10 +349,11 @@ function updatePass(W: World, dt: number): void {
             const gc = g[c];
             const lim = gc + FACE_MIN;
             const dmg = cutSoak + cutFlow * sp2;
-            if (g[c - 1] > lim) undercutNb(W, c - 1, gc, hn, dmg, undercut);
-            if (g[c + 1] > lim) undercutNb(W, c + 1, gc, hn, dmg, undercut);
-            if (g[c - N] > lim) undercutNb(W, c - N, gc, hn, dmg, undercut);
-            if (g[c + N] > lim) undercutNb(W, c + N, gc, hn, dmg, undercut);
+            const fs = faceSoak * (1 + sp2), fp = facePack * sp2;
+            if (g[c - 1] > lim) undercutNb(W, c - 1, gc, hn, dmg, undercut, fs, fp);
+            if (g[c + 1] > lim) undercutNb(W, c + 1, gc, hn, dmg, undercut, fs, fp);
+            if (g[c - N] > lim) undercutNb(W, c - N, gc, hn, dmg, undercut, fs, fp);
+            if (g[c + N] > lim) undercutNb(W, c + N, gc, hn, dmg, undercut, fs, fp);
           }
         }
         // Foam where the water rises fast (wave fronts) and where it runs fast and shallow (breaking).
@@ -388,14 +390,20 @@ function updatePass(W: World, dt: number): void {
   W.maxSpeed = Math.sqrt(maxSp2);
 }
 
-function undercutNb(W: World, nb: number, gc: number, hn: number, dmg: number, undercut: Float32Array): void {
+function undercutNb(W: World, nb: number, gc: number, hn: number, dmg: number, undercut: Float32Array, soakK: number, packK: number): void {
   if (W.solid[nb] === 1 || W.fade[nb] === 0) return;
   const step = W.ground[nb] - gc;
   const wet = step < hn ? step : hn;
   const before = undercut[nb];
-  const after = before + (dmg * wet) / (1 + UNDERCUT_PACK * W.pack[nb]);
+  const pk = W.pack[nb];
+  const after = before + (dmg * wet) / (1 + UNDERCUT_PACK * pk);
   undercut[nb] = after;
   if (after >= 1 && before < 1 && W.collapseCount < W.collapseQueue.length) W.collapseQueue[W.collapseCount++] = nb;
+  // The wetted part of the face soaks and loosens, so the whole lump weakens and starts to sag.
+  const frac = wet / step;
+  const m = W.moist[nb];
+  if (m < 0.97) W.moist[nb] = m + (1 - m) * soakK * frac;
+  if (pk > 0) { const np = pk - packK * frac; W.pack[nb] = np > 0 ? np : 0; }
 }
 
 // ---- Where the solver works -------------------------------------------------------------------

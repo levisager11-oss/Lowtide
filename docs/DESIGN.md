@@ -9,6 +9,11 @@ when the sea soaks it. Water that floods moats, runs round towers and pulls the 
 it. An interface with the personality of a hand-painted lifeguard hut. It must feel as good with
 a thumb on a phone as with a mouse.
 
+**The look**: bright, colourful and cozy, slightly stylised: clean warm sand, inviting turquoise
+water with white foam, soft coloured shadows, a calm palette, and light the player can change
+to set a mood. Grain, glitter, wet sheen and caustics give it touch, but clear readable forms
+come before gritty realism.
+
 ## 1. The world
 
 - One square **plot** of sand, `N = 256` cells of `CELL = 0.04 m` (10.24 m). World space is
@@ -115,7 +120,7 @@ the time of day, endless sand, six save slots, photo mode, share to the gallery.
 
 | Beach | Look | Sand and sea |
 |---|---|---|
-| dunes (start) | Golden sand, sun low over the sea, long shadows. | Medium everything. |
+| dunes (start) | Clean golden sand, a bright warm afternoon, turquoise sea; golden hour by the time-of-day slider. | Medium everything. |
 | lagoon | White sand, shallow turquoise water, palm shadows. | Fine sand that holds less steeply; long gentle waves. |
 | nordic | Grey sky, coarse dark sand and pebbles, cold heavy sea, wind. | Coarse sand holds well; fast hard waves, blowing sand. |
 | moonlit | Night, silver light, blue glow where the water moves, lanterns. | Calm water, long tides. |

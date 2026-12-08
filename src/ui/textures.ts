@@ -179,6 +179,7 @@ export function installTextures(): void {
     "--tex-peel": url(peelMask(0.64, 91)),
     "--tex-peel-rim": url(peelRim(0.64, 91)),
     "--tex-peel-ink": url(peelMask(0.715, 95)),
+    "--tex-peel-letters": url(peelMask(0.765, 95)),
     "--tex-peel-heavy": url(peelMask(0.585, 93)),
     "--tex-peel-heavy-rim": url(peelRim(0.585, 93)),
     "--tex-peel-v": url(peelMask(0.61, 97, true)),

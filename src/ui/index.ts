@@ -61,6 +61,8 @@ export function createUi(root: HTMLElement, deps: { game: Game; bus: Bus; render
     sound: (kind: SoundKind) => bus.emit("ui:sound", { kind }),
     haptic(ms = 12) {
       if (!game.state.profile.settings.haptics) return;
+      // Browsers refuse (and complain) before the first tap.
+      if ((navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive === false) return;
       try { navigator.vibrate?.(ms); } catch { /* not allowed */ }
     },
     open(name, arg) {

@@ -91,7 +91,7 @@ export const SWELL_POWER = 0.45;
 /** Speed below which flowing water lifts no sand (m/s). */
 export const ERODE_SPEED = 0.45;
 /** How much sand fast water lifts (m of sand per second per (m/s)² above the threshold). */
-export const ERODE_RATE = 0.006;
+export const ERODE_RATE = 0.015;
 /** Packed sand resists lifting: at pack 1, this fraction less is lifted. */
 export const ERODE_PACK_RESIST = 0.82;
 /** Most sand the water can carry, as a fraction of its depth. */
@@ -111,13 +111,20 @@ export const FACE_MIN = 0.03;
 /** Damage per second per metre of wetted face, from standing water (it soaks the foot). */
 export const UNDERCUT_SOAK = 0.25;
 /** Damage per second per metre of wetted face per (m/s)² of flow past it. */
-export const UNDERCUT_FLOW = 4.2;
+export const UNDERCUT_FLOW = 140;
 /** Packed sand resists: damage is divided by 1 + this × pack. */
-export const UNDERCUT_PACK = 2.0;
+export const UNDERCUT_PACK = 1.0;
+/** Damage per second for each soaked lower neighbour (a face standing in sand the water just left). */
+export const UNDERCUT_SEEP = 0.08;
 /** Damage healing per second once the water has gone. */
-export const UNDERCUT_HEAL = 0.02;
+export const UNDERCUT_HEAL = 0.004;
 /** When a cell gives way, its neighbours along the face take this much damage too (lumps go together). */
 export const UNDERCUT_CHAIN = 0.45;
+/** A face with water at its foot soaks (fraction of the gap per second, more where the water runs) and loses packing per (m/s)² of flow, in proportion to how much of it is wet. */
+export const FACE_SOAK = 0.25;
+export const FACE_PACK_LOSS = 0.5;
+/** ...and the cell behind it, now standing wet over the hole, takes this much. */
+export const UNDERCUT_INWARD = 0.6;
 
 // ---- Foam ---------------------------------------------------------------------------------
 

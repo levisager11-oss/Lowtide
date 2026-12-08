@@ -17,14 +17,13 @@ function sunArc(value: number, onInput: (v: number) => void) {
     h("span.sunarc__sky"),
     h("span.sunarc__path"),
     h("span.sunarc__sea"),
-    sun, input,
-    h("span.sunarc__end.sunarc__end--l", icon("moon")), h("span.sunarc__end.sunarc__end--r", icon("moon")));
+    sun, input);
   const place = (v: number) => {
-    // 0 and 1 are night at the edges, 0.5 is noon at the top.
+    // 0 is early morning, 0.5 midday at the top, 1 the last light.
     const a = Math.PI * (1 - v);
     sun.style.left = `${50 + Math.cos(a) * 42}%`;
     sun.style.top = `${88 - Math.sin(a) * 74}%`;
-    el.style.setProperty("--day", String(Math.sin(Math.PI * v)));
+    el.style.setProperty("--day", String(0.35 + 0.65 * Math.sin(Math.PI * v)));
     input.setAttribute("aria-valuetext", t("ui.free.time.v", { n: Math.round(v * 100) }));
   };
   place(value);
@@ -78,7 +77,7 @@ export function createFree(ctx: Ctx): Panel {
       actions.append(input, paddle("", { icon: "check", paint: "teal", aria: t("ui.free.slot.save"), onClick: () => void save() }));
       requestAnimationFrame(() => input.focus());
     } else {
-      actions.append(paddle(empty ? t("ui.free.slot.save") : t("ui.free.slot.over"), { size: "small", paint: "sun", icon: "save", onClick: () => { naming = s.n; renderSlots(); } }));
+      actions.append(paddle(empty ? t("ui.free.slot.save") : "", { size: "small", paint: "sun", icon: "save", aria: empty ? undefined : `${t("ui.free.slot.over")}: ${s.name}`, onClick: () => { naming = s.n; renderSlots(); } }));
       if (!empty && !current && s.beach) actions.append(paddle(t("ui.free.slot.load"), { size: "small", paint: "foam", icon: "play", onClick: () => { ctx.closeAll(); game.act.startFree(s.beach!, s.n); } }));
       if (!empty) actions.append(paddle("", {
         icon: "trash", paint: "white", aria: `${t("ui.free.slot.delete")}: ${s.name}`,

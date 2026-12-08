@@ -10,7 +10,7 @@ import { CELL, N, cellX, cellZ, clamp } from "../core/constants";
 import { NN, REPOSE_MQ, type World } from "./world";
 import {
   CAPILLARY_HEIGHT, COLLAPSE_MIN, DRAIN_MOIST_RATE, DRAIN_RATE, DRAIN_TO, DRY_RATE, PACK_FLOOR_START, PACK_MOIST_FLOOR,
-  SEEP_RATE, SIM_DT, SLIDE_LAYER, UNDERCUT_CHAIN, UNDERCUT_HEAL, WICK_HEIGHT, WICK_RATE,
+  SEEP_RATE, SIM_DT, SLIDE_LAYER, UNDERCUT_CHAIN, UNDERCUT_HEAL, UNDERCUT_INWARD, UNDERCUT_PACK, UNDERCUT_SEEP, FACE_MIN, WICK_HEIGHT, WICK_RATE,
 } from "./params";
 
 const DIAG = CELL * Math.SQRT2;
@@ -19,7 +19,10 @@ const SOIL_ROWS = 16;
 /** Above this many listed cells, a step only works through this many (the rest wait). */
 const SLUMP_BUDGET = 24000;
 /** How a fallen lump spreads: at the foot, one further out, to either side, two further out. */
-const LUMP_SHARES = [0.4, 0.22, 0.14, 0.14, 0.1];
+const LUMP_SHARES = [0.3, 0.24, 0.12, 0.12, 0.22];
+/** Share of a fallen lump that breaks up into silt at once when it falls into water this deep (m) or deeper. */
+const LUMP_BREAK = 0.4;
+const LUMP_BREAK_DEPTH = 0.08;
 
 /** One round of sliding for every cell on the list. */
 export function slumpStep(W: World): void {
@@ -143,7 +146,21 @@ export function soilPass(W: World): void {
           if (m > DRAIN_TO && m > floor) m = Math.max(floor, DRAIN_TO, m - DRAIN_MOIST_RATE * dt);
           else if (m > floor) m = Math.max(floor, m - dryRate);
         }
-        if (undercut[k] > 0) undercut[k] = Math.max(0, undercut[k] - UNDERCUT_HEAL * dt);
+        // A face standing in soaked sand is weakened from below (the wet foot seeps into it); otherwise it heals.
+        let seep = 0;
+        if (i > 0 && i < N - 1 && j > 0 && j < N - 1) {
+          const lim = g - FACE_MIN;
+          if (moist[k - 1] > 0.97 && ground[k - 1] < lim) seep++;
+          if (moist[k + 1] > 0.97 && ground[k + 1] < lim) seep++;
+          if (moist[k - N] > 0.97 && ground[k - N] < lim) seep++;
+          if (moist[k + N] > 0.97 && ground[k + N] < lim) seep++;
+        }
+        if (seep > 0 && W.fade[k] > 0) {
+          const before = undercut[k];
+          const after = before + (UNDERCUT_SEEP * W.bp.undercut * seep * dt) / (1 + UNDERCUT_PACK * pack[k]);
+          undercut[k] = after;
+          if (after >= 1 && before < 1 && W.collapseCount < W.collapseQueue.length) W.collapseQueue[W.collapseCount++] = k;
+        } else if (undercut[k] > 0) undercut[k] = Math.max(0, undercut[k] - UNDERCUT_HEAL * dt);
         if (foam[k] > 0 && h <= 0) foam[k] *= 0.5;
       }
       moist[k] = m;
@@ -185,6 +202,9 @@ export function soilPass(W: World): void {
  * at once as a lump of soaked loose sand onto the wet side, where the water can take it.
  * Neighbours along the same face are weakened too, so faces fail in lumps rather than grains.
  */
+/** Scratch list of where a lump's sand lands (no allocation per collapse). */
+const LUMP_TARGETS = new Int32Array(5);
+
 export function processCollapses(W: World): void {
   const n = W.collapseCount;
   if (n === 0) return;
@@ -199,9 +219,8 @@ export function processCollapses(W: World): void {
     if (i < 2 || j < 2 || i > N - 3 || j > N - 3 || solid[c]) continue;
     // The wet neighbour the face leans over: the one with the most water at its foot.
     let best = -1, bestDepth = 0, dir = 0;
-    const nbs = [c - 1, c + 1, c - N, c + N];
     for (let d = 0; d < 4; d++) {
-      const nb = nbs[d];
+      const nb = d === 0 ? c - 1 : d === 1 ? c + 1 : d === 2 ? c - N : c + N;
       const dep = water[nb];
       if (dep > bestDepth && ground[nb] < ground[c]) { bestDepth = dep; best = nb; dir = d; }
     }
@@ -215,17 +234,22 @@ export function processCollapses(W: World): void {
     const step = dir === 0 ? -1 : dir === 1 ? 1 : dir === 2 ? -N : N;
     const side = dir < 2 ? N : 1;
     const far = best + step, far2 = best + 2 * step;
-    const targets = [best, far, best + side, best - side, far2];
+    LUMP_TARGETS[0] = best; LUMP_TARGETS[1] = far; LUMP_TARGETS[2] = best + side; LUMP_TARGETS[3] = best - side; LUMP_TARGETS[4] = far2;
     if (H.rec) H.touch(c, 2);
     ground[c] = tgt;
     moist[c] = 1;
     pack[c] *= 0.6;
-    let left = drop;
+    // Part of the lump breaks up in the water and is carried off as silt; the rest lands in a heap.
+    const deep = water[best];
+    const broken = drop * (deep > LUMP_BREAK_DEPTH ? LUMP_BREAK : (LUMP_BREAK * deep) / LUMP_BREAK_DEPTH);
+    W.sed[best] += broken;
+    const heap = drop - broken;
+    let left = heap;
     for (let t = 0; t < 5; t++) {
-      const k = targets[t];
+      const k = LUMP_TARGETS[t];
       const ti = k & (N - 1), tj = k >> 8;
       if (ti < 1 || tj < 1 || ti > N - 2 || tj > N - 2 || solid[k] || fade[k] === 0) continue;
-      const amt = drop * LUMP_SHARES[t];
+      const amt = heap * LUMP_SHARES[t];
       if (H.rec) H.touch(k, 2);
       ground[k] += amt;
       moist[k] = 1;
@@ -233,9 +257,13 @@ export function processCollapses(W: World): void {
       left -= amt;
     }
     if (left > 0) ground[best] += left;
-    // Lumps go together: the cells beside it along the face are weakened.
-    undercut[c + side] = Math.min(0.99, undercut[c + side] + UNDERCUT_CHAIN);
-    undercut[c - side] = Math.min(0.99, undercut[c - side] + UNDERCUT_CHAIN);
+    // Lumps go together: the cells beside it along the face are weakened, and the sand behind
+    // it now stands wet and unsupported over the hole.
+    const lim = tgt + FACE_MIN;
+    if (ground[c + side] > lim) undercut[c + side] = Math.min(0.99, undercut[c + side] + UNDERCUT_CHAIN);
+    if (ground[c - side] > lim) undercut[c - side] = Math.min(0.99, undercut[c - side] + UNDERCUT_CHAIN);
+    const behind = c - step;
+    if (ground[behind] > lim) undercut[behind] = Math.min(0.99, undercut[behind] + UNDERCUT_INWARD);
     for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) W.activate(c + dj * N + di);
     W.markDirty(i - 3, j - 3, i + 3, j + 3);
     W.wakeWater();

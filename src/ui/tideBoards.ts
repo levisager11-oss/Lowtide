@@ -173,6 +173,8 @@ export function createTideBoards(ctx: Ctx) {
   return {
     el,
     covers: () => shown !== "none",
+    /** Esc: only the forecast closes; the result and end boards want an answer. */
+    close() { if (shown === "forecast") { ctx.sound("close"); put("none", null); } },
     reset() { put("none", null); lastPhase = null; lastTideNo = -1; resultShownFor = -1; endShown = false; },
     openForecast() {
       const s = game.state;
