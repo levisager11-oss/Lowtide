@@ -1,0 +1,29 @@
+{
+  "name": "lowtide",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource/alfa-slab-one": "^5.3.1",
+    "@fontsource/caveat-brush": "^5.3.1",
+    "@fontsource/fredericka-the-great": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
+    "@fontsource/patrick-hand": "^5.3.1",
+    "@fontsource/stardos-stencil": "^5.3.1",
+    "fflate": "^0.8.4",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

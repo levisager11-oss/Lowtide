@@ -1,0 +1,38 @@
+// Lowtide: puts the modules together and runs the frame loop.
+import { createBus } from "./core/bus";
+import { createSim } from "./sim";
+import { createRenderer } from "./render";
+import { createGame } from "./game";
+import { createUi } from "./ui";
+import { createAudio } from "./audio";
+
+const canvas = document.getElementById("stage") as HTMLCanvasElement;
+const root = document.getElementById("ui") as HTMLElement;
+
+const bus = createBus();
+const sim = createSim(bus);
+const renderer = createRenderer(canvas, sim, bus);
+const game = createGame({ sim, bus, renderer });
+const audio = createAudio({ bus, sim });
+const ui = createUi(root, { game, bus, renderer });
+
+const unlock = () => audio.unlock();
+window.addEventListener("pointerdown", unlock, { once: true, capture: true });
+window.addEventListener("keydown", unlock, { once: true, capture: true });
+window.addEventListener("resize", () => renderer.resize());
+document.addEventListener("visibilitychange", () => audio.suspend(document.hidden));
+
+let last = performance.now();
+function frame(now: number) {
+  const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+  last = now;
+  game.update(dt);
+  renderer.frame(dt);
+  audio.update(dt);
+  ui.update(dt);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// For tests and tinkering in the console.
+(window as unknown as Record<string, unknown>).lowtide = { bus, sim, renderer, game, audio };
