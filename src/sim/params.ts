@@ -49,7 +49,7 @@ export const PACK_FLOOR_START = 0.2;
 /** Groundwater seeping into holes below the water table (m of water per second). */
 export const SEEP_RATE = 0.004;
 /** Standing water above the water table soaking away into the sand (m per second, loose sand). */
-export const DRAIN_RATE = 0.003;
+export const DRAIN_RATE = 0.002;
 /** How quickly the water table follows the sea level when it rises / falls (time constants, s). */
 export const TABLE_LAG_UP = 12;
 export const TABLE_LAG_DOWN = 40;

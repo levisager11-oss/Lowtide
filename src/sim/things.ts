@@ -88,18 +88,20 @@ export function addThing(W: World, spec: ThingSpec): number {
 function plant(W: World, t: SimThing): void {
   t.plantY = t.y;
   if (t.cls === "piece") {
-    const [ax, az, bx, bz] = feet(t);
+    const f = feet(t), ax = f[0], az = f[1], bx = f[2], bz = f[3];
     t.footA = groundAtW(W, ax, az);
     t.footB = groundAtW(W, bx, bz);
   }
 }
 
 /** World positions of a piece's two feet. */
-function feet(t: SimThing): [number, number, number, number] {
+const footXZ = new Float64Array(4);
+function feet(t: SimThing): Float64Array {
   const r = t.def.radius * t.scale * 0.78;
   // Rotation about y turns local +x to (cos rot, -sin rot).
   const dx = Math.cos(t.rot) * r, dz = -Math.sin(t.rot) * r;
-  return [t.x - dx, t.z - dz, t.x + dx, t.z + dz];
+  footXZ[0] = t.x - dx; footXZ[1] = t.z - dz; footXZ[2] = t.x + dx; footXZ[3] = t.z + dz;
+  return footXZ;
 }
 
 export function removeThing(W: World, id: number): void {
@@ -360,7 +362,7 @@ function piece(W: World, t: SimThing, dt: number): void {
     return;
   }
   if (t.state !== "ok") return;
-  const [ax, az, bx, bz] = feet(t);
+  const f = feet(t), ax = f[0], az = f[1], bx = f[2], bz = f[3];
   const a = look(W, ax, az);
   const ga = a.g, ha = a.h, spa = a.sp;
   const b = look(W, bx, bz);
@@ -379,7 +381,7 @@ function piece(W: World, t: SimThing, dt: number): void {
 /** A crumbled piece's sand goes back onto the beach along where it stood. */
 function crumble(W: World, t: SimThing): void {
   const vol = pieceVolume(t.kind, t.scale);
-  const [ax, az, bx, bz] = feet(t);
+  const f = feet(t), ax = f[0], az = f[1], bx = f[2], bz = f[3];
   const blobs = 5;
   for (let b = 0; b < blobs; b++) {
     const s = b / (blobs - 1);

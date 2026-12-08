@@ -92,6 +92,8 @@ export class World {
   /** Seconds the water has been nearly still. */
   stillTime = 0;
   maxSpeed = 0;
+  /** Sand the sea has carried out over the seaward edge since reset (m of height summed over cells). */
+  sandOut = 0;
 
   // ---- Sand slumping: a list of cells that may need to slide ----
   readonly slumpFlag = new Uint8Array(NN);
@@ -177,6 +179,7 @@ export class World {
   resetBeach(beach: BeachId): void {
     this.beach = beach;
     this.bp = BEACH_PARAMS[beach] ?? BEACH_PARAMS.dunes;
+    this.sandOut = 0;
     this.buildTables();
     computeBase(beach, this.base);
     for (let k = 0; k < NN; k++) {

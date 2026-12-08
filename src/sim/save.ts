@@ -1,5 +1,5 @@
-// Saving a beach as compact bytes: "LTB" + version, then a zlib stream (with its checksum) of
-//   beach, ground precision, ground, moisture, packing (each predicted from its neighbours and
+// Saving a beach as compact bytes: "LTB" + version, a zlib stream, and a checksum of what it holds:
+//   beach, precision, ground, moisture, packing (each predicted from its neighbours and
 //   written as small variable-length numbers, so untouched sand costs next to nothing), things.
 // Loading reads everything into scratch space and checks it before anything is changed, so a
 // bad file throws and leaves the simulation as it was.
@@ -15,8 +15,17 @@ const VERSION = 1;
 /** Stay below this (bytes): beyond it, the ground is stored coarser. */
 const SIZE_LIMIT = 70 * 1024;
 const STATES: ThingState[] = ["ok", "buried", "floating", "fallen", "gone"];
-/** Moisture and packing are stored in this many steps. */
+/** Moisture and packing are stored in this many steps (fewer when the save has to shrink). */
 const LEVELS = 31;
+/** Coarser and coarser ways to store a beach: ground step (mm, as a power of two) and moisture/packing steps. */
+const PRECISION: readonly [number, number][] = [[0, 31], [1, 31], [1, 15], [2, 15], [2, 7], [3, 7], [4, 3], [5, 3], [6, 1]];
+
+/** A 32-bit checksum of the uncompressed data (FNV-1a), so damaged files are caught for sure. */
+function checksum(b: Uint8Array): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < b.length; i++) { h ^= b[i]; h = Math.imul(h, 0x01000193); }
+  return h >>> 0;
+}
 
 class Writer {
   buf = new Uint8Array(1 << 16);
@@ -87,17 +96,18 @@ function readGrid(r: Reader, q: Int32Array, lo: number, hi: number): void {
   }
 }
 
-function encode(W: World, shift: number): Uint8Array {
+function encode(W: World, shift: number, levels: number): Uint8Array {
   const w = new Writer();
   w.uint(BEACHES.indexOf(W.beach));
   w.uint(shift);
+  w.uint(levels);
   const quant = 0.001 * (1 << shift);
   const q = new Int32Array(NN);
   for (let k = 0; k < NN; k++) q[k] = Math.round((W.ground[k] - W.base[k]) / quant);
   writeGrid(w, q);
-  for (let k = 0; k < NN; k++) q[k] = Math.round(W.moist[k] * LEVELS);
+  for (let k = 0; k < NN; k++) q[k] = Math.round(W.moist[k] * levels);
   writeGrid(w, q);
-  for (let k = 0; k < NN; k++) q[k] = Math.round(W.pack[k] * LEVELS);
+  for (let k = 0; k < NN; k++) q[k] = Math.round(W.pack[k] * levels);
   writeGrid(w, q);
   // Things, with their kinds written once by name (robust to the catalog growing).
   const things = W.things.filter((t) => t.state !== "gone");
@@ -118,18 +128,22 @@ function encode(W: World, shift: number): Uint8Array {
     w.uint(Math.round(t.integrity * 255));
     w.int(mm(t.plantY)); w.int(mm(t.footA)); w.int(mm(t.footB));
   }
-  const packed = zlibSync(w.bytes(), { level: 9 });
-  const out = new Uint8Array(packed.length + 4);
+  const raw = w.bytes();
+  const packed = zlibSync(raw, { level: 9 });
+  const out = new Uint8Array(packed.length + 8);
   out.set(MAGIC, 0);
   out[3] = VERSION;
   out.set(packed, 4);
+  const sum = checksum(raw);
+  out[out.length - 4] = sum >>> 24; out[out.length - 3] = (sum >>> 16) & 255;
+  out[out.length - 2] = (sum >>> 8) & 255; out[out.length - 1] = sum & 255;
   return out;
 }
 
 export function saveWorld(W: World): Uint8Array {
-  let bytes = encode(W, 0);
-  // Too big: store the ground coarser rather than refuse.
-  for (let shift = 1; bytes.length > SIZE_LIMIT && shift <= 4; shift++) bytes = encode(W, shift);
+  // Too big: store it coarser rather than refuse.
+  let bytes = encode(W, PRECISION[0][0], PRECISION[0][1]);
+  for (let p = 1; bytes.length > SIZE_LIMIT && p < PRECISION.length; p++) bytes = encode(W, PRECISION[p][0], PRECISION[p][1]);
   return bytes;
 }
 
@@ -144,17 +158,22 @@ export interface Loaded {
 
 /** Read save bytes completely and check them; throws on anything wrong. Changes nothing. */
 export function decodeWorld(data: Uint8Array): Loaded {
-  if (!(data instanceof Uint8Array) || data.length < 6) throw new Error("sim: not a Lowtide beach");
+  if (!(data instanceof Uint8Array) || data.length < 10) throw new Error("sim: not a Lowtide beach");
   if (data[0] !== MAGIC[0] || data[1] !== MAGIC[1] || data[2] !== MAGIC[2]) throw new Error("sim: not a Lowtide beach");
   if (data[3] !== VERSION) throw new Error(`sim: unknown save version ${data[3]}`);
   let raw: Uint8Array;
-  try { raw = unzlibSync(data.subarray(4)); } catch { throw new Error("sim: damaged save data"); }
+  try { raw = unzlibSync(data.subarray(4, data.length - 4)); } catch { throw new Error("sim: damaged save data"); }
+  const n = data.length;
+  const sum = ((data[n - 4] << 24) | (data[n - 3] << 16) | (data[n - 2] << 8) | data[n - 1]) >>> 0;
+  if (sum !== checksum(raw)) throw new Error("sim: damaged save data");
   const r = new Reader(raw);
   const bi = r.uint();
   if (bi >= BEACHES.length) throw new Error("sim: unknown beach in save data");
   const beach = BEACHES[bi];
   const shift = r.uint();
   if (shift > 6) throw new Error("sim: bad precision in save data");
+  const levels = r.uint();
+  if (levels < 1 || levels > LEVELS) throw new Error("sim: bad precision in save data");
   const quant = 0.001 * (1 << shift);
   const base = new Float32Array(NN);
   computeBase(beach, base);
@@ -166,10 +185,10 @@ export function decodeWorld(data: Uint8Array): Loaded {
     ground[k] = Math.min(MAX_HEIGHT, Math.max(base[k] - 0.45, g));
   }
   const moist = new Float32Array(NN), pack = new Float32Array(NN);
-  readGrid(r, q, 0, LEVELS);
-  for (let k = 0; k < NN; k++) moist[k] = q[k] / LEVELS;
-  readGrid(r, q, 0, LEVELS);
-  for (let k = 0; k < NN; k++) pack[k] = q[k] / LEVELS;
+  readGrid(r, q, 0, levels);
+  for (let k = 0; k < NN; k++) moist[k] = q[k] / levels;
+  readGrid(r, q, 0, levels);
+  for (let k = 0; k < NN; k++) pack[k] = q[k] / levels;
   const nk = r.uint();
   if (nk > 200) throw new Error("sim: bad things in save data");
   const kinds: ThingKind[] = [];

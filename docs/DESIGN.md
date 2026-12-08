@@ -14,6 +14,16 @@ water with white foam, soft coloured shadows, a calm palette, and light the play
 to set a mood. Grain, glitter, wet sheen and caustics give it touch, but clear readable forms
 come before gritty realism.
 
+**A sunny miniature**: the picture should feel like a lovingly built model beach photographed on
+a perfect day. A longer lens with a soft depth-of-field blur away from where you look; a strong
+warm sun with clear, soft, blue-violet shadows; smooth creamy sand with crisp molded shapes;
+clear shallow water you see the seabed through, with a caustic net and a lacy foam line along
+every shore; a clean blue sky with a few fluffy clouds. The land around the plot is a dune
+garden (grass, flower drifts, shrubs, trees, rocks, a boardwalk and fences), the shallows hold a
+reef, and after dark torches and lanterns throw warm pools of light on the sand. Players dress
+their own castles with **the garden**: plants, coral, torches, fences and a beach ball
+(`src/core/catalog.ts`). All objects and scenery are Lowtide's own designs.
+
 ## 1. The world
 
 - One square **plot** of sand, `N = 256` cells of `CELL = 0.04 m` (10.24 m). World space is

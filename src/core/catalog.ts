@@ -73,6 +73,23 @@ export const THINGS = {
   // Messages in bottles: the thing's variant is the number of the note inside (0..BOTTLES-1).
   bottle: { cls: "float", radius: 0.07, height: 0.06 },
 
+  // The garden: plants and beach bits that dress a castle. Plants are rooted like stakes: they
+  // go when the sand under them goes or deep water pulls at them. A thing's variant picks one of
+  // a few shapes or colours of it.
+  torch: { cls: "stake", radius: 0.04, height: 0.55 },
+  marram: { cls: "stake", radius: 0.1, height: 0.26 },
+  thrift: { cls: "stake", radius: 0.1, height: 0.1 },
+  daisies: { cls: "stake", radius: 0.1, height: 0.12 },
+  sea_lavender: { cls: "stake", radius: 0.1, height: 0.18 },
+  poppies: { cls: "stake", radius: 0.1, height: 0.2 },
+  shrub: { cls: "stake", radius: 0.16, height: 0.22 },
+  little_pine: { cls: "stake", radius: 0.18, height: 0.6 },
+  kelp: { cls: "stake", radius: 0.08, height: 0.3 },
+  coral_fan: { cls: "heavy", radius: 0.12, height: 0.2 },
+  coral_dome: { cls: "heavy", radius: 0.12, height: 0.12 },
+  fence: { cls: "log", radius: 0.3, height: 0.2 },
+  beach_ball: { cls: "float", radius: 0.12, height: 0.24 },
+
   // Treasures: eight per beach.
   scallop: tr("dunes", "common", "light", 0.06, 0.03),
   seaglass_green: tr("dunes", "common", "light", 0.04, 0.02),
@@ -138,3 +155,6 @@ export type FlagId = (typeof FLAGS)[number];
 /** Shells the hermit crab can wear. */
 export const CRAB_SHELLS = ["spiral", "striped", "pearly", "teacup", "tin_can", "crown"] as const;
 export type CrabShellId = (typeof CRAB_SHELLS)[number];
+
+/** Things that give off warm light after dusk (the renderer lights the sand around them). */
+export const LIGHT_THINGS: readonly ThingKind[] = ["lantern", "torch"];

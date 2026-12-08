@@ -15,7 +15,7 @@ const SCOOP_RATE = 0.32;
 /** Pour: sand poured per second (m³), and how spread the heap is (fraction of the radius) for dry and wet sand. */
 const POUR_RATE = 0.006;
 const POUR_SPREAD_DRY = 0.38;
-const POUR_SPREAD_WET = 0.26;
+const POUR_SPREAD_WET = 0.34;
 /** Pat: how fast it packs (per second) and how much it flattens (diffusion per second). */
 const PAT_PACK = 3.5;
 const PAT_FLATTEN = 3;
@@ -190,7 +190,7 @@ function pour(b: Ctx): BrushResult {
   if (!(vol > 0)) return { ...EMPTY };
   const wet = b.cm > 0.35;
   // Wet sand comes out in lumps that land a little here and there; dry sand runs into one cone.
-  const jit = wet ? 0.35 : 0.06;
+  const jit = wet ? 0.6 : 0.06;
   const a = W.random() * Math.PI * 2, rr = Math.sqrt(W.random()) * jit * b.r;
   const cx = b.x + Math.cos(a) * rr, cz = b.z + Math.sin(a) * rr;
   const sigma = Math.max(CELL * (wet ? 0.6 : 0.8), b.r * (wet ? POUR_SPREAD_WET : POUR_SPREAD_DRY));

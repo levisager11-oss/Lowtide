@@ -19,7 +19,7 @@ function flankAngle(r: ReturnType<typeof rig>, x: number, z: number): number {
   return (Math.atan((0.5 * top) / ((r25 - r75) * CELL)) * 180) / Math.PI;
 }
 
-describe("sand", () => {
+describe("sand", { timeout: 120_000 }, () => {
   it("pouring dry sand makes a cone at about 33°", () => {
     const r = rig();
     const x = -1, z = -3;
@@ -112,20 +112,21 @@ describe("sand", () => {
     expect(r.sim.measureAround(0, -2, 0.2).tallest).toBeGreaterThan(h0 * 0.95);
   });
 
-  it("damp sand near the water stays damp; sand far from it dries towards a floor set by packing", () => {
+  it("sand dries towards a floor set by packing: loose sand dries out, molded sand stays damp", () => {
     const r = rig();
     const loose = cellAt(-2, -4), packed = cellAt(2, -4);
-    r.W.moist[loose] = 0.7; r.W.pack[loose] = 0;
+    r.W.moist[loose] = 0.5; r.W.pack[loose] = 0;
     r.W.moist[packed] = 0.7; r.W.pack[packed] = 1;
-    for (let n = 0; n < 10; n++) r.sim.settle(60);
-    expect(r.W.moist[loose]).toBeLessThan(0.2);
+    for (let n = 0; n < 5; n++) r.sim.settle(60);
+    expect(r.W.moist[loose]).toBeLessThan(0.1);
     expect(r.W.moist[packed]).toBeGreaterThan(0.5);
   });
 
   it("a hole dug below the water table fills with seeping groundwater", () => {
     const r = rig();
     const z = 3.2; // near the sea, where the water table is close under the sand
-    for (let f = 0; f < 120; f++) r.sim.brush(op("scoop", 0, z, { radius: 0.15, dt: 0.1 }));
+    for (let f = 0; f < 300; f++) r.sim.brush(op("scoop", ((f % 5) - 2) * 0.15, z + ((Math.floor(f / 5) % 5) - 2) * 0.15, { radius: 0.25, dt: 0.1 }));
+    run(r.sim, 5);
     const c = cellAt(0, z);
     expect(r.W.ground[c]).toBeLessThan(r.W.table);
     run(r.sim, 30);

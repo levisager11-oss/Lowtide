@@ -35,6 +35,8 @@ const FAST_LIMIT = (0.8 * CELL) / SIM_DT;
 /** The last rows before the sea behave like open water going on: sideways sloshing there dies out (per second). */
 const SPONGE_ROWS = 10;
 const SPONGE_DAMP = 1.5;
+/** All moving water loses this share of its speed per second (waves and sloshing die out, and still water can rest). */
+const DAMPING = 0.12;
 
 /** Below this speed no depth needs limiting. */
 const SAFE_SPEED = FAST_LIMIT - Math.sqrt(GRAVITY * H_CAP);
@@ -96,7 +98,8 @@ function velocityPass(W: World, dt: number): void {
     const lo = rowLo[j], hi = rowHi[j];
     if (lo <= hi) {
       const rowC = j * N, rowU = j * NP;
-      const sponge = j >= N - SPONGE_ROWS ? 1 + dt * SPONGE_DAMP * (j - (N - SPONGE_ROWS) + 1) / SPONGE_ROWS : 1;
+      const damp = 1 + dt * DAMPING;
+      const sponge = j >= N - SPONGE_ROWS ? damp + dt * SPONGE_DAMP * (j - (N - SPONGE_ROWS) + 1) / SPONGE_ROWS : damp;
       // Faces between columns.
       for (let i = lo; i <= hi + 1; i++) {
         const f = rowU + i;
@@ -107,8 +110,15 @@ function velocityPass(W: World, dt: number): void {
         const eL = g[L] + hL, eR = g[R] + hR;
         const uo = u[f];
         // A dry neighbour higher than the water can only be reached with enough speed to climb it.
-        if (hL <= H_DRY && g[L] > eR + (uo < 0 ? uo * uo * inv2g : 0)) { if (uo < -0.6) splash(W, R, uo, hR); u2[f] = 0; continue; }
-        if (hR <= H_DRY && g[R] > eL + (uo > 0 ? uo * uo * inv2g : 0)) { if (uo > 0.6) splash(W, L, uo, hL); u2[f] = 0; continue; }
+        // (How fast it comes: this face's speed, or the speed through the wet cell's far face if faster.)
+        if (hL <= H_DRY) {
+          const v = uo < u[f + 1] ? uo : u[f + 1];
+          if (g[L] > eR + (v < 0 ? v * v * inv2g : 0)) { if (v < -0.6) splash(W, R, v, hR); u2[f] = 0; continue; }
+        }
+        if (hR <= H_DRY) {
+          const v = uo > u[f - 1] ? uo : u[f - 1];
+          if (g[R] > eL + (v > 0 ? v * v * inv2g : 0)) { if (v > 0.6) splash(W, L, v, hL); u2[f] = 0; continue; }
+        }
         const wb = 0.25 * (w[rowC + i - 1] + w[rowC + i] + w[rowC + N + i - 1] + w[rowC + N + i]);
         const ddx = uo > 0 ? uo - u[f - 1] : u[f + 1] - uo;
         const ddz = wb > 0 ? (j > 0 ? uo - u[f - NP] : 0) : (j < N - 1 ? u[f + NP] - uo : 0);
@@ -130,8 +140,14 @@ function velocityPass(W: World, dt: number): void {
           if ((hU <= H_DRY && hD <= H_DRY) || solid[U] === 1 || solid[f] === 1) { w2[f] = 0; continue; }
           const eU = g[U] + hU, eD = g[f] + hD;
           const wo = w[f];
-          if (hU <= H_DRY && g[U] > eD + (wo < 0 ? wo * wo * inv2g : 0)) { if (wo < -0.6) splash(W, f, wo, hD); w2[f] = 0; continue; }
-          if (hD <= H_DRY && g[f] > eU + (wo > 0 ? wo * wo * inv2g : 0)) { if (wo > 0.6) splash(W, U, wo, hU); w2[f] = 0; continue; }
+          if (hU <= H_DRY) {
+            const v = wo < w[f + N] ? wo : w[f + N];
+            if (g[U] > eD + (v < 0 ? v * v * inv2g : 0)) { if (v < -0.6) splash(W, f, v, hD); w2[f] = 0; continue; }
+          }
+          if (hD <= H_DRY) {
+            const v = wo > w[f - N] ? wo : w[f - N];
+            if (g[f] > eU + (v > 0 ? v * v * inv2g : 0)) { if (v > 0.6) splash(W, U, v, hU); w2[f] = 0; continue; }
+          }
           const ru = rowU - NP + i;
           const ub = 0.25 * (u[ru] + u[ru + 1] + u[ru + NP] + u[ru + NP + 1]);
           const ddz = wo > 0 ? wo - w[f - N] : w[f + N] - wo;
@@ -141,7 +157,7 @@ function velocityPass(W: World, dt: number): void {
           let wn = wo - ka * (wo * ddz + ub * ddx) - gdx * (eD - eU);
           const hu = wn > 0 ? hU : hD;
           if (hu <= H_DRY) { w2[f] = 0; continue; }
-          wn /= 1 + dt * ((FRICTION * (wn < 0 ? -wn : wn)) / hu + FILM_FRICTION / (hu * hu));
+          wn /= damp + dt * ((FRICTION * (wn < 0 ? -wn : wn)) / hu + FILM_FRICTION / (hu * hu));
           if (wn > SAFE_SPEED || wn < -SAFE_SPEED) { const lim = speedLimit(hu); wn = wn > lim ? lim : wn < -lim ? -lim : wn; }
           w2[f] = wn;
         }
@@ -189,13 +205,15 @@ function sideFace(W: World, j: number, left: boolean, _uo: number, _dt: number):
   if (lack <= 0) return 0;
   const depth = depthOut < H_CAP ? depthOut : H_CAP;
   let un = SIDE_RELAX * Math.sqrt(GRAVITY / depth) * lack;
-  if (un > SIDE_MAX) un = SIDE_MAX;
+  // Where the sea outside is shallow it can only creep in.
+  const cap = depthOut < 0.1 ? SIDE_MAX * depthOut * 10 : SIDE_MAX;
+  if (un > cap) un = cap;
   return left ? un : -un;
 }
 
 /** Fast water stopped by a face: a splash candidate (the strongest is announced, rate-limited). */
 function splash(W: World, c: number, speed: number, depth: number): void {
-  const p = Math.min(1, speed * speed * 0.15 * Math.min(1, depth / 0.04 + 0.2));
+  const p = Math.min(1, speed * speed * 0.25 * Math.min(1, depth / 0.04 + 0.2));
   if (p > W.splashPower) {
     W.splashPower = p;
     W.splashX = cellX(c & (N - 1));
@@ -284,7 +302,7 @@ function updatePass(W: World, dt: number): void {
         if (v !== 0) {
           if (lastRow) {
             if (v < 0) { const d = level + edge[i] - seaG[i]; FD = v * fluxDepth(d > 0 ? d : 0, v); }
-            else { FD = v * fluxDepth(h0, v) * s[c]; SD = FD * conc[c]; OD = FD * foamC[c]; }
+            else { FD = v * fluxDepth(h0, v) * s[c]; SD = FD * conc[c]; OD = FD * foamC[c]; W.sandOut += SD * k; }
           } else {
             const up = v > 0 ? c : c + N;
             const hu = h[up];
@@ -363,8 +381,9 @@ function updatePass(W: World, dt: number): void {
         if (sp2 > 0.16) {
           const rise = (hn - h0) / dt;
           if (rise > 0.08) fo += FOAM_FRONT * rise * dt;
+          // (thin sheets are always "fast for their depth": they only froth as much as they are deep)
           const fr2 = sp2 / (GRAVITY * hn);
-          if (fr2 > 1) fo += FOAM_BREAK * (Math.sqrt(fr2) - 1) * dt;
+          if (fr2 > 1) fo += FOAM_BREAK * (Math.sqrt(fr2) - 1) * dt * (hn < 0.03 ? hn / 0.03 : 1);
         }
         fo *= foamKeep;
         foam[c] = fo > 1 ? 1 : fo;

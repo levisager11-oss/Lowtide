@@ -20,7 +20,8 @@ export function rig(beach: BeachId = "dunes"): Rig {
   if (beach !== "dunes") sim.reset(beach);
   const events: Rig["events"] = {};
   for (const name of ["sim:wave", "sim:collapse", "sim:splash", "sim:thing"] as const) {
-    bus.on(name, (e: never) => { ((events[name] ??= []) as unknown[]).push(e); });
+    const record = (e: unknown) => { ((events[name] ??= []) as unknown[]).push(e); };
+    bus.on(name, record as never);
   }
   return { sim, W: (sim as unknown as { __world: World }).__world, bus, events };
 }
