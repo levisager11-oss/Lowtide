@@ -23,6 +23,8 @@ const LUMP_SHARES = [0.3, 0.24, 0.12, 0.12, 0.22];
 /** Share of a fallen lump that breaks up into silt at once when it falls into water this deep (m) or deeper. */
 const LUMP_BREAK = 0.4;
 const LUMP_BREAK_DEPTH = 0.08;
+/** A face soaked from below (no water at its foot) keeps this share of its height when it gives way. */
+const DRY_FALL_KEEP = 0.4;
 
 /** One round of sliding for every cell on the list. */
 export function slumpStep(W: World): void {
@@ -224,9 +226,20 @@ export function processCollapses(W: World): void {
       const dep = water[nb];
       if (dep > bestDepth && ground[nb] < ground[c]) { bestDepth = dep; best = nb; dir = d; }
     }
+    // No water right now (it was soaked from below): lean over the lowest soaked neighbour instead.
+    let dryFall = false;
+    if (best < 0) {
+      let low = ground[c] - FACE_MIN;
+      for (let d = 0; d < 4; d++) {
+        const nb = d === 0 ? c - 1 : d === 1 ? c + 1 : d === 2 ? c - N : c + N;
+        if (ground[nb] < low && moist[nb] > 0.95) { low = ground[nb]; best = nb; dir = d; }
+      }
+      dryFall = true;
+    }
     if (best < 0) continue;
     const gn = ground[best];
-    const waterline = gn + water[best];
+    // With water at the foot, everything above the waterline goes; soaked from below, the lower part stays.
+    const waterline = dryFall ? gn + DRY_FALL_KEEP * (ground[c] - gn) : gn + water[best];
     const tgt = Math.max(W.bed[c], gn + 0.015, Math.min(ground[c], waterline));
     const drop = ground[c] - tgt;
     if (drop < 0.01) continue;
