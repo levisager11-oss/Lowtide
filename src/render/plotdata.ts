@@ -65,19 +65,22 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
   let tilesVersion = 0;
   let tileQ = 1;
   function tileStepOf(tx: number, ty: number): number {
+    // How far the sand bends (the second difference along x and z, m per cell²): a straight slope
+    // needs no vertices, a step or an edge needs them all. A quad n cells wide misses a bend c by
+    // about c n² / 8; the coarse steps stay within a few mm.
     const g = f.ground, b = f.base, p = f.pack;
     const M = 2;   // margin (cells): the vertex snapping looks a cell or two out
-    const i0 = Math.max(0, tx * TILE_CELLS - M), i1 = Math.min(N - 2, (tx + 1) * TILE_CELLS - 1 + M);
-    const j0 = Math.max(0, ty * TILE_CELLS - M), j1 = Math.min(N - 2, (ty + 1) * TILE_CELLS - 1 + M);
+    const i0 = Math.max(1, tx * TILE_CELLS - M), i1 = Math.min(N - 2, (tx + 1) * TILE_CELLS - 1 + M);
+    const j0 = Math.max(1, ty * TILE_CELLS - M), j1 = Math.min(N - 2, (ty + 1) * TILE_CELLS - 1 + M);
     let need = 16;
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
-        const k = j * N + i;
-        const d = Math.max(Math.abs(g[k + 1] - g[k]), Math.abs(g[k + N] - g[k]));
-        const built = Math.abs(g[k] - b[k]);
-        if (d > 0.012 || (p[k] > 0.3 && d > 0.004)) return 1;
-        if (d > 0.004 || built > 0.004) need = Math.min(need, 2);
-        else if (d > 0.0015 || built > 0.001) need = Math.min(need, 4);
+        const k = j * N + i, gk = 2 * g[k];
+        const c = Math.max(Math.abs(g[k + 1] + g[k - 1] - gk), Math.abs(g[k + N] + g[k - N] - gk));
+        if (c > 0.016 || (p[k] > 0.3 && c > 0.006)) return 1;
+        // (Untouched sand, the sea bed's ripples included, never needs more than a vertex per 8 cm.)
+        if (c > 0.004 && Math.abs(g[k] - b[k]) > 0.002) need = Math.min(need, 2);
+        else if (c > 0.00025) need = Math.min(need, 4);
       }
     }
     if (need === 2 && tileQ === 2) need = 1;
@@ -262,7 +265,7 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
     dispose() {
       heightTex.dispose(); surfaceTex.dispose(); waterTex.dispose(); siltTex.dispose();
       shadeRT.dispose(); shadeMat.dispose(); quad.geometry.dispose();
-      smoothRT.dispose(); smoothMat.dispose();
+      smoothRT.dispose(); smoothMat.dispose(); tilesTex.dispose();
     },
   };
 }

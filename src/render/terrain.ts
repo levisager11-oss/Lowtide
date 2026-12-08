@@ -3,13 +3,14 @@
 // the far sea. Geometry only depends on the beach and the quality; everything that moves lives
 // in textures and uniforms.
 import * as THREE from "three";
-import { HALF, SIZE } from "../core/constants";
+import { HALF, N, SIZE } from "../core/constants";
 import { beachProfile } from "../core/beachProfile";
 import type { BeachId } from "../core/catalog";
 import type { Shared } from "./uniforms";
 import { qualityDefines } from "./uniforms";
 import { beachFragment, beachVertex, plotFragment, plotVertex } from "./shaders/sand";
 import { plotWaterFragment, plotWaterVertex, seaFragment, seaVertex } from "./shaders/water";
+import { TILE_CELLS } from "./shaders/common";
 
 /** How far the beach reaches around the plot (m). */
 export const BEACH_X = 64;
@@ -143,6 +144,8 @@ export interface Terrain {
   sea: THREE.Mesh;
   /** Rebuild geometry for a beach and a quality (0..2). */
   build(beach: BeachId, q: number): void;
+  /** Redraw the plot's mesh at the given step per tile (plotdata.ts) if the version moved. */
+  setTiles(tiles: Float32Array, version: number): void;
   dispose(): void;
 }
 
@@ -171,22 +174,51 @@ export function createTerrain(u: Shared): Terrain {
   group.add(plot, beach, sea, water);
 
   let built = "";
+  const FINE_M = N * 2;   // fine grid segments a side
+  const TF = TILE_CELLS * 2;   // fine segments per tile
+  let fine: THREE.BufferGeometry | null = null;
+  let tilesBuilt = -1;
   return {
     group, plot, beach, water, sea,
+    setTiles(tiles, version) {
+      if (!fine || version === tilesBuilt) return;
+      tilesBuilt = version;
+      const idx = fine.index!;
+      const arr = idx.array as Uint32Array;
+      const V = FINE_M + 1;
+      const T = FINE_M / TF;
+      let n = 0;
+      for (let ty = 0; ty < T; ty++) for (let tx = 0; tx < T; tx++) {
+        const s = Math.max(1, Math.min(TF, tiles[ty * T + tx] | 0));
+        for (let j = ty * TF; j < (ty + 1) * TF; j += s) for (let i = tx * TF; i < (tx + 1) * TF; i += s) {
+          const a = j * V + i, b = a + s, c = a + s * V, d = c + s;
+          arr[n++] = a; arr[n++] = c; arr[n++] = b;
+          arr[n++] = b; arr[n++] = c; arr[n++] = d;
+        }
+      }
+      idx.clearUpdateRanges();
+      idx.addUpdateRange(0, n);
+      idx.needsUpdate = true;
+      fine.setDrawRange(0, n);
+    },
     build(id, q) {
       const key = id + q;
       if (key === built) return;
       const qualityChanged = built.slice(-1) !== String(q);
       built = key;
-      // The plot's mesh: the 4 cm grid itself on medium (the fragment shader takes its normal from
-      // the smoothed ground, so shapes stay round), finer on high for crisper silhouettes, half on low.
-      const M = q === 0 ? 128 : q === 1 ? 256 : 512;
+      // The plot's mesh: one fine grid (two vertices per cell) on every level, drawn tile by tile at
+      // the density each tile's sand needs (setTiles). Built once; only its index list changes.
       const MW = q === 0 ? 128 : 256;
       const t0 = performance.now();
-      plot.geometry.dispose(); plot.geometry = plotGeometry(M);
-      // The beach joins the plot's edge at every other vertex there (the edge is untouched sand,
-      // smooth enough that the seams never show) to keep its triangle count down.
-      beach.geometry.dispose(); beach.geometry = beachGeometry(id, q === 0 ? M : M / 2, q === 0);
+      if (!fine) {
+        fine = plotGeometry(FINE_M);
+        fine.setIndex(new THREE.BufferAttribute(new Uint32Array(FINE_M * FINE_M * 6), 1));
+        fine.setDrawRange(0, 0);
+        plot.geometry.dispose(); plot.geometry = fine;
+        tilesBuilt = -1;
+      }
+      // The beach joins the plot's edge every 8 cm (the plot's edge tiles are never coarser).
+      beach.geometry.dispose(); beach.geometry = beachGeometry(id, FINE_M / 4, q === 0);
       water.geometry.dispose(); water.geometry = plotGeometry(MW);
       waterU.uGridStep.value = SIZE / MW;
       sea.geometry.dispose(); sea.geometry = seaGeometry(id, q === 0);
@@ -197,6 +229,7 @@ export function createTerrain(u: Shared): Terrain {
     },
     dispose() {
       for (const m of [plot, beach, water, sea]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+      fine = null;
     },
   };
 }

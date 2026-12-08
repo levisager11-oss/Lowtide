@@ -574,6 +574,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
 
       if (first && sim.beach && sim.beach !== beach) setBeach(sim.beach);
       plotData.sync(first, q === 0 ? 2 : 1);
+      terrain.setTiles(plotData.tiles, plotData.tilesVersion);
       first = false;
       applyLight();
       updateSea(dt);
@@ -665,7 +666,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   // For the dev harness and tinkering in the console (not part of the contract).
   Object.defineProperty(renderer, "__debug", {
     value: {
-      rig, u, scene, camera, gl,
+      rig, u, scene, camera, gl, plotData,
       info: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, programs: gl.info.programs?.length ?? 0, quality }),
     },
   });
