@@ -78,12 +78,12 @@ export const DRESSINGS: Record<BeachId, Dressing> = {
     grass: { base: C(0x6f8f3c), tip: C(0xe2d690), density: 1, height: 0.75 },
     bloom: 1,
     species: [
-      { kind: "cushion", leaf: C(0x5f8a3e), tints: [PINK, ROSE, WHITE], weight: 1.2, size: [0.32, 0.5] },
-      { kind: "spike", leaf: C(0x5a8a40), tints: [PURPLE, LAV, PINK, WHITE], weight: 0.9, size: [0.45, 0.75] },
-      { kind: "daisy", leaf: C(0x5f9440), tints: [WHITE, WHITE, YELLOW], weight: 1.0, size: [0.7, 1.0] },
-      { kind: "creeper", leaf: C(0x6c9a48), tints: [MAG, PINK, YELLOW], weight: 0.9, size: [0.8, 1.2] },
-      { kind: "shrub", leaf: C(0x6f8f4a), tints: [YELLOW, GOLD], weight: 0.45, size: [0.45, 0.8] },
-      { kind: "rosette", leaf: C(0x7aa86a), tints: [C(0xd8707a), C(0xe8c060)], weight: 0.3, size: [0.25, 0.4] },
+      { kind: "cushion", leaf: C(0x5f8a3e), tints: [PINK, ROSE, WHITE], weight: 1.2, size: [0.45, 0.75] },
+      { kind: "spike", leaf: C(0x5a8a40), tints: [PURPLE, LAV, PINK, WHITE], weight: 0.9, size: [0.55, 0.9] },
+      { kind: "daisy", leaf: C(0x5f9440), tints: [WHITE, WHITE, YELLOW], weight: 1.0, size: [1.0, 1.5] },
+      { kind: "creeper", leaf: C(0x6c9a48), tints: [MAG, PINK, YELLOW], weight: 0.9, size: [1.2, 1.8] },
+      { kind: "shrub", leaf: C(0x6f8f4a), tints: [YELLOW, GOLD], weight: 0.45, size: [0.45, 0.80] },
+      { kind: "rosette", leaf: C(0x7aa86a), tints: [C(0xd8707a), C(0xe8c060)], weight: 0.3, size: [0.25, 0.40] },
     ],
     trees: [
       { kind: "pine", leaf: C(0x3a6e3c), spots: [[-16, -15, 7.5], [-22, -12, 9], [14, -17, 8], [22, -13, 9.5], [-9, -21, 7], [6, -24, 8.5], [30, -20, 10], [-30, -19, 9], [-38, -10, 8]] },
@@ -113,12 +113,12 @@ export const DRESSINGS: Record<BeachId, Dressing> = {
     grass: { base: C(0x4f8a34), tip: C(0xb9cf72), density: 0.5, height: 0.55 },
     bloom: 1.1,
     species: [
-      { kind: "broadleaf", leaf: C(0x3f9a3c), tints: [C(0xffffff)], weight: 0.8, size: [0.9, 1.4] },
-      { kind: "berryshrub", leaf: C(0x3f8a3a), tints: [RED, C(0xff5a80), ORANGE, YELLOW], weight: 1.0, size: [0.6, 1.0] },
-      { kind: "creeper", leaf: C(0x4f9a40), tints: [C(0xd060c0), MAG, C(0xff8ad0)], weight: 1.2, size: [0.9, 1.4] },
-      { kind: "rosette", leaf: C(0x6aa880), tints: [C(0xf0e070), C(0xe87050)], weight: 0.6, size: [0.35, 0.6] },
-      { kind: "fern", leaf: C(0x4fa040), tints: [C(0xffffff)], weight: 0.5, size: [0.6, 0.9] },
-      { kind: "daisy", leaf: C(0x4f9440), tints: [YELLOW, ORANGE, WHITE], weight: 0.6, size: [0.7, 1.0] },
+      { kind: "broadleaf", leaf: C(0x3f9a3c), tints: [C(0xffffff)], weight: 0.8, size: [0.90, 1.40] },
+      { kind: "berryshrub", leaf: C(0x3f8a3a), tints: [RED, C(0xff5a80), ORANGE, YELLOW], weight: 1.0, size: [0.60, 1.00] },
+      { kind: "creeper", leaf: C(0x4f9a40), tints: [C(0xd060c0), MAG, C(0xff8ad0)], weight: 1.2, size: [1.26, 1.96] },
+      { kind: "rosette", leaf: C(0x6aa880), tints: [C(0xf0e070), C(0xe87050)], weight: 0.6, size: [0.35, 0.60] },
+      { kind: "fern", leaf: C(0x4fa040), tints: [C(0xffffff)], weight: 0.5, size: [0.60, 0.90] },
+      { kind: "daisy", leaf: C(0x4f9440), tints: [YELLOW, ORANGE, WHITE], weight: 0.6, size: [0.98, 1.40] },
     ],
     trees: [
       { kind: "palm", leaf: C(0x4f9a38), spots: [[-7.6, -3.4, 7.2], [9.2, -6.2, 8.4], [-12.5, -9.5, 9], [14, -11, 7.6], [-24, -14, 8.5], [27, -16, 9.5], [-36, -8, 8], [39, -10, 7], [-18, -20, 10], [20, -24, 9]] },
@@ -149,11 +149,11 @@ export const DRESSINGS: Record<BeachId, Dressing> = {
     grass: { base: C(0x6a7a40), tip: C(0xd0c890), density: 1.2, height: 0.7 },
     bloom: 0.9,
     species: [
-      { kind: "cushion", leaf: C(0x5a6e40), tints: [C(0xb05ab0), C(0xc878c8), C(0x9a4aa0)], weight: 1.6, size: [0.4, 0.65] },   // heather
-      { kind: "cushion", leaf: C(0x5a7e48), tints: [PINK, ROSE, WHITE], weight: 0.7, size: [0.3, 0.45] },                      // thrift
-      { kind: "spike", leaf: C(0x5a7a48), tints: [C(0x7a6ad8), C(0xd070c0)], weight: 0.5, size: [0.4, 0.65] },
-      { kind: "daisy", leaf: C(0x5a8440), tints: [WHITE, WHITE, YELLOW], weight: 0.6, size: [0.6, 0.9] },
-      { kind: "shrub", leaf: C(0x5a7038), tints: [YELLOW, GOLD], weight: 0.6, size: [0.5, 0.85] },                             // gorse
+      { kind: "cushion", leaf: C(0x5a6e40), tints: [C(0xb05ab0), C(0xc878c8), C(0x9a4aa0)], weight: 1.6, size: [0.56, 0.91] },   // heather
+      { kind: "cushion", leaf: C(0x5a7e48), tints: [PINK, ROSE, WHITE], weight: 0.7, size: [0.42, 0.63] },                      // thrift
+      { kind: "spike", leaf: C(0x5a7a48), tints: [C(0x7a6ad8), C(0xd070c0)], weight: 0.5, size: [0.46, 0.75] },
+      { kind: "daisy", leaf: C(0x5a8440), tints: [WHITE, WHITE, YELLOW], weight: 0.6, size: [0.84, 1.26] },
+      { kind: "shrub", leaf: C(0x5a7038), tints: [YELLOW, GOLD], weight: 0.6, size: [0.50, 0.85] },                             // gorse
     ],
     trees: [
       { kind: "birch", leaf: C(0x88b050), spots: [[-15, -14, 7], [-19, -18, 8.5], [13, -16, 7.5], [19, -12, 6.5], [-26, -12, 8], [26, -20, 9], [5, -22, 7], [-8, -24, 8]] },
@@ -184,11 +184,11 @@ export const DRESSINGS: Record<BeachId, Dressing> = {
     grass: { base: C(0x4a6450), tip: C(0xb0c0a8), density: 0.9, height: 0.7 },
     bloom: 1.0,
     species: [
-      { kind: "shrub", leaf: C(0x9ab0b0), tints: [C(0xf0f0ff), C(0xd8d0ff)], weight: 1.1, size: [0.5, 0.85] },                  // silver shrubs
-      { kind: "reed", leaf: C(0x6a8070), tints: [C(0x8a6a50)], weight: 0.8, size: [0.8, 1.2] },
-      { kind: "daisy", leaf: C(0x5a7a68), tints: [C(0xf8f8ff), C(0xfff0b0), C(0xe0e8ff)], weight: 1.0, size: [0.7, 1.0] },
+      { kind: "shrub", leaf: C(0x9ab0b0), tints: [C(0xf0f0ff), C(0xd8d0ff)], weight: 1.1, size: [0.50, 0.85] },                  // silver shrubs
+      { kind: "reed", leaf: C(0x6a8070), tints: [C(0x8a6a50)], weight: 0.8, size: [0.80, 1.20] },
+      { kind: "daisy", leaf: C(0x5a7a68), tints: [C(0xf8f8ff), C(0xfff0b0), C(0xe0e8ff)], weight: 1.0, size: [0.98, 1.40] },
       { kind: "spike", leaf: C(0x5a7a68), tints: [C(0xd0c8ff), C(0xffffff), C(0xb8d0ff)], weight: 0.8, size: [0.45, 0.75] },
-      { kind: "cushion", leaf: C(0x5a7a6a), tints: [C(0xe8e0ff), C(0xffd8f0), C(0xffffff)], weight: 0.8, size: [0.3, 0.5] },
+      { kind: "cushion", leaf: C(0x5a7a6a), tints: [C(0xe8e0ff), C(0xffd8f0), C(0xffffff)], weight: 0.8, size: [0.42, 0.70] },
     ],
     trees: [
       { kind: "pine", leaf: C(0x3a5a50), spots: [[-17, -16, 8], [-24, -11, 9.5], [15, -17, 8.5], [24, -14, 9], [-7, -24, 8], [8, -25, 9], [33, -20, 10], [-33, -20, 10]] },
@@ -218,10 +218,10 @@ export const DRESSINGS: Record<BeachId, Dressing> = {
     grass: { base: C(0x5a6a34), tip: C(0xc8b070), density: 0.45, height: 0.55 },
     bloom: 0.55,
     species: [
-      { kind: "fern", leaf: C(0x5a9a3a), tints: [C(0xffffff)], weight: 1.4, size: [0.6, 1.0] },
-      { kind: "shrub", leaf: C(0xa83a2a), tints: [C(0xff8a30), C(0xffc040)], weight: 1.0, size: [0.5, 0.9] },                   // red-leaved
-      { kind: "rosette", leaf: C(0x6a9a70), tints: [C(0xff6a40), C(0xffb040)], weight: 0.7, size: [0.3, 0.5] },
-      { kind: "creeper", leaf: C(0x7a9a40), tints: [C(0xff5a3a), C(0xffa030)], weight: 0.6, size: [0.8, 1.2] },
+      { kind: "fern", leaf: C(0x5a9a3a), tints: [C(0xffffff)], weight: 1.4, size: [0.60, 1.00] },
+      { kind: "shrub", leaf: C(0xa83a2a), tints: [C(0xff8a30), C(0xffc040)], weight: 1.0, size: [0.50, 0.90] },                   // red-leaved
+      { kind: "rosette", leaf: C(0x6a9a70), tints: [C(0xff6a40), C(0xffb040)], weight: 0.7, size: [0.30, 0.50] },
+      { kind: "creeper", leaf: C(0x7a9a40), tints: [C(0xff5a3a), C(0xffa030)], weight: 0.6, size: [1.12, 1.68] },
     ],
     trees: [
       { kind: "bush", leaf: C(0xb8402a), spots: [[-11, -8.5, 1.2], [12, -10, 1.4], [-16, -13, 1.3], [17, -7, 1.0]], flowers: C(0xffb040) },

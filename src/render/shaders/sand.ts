@@ -298,12 +298,14 @@ vec3 shadeSand(Sand s) {
   vec3 direct = uSunColor * diff * vis * aoD;
   float up = Nb.y * 0.5 + 0.5;
   // Bounce: light the sunlit beach throws back up, strongest on faces turned down and sideways.
-  vec3 bounce = uBounce * dot(uSunColor, vec3(0.3333)) * max(L.y, 0.05) * 0.55;
+  vec3 bounce = uBounce * dot(uSunColor, vec3(0.3333)) * max(L.y, 0.05) * 0.75;
   vec3 sky = uAmbient * (0.55 + 0.45 * up);
-  vec3 amb = (sky + bounce * (1.0 - up) * 1.6) * (ao * ao * 0.7 + ao * 0.3);
+  vec3 amb = (sky + bounce * (1.0 - up) * 1.6) * mix(0.3, 1.0, ao * ao * 0.6 + ao * 0.4);
   // In the shade the sky's blue lifts the colour: cool, never black.
   vec3 col = albedo * (direct + amb);
   col += albedo * pointLights(pos, Nb) * (0.4 + 0.6 * ao);
+  // Shade stays cool: a breath of the sky's blue where the sun doesn't reach.
+  col += uAmbient * (1.0 - diff * vis) * 0.045 * mix(0.5, 1.0, ao);
 
   // ---- Underwater: the caustic net from the rippled surface.
   if (s.depth > 0.0004) {
@@ -328,7 +330,9 @@ vec3 shadeSand(Sand s) {
   vec3 R = reflect(-V, Nw);
   R.y = abs(R.y);
   vec3 env = skyBase(R);
-  col = mix(col, env * mix(1.0, ao, 0.5), F * gloss * 0.9);
+  // (The reflection keeps some of the sand's own colour: wet sand reads rich, never grey.)
+  vec3 envT = env * mix(vec3(1.0), albedo / max(dot(albedo, vec3(0.333)), 0.05), 0.35);
+  col = mix(col, envT * mix(1.0, ao, 0.5), F * gloss * 0.6);
   float rough = mix(0.55, mix(0.16, 0.05, film), max(soak, film));
   vec3 H = normalize(V + L);
   float Fs = 0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0);
@@ -344,7 +348,9 @@ vec3 shadeSand(Sand s) {
     vec3 T = exp(-uAbsorb * path);
     vec3 light = uSunColor * max(L.y, 0.1) * 0.35 + uAmbient * 0.75;
     vec3 tint = waterTint(s.depth);
-    col = col * T * mix(vec3(1.0), tint * 1.5, smoothstep(0.0, 0.1, s.depth) * 0.5) + tint * light * (1.0 - T) * 1.2;
+    // The water's own colour fills in what was absorbed (a grey amount: the tint carries the hue).
+    float fillK = 1.0 - dot(T, vec3(0.3333));
+    col = col * T * mix(vec3(1.0), tint * 1.4, smoothstep(0.0, 0.1, s.depth) * 0.5) + tint * light * fillK * 1.3;
   }
 
   // ---- Foam left on the sand the water just ran off, and the night sea's blue glow.

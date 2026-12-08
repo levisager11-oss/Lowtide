@@ -68,8 +68,7 @@ export function createWorld(u: Shared): World {
   const group = new THREE.Group();
   group.name = "lowtide-world";
   const mats = createSceneryMaterials(u);
-  const lavaMat = mats.glow.clone();
-  lavaMat.uniforms = { ...mats.glow.uniforms, uEmissive: { value: 2.2 } };
+  const lavaMat = new THREE.ShaderMaterial({ vertexShader: mats.glow.vertexShader, fragmentShader: mats.glow.fragmentShader, defines: { ...mats.glow.defines }, uniforms: { ...mats.glow.uniforms, uEmissive: { value: 2.2 } } });
   const smokeU = { uTime: u.uTime, uWind: u.uWind, uColor: { value: new THREE.Color(0x4a4040) }, uLit: { value: new THREE.Color(0xa08070) } };
   const smokeMat = new THREE.ShaderMaterial({
     vertexShader: smokeVertex, fragmentShader: smokeFragment, uniforms: smokeU, transparent: true, depthWrite: false,

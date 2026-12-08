@@ -41,7 +41,7 @@ export function grassTuft(g: Geo, r: R, base: RGB, tip: RGB, blades = 11, dry: R
     const h = 0.6 + r() * 0.45;
     const isDry = r() < 0.12;
     const b0 = vary(isDry ? mix(base, dry, 0.6) : base, r(), 0.15), t0 = vary(isDry ? dry : tip, r(), 0.12);
-    blade(g, V3(dir.x * 0.03, 0, dir.z * 0.03), dir, h, 0.018 + r() * 0.01, out, b0, t0, 0.55, 1, 3);
+    blade(g, V3(dir.x * 0.03, 0, dir.z * 0.03), dir, h, 0.03 + r() * 0.012, out, b0, t0, 0.55, 1, 3);
   }
 }
 
@@ -55,8 +55,8 @@ export function seaGrass(g: Geo, r: R, base: RGB, tip: RGB, blades = 8): void {
 }
 
 /** A cushion of leaves dotted with round flower heads (sea pinks, heather, thrift). */
-export function cushion(g: Geo, r: R, leaf: RGB, heads: number, headSize = 0.07, stem = 0.12): void {
-  const dome = new THREE.IcosahedronGeometry(0.5, 1);
+export function cushion(g: Geo, r: R, leaf: RGB, heads: number, headSize = 0.09, stem = 0.12): void {
+  const dome = new THREE.IcosahedronGeometry(0.5, 0);
   const p = dome.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i);
@@ -91,7 +91,7 @@ export function spikes(g: Geo, r: R, leaf: RGB, stems = 3, florets = 6): void {
       const fy = h * t;
       const fx = x + lean.x * t * t, fz = z + lean.z * t * t;
       const size = 0.06 * (1.15 - t * 0.7);
-      const o = new THREE.ConeGeometry(size, size * 1.5, 5, 1);
+      const o = new THREE.ConeGeometry(size, size * 1.5, 4, 1, true);
       g.add(o, { m: M(fx, fy, fz, Math.PI, f * 1.1, 0), color: (lp) => (lp.y < 0 ? [1, 1, 1] : [0.78, 0.74, 0.8]), mat: [t, 0.6, 1, 0.9], flat: true });
     }
   }
@@ -127,7 +127,7 @@ export function daisies(g: Geo, r: R, leaf: RGB, heads = 6, centre: RGB = C(0xf2
       put(Math.cos(a2) * R0 * 0.5, 0.004, Math.sin(a2) * R0 * 0.5, [1, 1, 1], [1, 0.6, 1, 1]);
     }
     g.tris(pts, cols, mats);
-    const c = new THREE.ConeGeometry(R0 * 0.38, R0 * 0.3, 6, 1);
+    const c = new THREE.ConeGeometry(R0 * 0.38, R0 * 0.3, 5, 1, true);
     const m = new THREE.Matrix4().makeTranslation(0, 0.012, 0).premultiply(tilt).premultiply(new THREE.Matrix4().makeTranslation(hx, h, hz));
     g.add(c, { m, color: centre, mat: [1, 0.3, 0, 1], flat: true });
   }
@@ -335,7 +335,7 @@ export function branchCoral(g: Geo, r: R, depth = 3): void {
 
 /** A round lumpy coral head with grooves (brain coral) or knobs. */
 export function headCoral(g: Geo, r: R): void {
-  const b = new THREE.IcosahedronGeometry(0.5, 2);
+  const b = new THREE.IcosahedronGeometry(0.5, 1);
   const p = b.attributes.position;
   const ph = r() * 10;
   for (let i = 0; i < p.count; i++) {
@@ -469,7 +469,7 @@ export function starfish(g: Geo, r: R): void {
 
 /** A smooth pebble or cobble (flat-shaded low poly). Optional mossy top. */
 export function pebble(g: Geo, r: R, moss?: RGB): void {
-  const b = new THREE.IcosahedronGeometry(0.5, 1);
+  const b = new THREE.IcosahedronGeometry(0.5, 0);
   const p = b.attributes.position;
   const sx = 0.8 + r() * 0.4, sz = 0.8 + r() * 0.4;
   for (let i = 0; i < p.count; i++) {

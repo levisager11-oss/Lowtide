@@ -6,6 +6,7 @@
 //   level=<sea level m>   time=<seconds of scripted sea>   freeze=1 (stop time: repeatable screenshots)
 //   waves=<seconds between waves, 0 none>   power=<wave power>   mode=play|visit|photo|title
 //   cursor=brush|mold|none   ui=0 (hide the panel)   real=1 (use src/sim's createSim)
+//   things=1 (lanterns and torches round the castle)
 import { createBus } from "../src/core/bus";
 import { BEACHES, type BeachId } from "../src/core/catalog";
 import type { CameraMode, Quality, Renderer, Sim } from "../src/core/contracts";
@@ -39,6 +40,12 @@ if (fake) {
   if (qs.has("time")) fake.setTime(num("time", 0));
 }
 
+// things=1: lanterns and torches round the castle (to see the warm lights at dusk and night).
+if (qs.get("things") === "1") {
+  for (const [kind, x, z] of [["torch", -1.6, 0.2], ["torch", 1.6, 0.2], ["lantern", -0.4, 0.5], ["lantern", 2.6, -2.8], ["lantern", -2.7, -0.6]] as const) {
+    try { sim.addThing({ kind, x, z }); } catch (e) { console.warn(e); }
+  }
+}
 const r: Renderer = createRenderer(canvas, sim, bus);
 const dbg = (r as unknown as { __debug: any }).__debug;
 r.setBeach(beach);

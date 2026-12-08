@@ -13,35 +13,35 @@ type Model = (variant: number) => THREE.Object3D;
  * spread: opening angle (rad). dome: height. ribs: how many.
  */
 function fan(radius: number, spread: number, dome: number, ribs: number, ribDepth: number, scallop: number): THREE.BufferGeometry {
-  return surface(48, 18, (u, v) => {
+  return surface(64, 16, (u, v) => {
     const a = (u - 0.5) * spread;
-    const rib = Math.pow(Math.abs(Math.cos((a / spread) * ribs * Math.PI)), 0.6);
-    const r = radius * v * (1 + scallop * rib * v);
-    const y = dome * Math.pow(Math.sin(Math.PI * Math.min(v, 1) * 0.92), 0.7) * (1 - 0.35 * Math.abs(a) / spread) + ribDepth * rib * v;
+    const rib = Math.pow(Math.abs(Math.cos((a / spread) * ribs * Math.PI)), 0.5);
+    const r = radius * (0.06 + 0.94 * v) * (1 + scallop * rib * v * v);
+    const y = dome * Math.pow(Math.sin(Math.PI * Math.min(v, 1) * 0.92), 0.6) * (1 - 0.45 * Math.pow(Math.abs(a) / (spread / 2), 2)) + ribDepth * rib * Math.sqrt(v);
     return [Math.sin(a) * r, y, Math.cos(a) * r - radius * 0.45];
   });
 }
 
 const scallop: Model = (variant) => {
   const b = new Builder();
-  const g = fan(0.06, 2.2, 0.016, 9, 0.0022, 0.018);
-  const bands = [rgb(0xf3a35d), rgb(0xe9714a), rgb(0xf7d3a4)];
-  const cream = rgb(0xfbe9d0);
+  const g = fan(0.062, 2.0, 0.018, 9, 0.0026, 0.022);
+  const bands = [[rgb(0xff8a3a), rgb(0xffd9a0)], [rgb(0xe8484a), rgb(0xffc0a8)], [rgb(0xf4b02a), rgb(0xfff0c8)]][variant % 3];
   paint(g, (x, y, z) => {
-    const r = Math.hypot(x, z + 0.027) / 0.06;
-    const a = Math.atan2(x, z + 0.027);
-    const band = Math.sin(r * 22 + noise3(x * 60, 0, z * 60) * 1.5);
-    let c = mix(bands[(variant % 3)], bands[(variant + 1) % 3], sat(band * 0.5 + 0.5) * 0.8);
-    // Ribs catch the light paler; the hinge end is paler too.
-    c = mix(c, cream, sat(Math.cos((a / 2.2) * 9 * Math.PI)) * 0.25 + (1 - r) * 0.35);
+    const r = Math.hypot(x, z + 0.028) / 0.062;
+    const a = Math.atan2(x, z + 0.028);
+    // Bold growth bands, ribs catching the light paler, a pale hinge.
+    const band = Math.sin(r * 18 + noise3(x * 40, 0, z * 40) * 1.2);
+    let c = mix(bands[0], bands[1], sstep(-0.2, 0.4, band) * 0.75);
+    const rib = Math.pow(Math.abs(Math.cos((a / 2.0) * 9 * Math.PI)), 0.8);
+    c = mix(c, bands[1], rib * 0.25 + sat(1 - r * 2.2) * 0.6);
     return c;
   });
-  b.add(g, "satin");
+  b.add(g, "gloss");
   // The two little "ears" at the hinge.
   for (const s of [-1, 1]) {
-    const e = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(s * 0.017, -0.002), new THREE.Vector2(s * 0.016, 0.012), new THREE.Vector2(0, 0.014)]);
-    const eg = tf(extrude(e, 0.002, 0.0008, 2), [0, 0.003, -0.024], [-Math.PI / 2, 0, 0]);
-    b.add(paint(eg, () => shade(bands[variant % 3], 0.9)), "satin");
+    const e = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(s * 0.012, -0.001), new THREE.Vector2(s * 0.011, 0.008), new THREE.Vector2(0, 0.01)]);
+    const eg = tf(extrude(e, 0.0025, 0.0008, 2), [0, 0.002, -0.026], [-Math.PI / 2, 0, 0]);
+    b.add(paint(eg, () => bands[1]), "satin");
   }
   return b.done("scallop");
 };
@@ -238,32 +238,40 @@ const sandDollar: Model = () => {
 };
 
 const starfish: Model = (variant) => {
+  // A chunky toy starfish: five plump rounded arms, a raised middle, cream bumps along each arm.
   const b = new Builder();
-  const R = 0.09, r0 = 0.03;
-  const pts: THREE.Vector2[] = [];
-  for (let i = 0; i < 100; i++) {
-    const a = (i / 100) * Math.PI * 2;
-    const k = Math.pow(Math.abs(Math.cos(a * 2.5)), 1.6);
-    const wob = 1 + 0.06 * Math.sin(a * 7 + variant);
-    pts.push(new THREE.Vector2(Math.sin(a) * (r0 + (R - r0) * k) * wob, Math.cos(a) * (r0 + (R - r0) * k) * wob));
-  }
-  const g = extrude(new THREE.Shape(pts), 0.004, 0.0045, 3);
-  tf(g, [0, 0, 0], [-Math.PI / 2, 0, 0]);
-  warp(g, (v) => {
-    const d = Math.hypot(v.x, v.z) / R;
-    v.y = v.y * (1.1 - 0.8 * d) + 0.005 * (1 - d) * (v.y > 0 ? 1 : 0);
-    // Arms curl a little, like a real one drying on the sand.
-    v.y += 0.006 * d * d * Math.sin(Math.atan2(v.x, v.z) * 2.5 + variant);
+  const R = 0.09, r0 = 0.026, H = 0.018;
+  const arm = (a: number) => Math.pow(0.5 + 0.5 * Math.cos(a * 5), 1.5);
+  const radius = (a: number) => (r0 + (R - r0) * arm(a)) * (1 + 0.04 * Math.sin(a * 3 + variant));
+  const top = surface(120, 9, (u, v) => {
+    const a = u * Math.PI * 2;
+    const rr = radius(a) * v;
+    const y = H * Math.sqrt(Math.max(0, 1 - v * v)) * (0.7 + 0.3 * (1 - (rr / R))) + 0.002;
+    // Arms curl up a little at the tips, like one drying in the sun.
+    const curl = 0.006 * Math.pow(rr / R, 3) * (1 + Math.sin(a * 2.5 + variant * 2));
+    return [Math.sin(a) * rr, y + curl, Math.cos(a) * rr];
   });
-  const orange = variant % 2 ? rgb(0xd8553a) : rgb(0xe98a3c), dot = rgb(0xf8d7a4), under = rgb(0xe9b98b);
-  paint(g, (x, y, z) => {
-    const n = noise3(x * 260, y * 260, z * 260);
-    let c = mix(orange, dot, sstep(0.68, 0.74, n));
-    c = mix(c, under, sstep(0.005, -0.002, y));
-    return shade(c, 0.9 + 0.2 * fbm3(x * 60, y * 60, z * 60));
+  const body = variant % 2 ? rgb(0xf0441e) : rgb(0xff8a24);
+  const tip = variant % 2 ? rgb(0xff9a5a) : rgb(0xffc45a);
+  const bump = rgb(0xfff0d0);
+  paint(top, (x, y, z) => {
+    const a = Math.atan2(x, z), rr = Math.hypot(x, z);
+    let c = mix(body, tip, sstep(0.45, 1, rr / R));
+    // Rows of cream bumps along each arm's ridge.
+    const ridge = arm(a);
+    const dots = Math.sin(rr * 380) * 0.5 + 0.5;
+    c = mix(c, bump, sstep(0.82, 0.95, ridge) * sstep(0.55, 0.85, dots) * sstep(0.02, 0.03, rr));
+    // A soft dark ring round the middle and lighter flanks.
+    c = mix(c, shade(body, 0.75), sstep(0.012, 0.0, Math.abs(rr - 0.016)) * 0.4);
+    return shade(c, 0.94 + 0.12 * fbm3(x * 80, y * 80, z * 80));
   });
-  tf(g, [0, 0.009, 0]);
-  b.add(fitTo(g, 0.18), "satin");
+  const under = surface(120, 2, (u, v) => {
+    const a = u * Math.PI * 2;
+    const rr = radius(a) * v;
+    return [Math.cos(a) * rr * 0 + Math.sin(a) * rr, 0.002 + 0.006 * Math.pow(rr / R, 3) * (1 + Math.sin(a * 2.5 + variant * 2)), Math.cos(a) * rr];
+  });
+  paint(under, () => rgb(0xf2c49a));
+  b.add(top, "satin").add(under, "matte");
   return b.done("starfish");
 };
 

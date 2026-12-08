@@ -70,21 +70,30 @@ void main() {
   vec2 w1 = 1.5 * f3 - 2.5 * f2 + 1.0;
   vec2 w2 = -1.5 * f3 + 2.0 * f2 + 0.5 * f;
   vec2 w3 = 0.5 * f3 - 0.5 * f2;
-  vec2 d0 = -1.5 * f2 + 2.0 * f - 0.5;
-  vec2 d1 = 4.5 * f2 - 5.0 * f;
-  vec2 d2 = -4.5 * f2 + 4.0 * f + 0.5;
-  vec2 d3 = 1.5 * f2 - f;
+  // The slope comes from a cubic B-spline instead: a little smoother, so a curved wall made of
+  // 4 cm cells shades as one round face instead of a row of flutes.
+  vec2 g1 = 1.0 - f;
+  vec2 d0 = -0.5 * g1 * g1;
+  vec2 d1 = 1.5 * f2 - 2.0 * f;
+  vec2 d2 = -1.5 * f2 + f + 0.5;
+  vec2 d3 = 0.5 * f2;
+  vec2 b0 = g1 * g1 * g1 / 6.0;
+  vec2 b1 = (3.0 * f3 - 6.0 * f2 + 4.0) / 6.0;
+  vec2 b2 = (-3.0 * f3 + 3.0 * f2 + 3.0 * f + 1.0) / 6.0;
+  vec2 b3 = f3 / 6.0;
   float h = 0.0; vec2 g = vec2(0.0);
   float lo = 1e9, hi = -1e9;
   for (int y = 0; y < 4; y++) {
     float wy = y == 0 ? w0.y : y == 1 ? w1.y : y == 2 ? w2.y : w3.y;
     float dy = y == 0 ? d0.y : y == 1 ? d1.y : y == 2 ? d2.y : d3.y;
+    float by = y == 0 ? b0.y : y == 1 ? b1.y : y == 2 ? b2.y : b3.y;
     for (int x = 0; x < 4; x++) {
       float wx = x == 0 ? w0.x : x == 1 ? w1.x : x == 2 ? w2.x : w3.x;
       float dx = x == 0 ? d0.x : x == 1 ? d1.x : x == 2 ? d2.x : d3.x;
+      float bx = x == 0 ? b0.x : x == 1 ? b1.x : x == 2 ? b2.x : b3.x;
       float v = hAt(b + ivec2(x - 1, y - 1));
       h += wx * wy * v;
-      g += vec2(dx * wy, wx * dy) * v;
+      g += vec2(dx * by, bx * dy) * v;
       if (x > 0 && x < 3 && y > 0 && y < 3) { lo = min(lo, v); hi = max(hi, v); }
     }
   }
@@ -92,8 +101,6 @@ void main() {
   float hc = clamp(h, lo, hi);
   if (hc != h) {
     // Where the curve would overshoot, flatten it out.
-    float k = clamp(abs(hc - h) / max(hi - lo, 1e-4) * 6.0, 0.0, 1.0);
-    g *= 1.0 - k;
     h = hc;
   }
   // Packed sand: a touch steeper slopes (crisper molds); loose sand stays soft.

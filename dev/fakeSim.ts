@@ -205,10 +205,11 @@ export function createFakeSim(beach0: BeachId = "dunes"): FakeSim {
   }
 
   const sea: SeaState = { level, target, swell, fronts };
+  const things: Thing[] = [];
   const sim: FakeSim = {
     fields: f,
     get sea() { sea.level = level; sea.target = target; sea.swell = swell; return sea; },
-    things: [] as Thing[],
+    things,
     get beach() { return beach; },
     get time() { return time; },
     get waterActive() { return true; },
@@ -233,7 +234,13 @@ export function createFakeSim(beach0: BeachId = "dunes"): FakeSim {
     stamp(_op: StampOp): StampResult { return { ok: true, used: 0 }; },
     beginStroke() { }, endStroke() { }, undo() { return false; }, redo() { return false; },
     canUndo: false, canRedo: false, clearHistory() { },
-    addThing(_s: ThingSpec) { return 0; }, removeThing() { }, moveThing() { }, thing() { return undefined; },
+    addThing(sp: ThingSpec) {
+      const id = things.length + 1;
+      things.push({ id, kind: sp.kind, variant: sp.variant ?? 0, x: sp.x, y: sim.groundAt(sp.x, sp.z), z: sp.z, rot: sp.rot ?? 0, scale: sp.scale ?? 1, tilt: 0, tiltDir: 0, state: "ok", integrity: 1 });
+      return id;
+    },
+    removeThing(id) { const i = things.findIndex((t) => t.id === id); if (i >= 0) things.splice(i, 1); },
+    moveThing() { }, thing(id) { return things.find((t) => t.id === id); },
     groundAt(x, z) {
       const ci = (x + HALF) / CELL - 0.5, cj = (z + HALF) / CELL - 0.5;
       if (ci < 0 || cj < 0 || ci > N - 1 || cj > N - 1) return beachProfile(beach, x, z);

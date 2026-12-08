@@ -179,9 +179,10 @@ export function createProps(ctx: RenderCtx): PropSystem {
     }
     if (L.glint) {
       // A twinkle every few seconds: legendary finds glint more often.
-      const ph = (time * (0.35 + L.glintBase * 0.25) + L.seed * 7) % 1;
-      const k = ph < 0.18 ? Math.sin((ph / 0.18) * Math.PI) : 0;
-      const s = (0.03 + 0.035 * k) * (L.glintBase || 0.5) * (0.35 + 0.65 * k);
+      const ph = (time * (0.22 + L.glintBase * 0.12) + L.seed * 7) % 1;
+      const k = ph < 0.14 ? Math.sin((ph / 0.14) * Math.PI) : 0;
+      // A small, brief twinkle: it should hint, not hide the find.
+      const s = 0.03 * k * (L.glintBase || 0.5);
       L.glint.scale.set(s, s, 1);
       L.glint.material.rotation = time * 0.5;
       L.glint.visible = s > 0.002;

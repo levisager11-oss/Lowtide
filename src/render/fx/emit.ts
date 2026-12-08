@@ -15,6 +15,8 @@ export interface Emitter {
   floor(x: number, z: number): number;
 }
 
+const WHITE = new THREE.Color(0.95, 0.98, 1);
+
 export function createEmitter(ctx: RenderCtx, normal: ParticlePool, glow: ParticlePool, density: number): Emitter {
   const c = new THREE.Color();
   const floor = (x: number, z: number) => ctx.sim.groundAt(x, z) + ctx.sim.waterAt(x, z);
@@ -39,7 +41,8 @@ export function createEmitter(ctx: RenderCtx, normal: ParticlePool, glow: Partic
     },
     water() {
       // Water drops pick up the sky.
-      c.copy(ctx.env.skyColor).lerp(new THREE.Color(0.75, 0.85, 0.9), 0.5);
+      // Mostly white: spray should read as bright beads against sand and sea.
+      c.copy(ctx.env.skyColor).lerp(WHITE, 0.72);
       return [c.r, c.g, c.b];
     },
     floor,

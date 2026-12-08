@@ -112,6 +112,10 @@ void main() {
   // Light: the sky all round, the low sun from its side.
   vec3 light = uSkyColor * 0.7 + uSunColor * (0.55 + 0.45 * clamp(uSunDir.y * 2.0, 0.0, 1.0));
   if (vType == 4.0 || vType == 5.0) light = vec3(1.0);
+  // Dust and spray catch the sun: a little extra glow on the lit side, so a puff reads against the sand.
+  if (vType == 1.0) light += uSunColor * 0.32 * clamp(uSunDir.y * 2.0 + 0.3, 0.0, 1.0);
+  // Drops are bright beads, never grey, even in shade.
+  if (vType == 2.0) light = max(light, vec3(0.85));
   // Steam is never quite dark: the hot vent under it lights it warmly from below.
   if (vType == 7.0) light = max(light, vec3(0.62, 0.48, 0.4));
   float alpha = aColor.a;
@@ -140,14 +144,18 @@ void main() {
   vec3 col = vColor.rgb;
   if (vType == 0.0) {
     // A grain: a small solid dot, lit from above.
-    a = 1.0 - smoothstep(0.75, 1.0, r);
-    col *= 0.8 + 0.35 * (p.y * 0.5 + 0.5);
+    a = 1.0 - smoothstep(0.72, 1.0, r);
+    col *= 0.72 + 0.5 * (p.y * 0.5 + 0.5);
   } else if (vType == 3.0) {
     // A clump: lumpy outline, shaded like a little rock.
     float ang = atan(p.y, p.x);
     float edge = 0.78 + 0.14 * sin(ang * 5.0 + vSeed * 30.0) + 0.08 * sin(ang * 11.0 + vSeed * 17.0);
     a = 1.0 - smoothstep(edge - 0.08, edge, r);
-    col *= 0.7 + 0.45 * clamp(0.5 + p.y * 0.6 - p.x * 0.2, 0.0, 1.0);
+    // Chunky: a dark underside, a lit top and a small bright speck, like a lump of wet sand.
+    float lit = clamp(0.5 + p.y * 0.7 - p.x * 0.25, 0.0, 1.0);
+    col *= 0.55 + 0.6 * lit;
+    col += vec3(0.12) * exp(-dot(p - vec2(-0.25, 0.4), p - vec2(-0.25, 0.4)) * 14.0);
+    col *= 1.0 - 0.35 * smoothstep(edge - 0.3, edge, r) * (1.0 - lit);
   } else if (vType == 1.0 || vType == 7.0) {
     // Dust and steam: soft round puffs.
     a = exp(-r * r * 3.0) * (1.0 - smoothstep(0.85, 1.0, r));
@@ -155,15 +163,15 @@ void main() {
     // A droplet: clear with a bright rim and a glint.
     a = 1.0 - smoothstep(0.7, 1.0, r);
     float hl = exp(-dot(p - vec2(-0.3, 0.35), p - vec2(-0.3, 0.35)) * 18.0);
-    col = col * (0.75 + 0.4 * smoothstep(0.4, 0.9, r)) + vec3(hl) * 1.4;
-    a *= 0.55 + 0.45 * smoothstep(0.3, 0.9, r) + hl;
+    col = mix(col, vec3(1.0), 0.35) * (0.8 + 0.45 * smoothstep(0.4, 0.9, r)) + vec3(hl) * 1.8;
+    a *= 0.7 + 0.3 * smoothstep(0.3, 0.9, r) + hl;
   } else if (vType == 4.0) {
     // A sparkle: four rays and a hot core, twinkling.
     float ray = max(exp(-abs(p.x) * 14.0) * exp(-abs(p.y) * 2.4), exp(-abs(p.y) * 14.0) * exp(-abs(p.x) * 2.4));
     a = ray + exp(-r * r * 10.0) * 0.8;
     a *= 0.65 + 0.35 * sin(vAge * 22.0 + vSeed * 40.0);
   } else if (vType == 5.0) {
-    a = exp(-r * r * 5.0);
+    a = exp(-r * r * 5.0) * (1.0 - smoothstep(0.6, 1.0, r));
   } else if (vType == 6.0) {
     // A gull far off: a flat dark "m", wings beating now and then.
     float flap = sin(vAge * 7.0 + vSeed * 20.0) * step(0.4, fract(vAge * 0.13 + vSeed));

@@ -539,7 +539,7 @@ export function glintSprite(name = "glint", color = 0xfff1d0): THREE.Sprite {
   }));
   const s = new THREE.Sprite(m as THREE.SpriteMaterial);
   s.name = name;
-  s.scale.setScalar(0.035);
+  s.scale.setScalar(0.016);
   s.renderOrder = 5;
   return s;
 }

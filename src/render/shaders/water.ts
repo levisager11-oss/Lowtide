@@ -145,9 +145,11 @@ void main() {
 
   // A faint body colour so clear water still reads as water over the sand, murk from sand
   // stirred up in it, and the sky's reflection on top.
-  vec3 bodyCol = waterTintW(depth) * waterLight();
+  vec3 bodyCol = waterTintW(max(depth, 0.2)) * waterLight();
   vec3 c = vec3(0.0); float a = 0.0;
-  over(c, a, bodyCol, smoothstep(0.0, 0.4, depth) * 0.3);
+  // More body where the view runs a long way through the water (grazing angles, deeper water).
+  float bodyK = max(smoothstep(0.0, 0.4, depth) * 0.3, 1.0 - exp(-depth / max(V.y, 0.05) * 0.45));
+  over(c, a, bodyCol, bodyK);
   vec3 lightC = uSunColor * max(L.y, 0.15) * sunVis + uAmbient;
   over(c, a, uSiltColor * lightC * 0.55, clamp(silt * 1.5, 0.0, 0.85) * smoothstep(0.0, 0.05, depth));
   over(c, a, refl, F);
@@ -157,17 +159,17 @@ void main() {
   float lace = mix(foamLace(fq0, foam), foamLace(fq1, foam), wb);
   // A thin lacy line hugging every shoreline, breathing gently.
   float breathe = 0.5 + 0.5 * sin(uTime * 0.9 + vnoise2(p * 1.7) * 6.0);
-  float band = 1.0 - smoothstep(0.002, 0.012 + 0.008 * breathe + speed * 0.02, depth);
-  float shore = band * clamp(0.55 + speed * 1.5 + foam, 0.0, 1.0);
+  float band = 1.0 - smoothstep(0.0015, 0.005 + 0.004 * breathe + speed * 0.015, depth);
+  float shore = band * clamp(0.6 + speed * 1.5 + foam, 0.0, 1.0);
   float sl = foamLace(p * 30.0 + vec2(uTime * 0.25, -uTime * 0.2), 0.75) ;
   float shoreLace = shore * mix(0.45, 1.0, sl);
   float fm = clamp(max(lace, shoreLace * 0.9), 0.0, 1.0);
-  vec3 foamCol = uFoamColor * (uSunColor * max(dot(N, L), 0.0) * (0.5 + 0.5 * sunVis) * 0.9 + uAmbient * 1.15);
+  vec3 foamCol = uFoamColor * (uSunColor * max(dot(N, L), 0.0) * (0.5 + 0.5 * sunVis) * 0.9 + mix(vec3(dot(uAmbient, vec3(0.333))), uAmbient, 0.5) * 1.3);
   foamCol += uFoamColor * pointLights(vWorld, vec3(0.0, 1.0, 0.0));
   over(c, a, foamCol, fm * 0.95);
   c += spec * (1.0 - fm);
   // Warm lights glint on the water.
-  if (uLightAmt > 0.0) c += pointLights(vWorld, N) * (F * 2.0 + 0.04) * (1.0 - fm);
+  if (uLightAmt > 0.0) c += pointLights(vWorld, N) * (F * 0.7 + 0.03) * (1.0 - fm);
 
   // At night the sea glows blue where it moves and foams.
   if (uBiolum > 0.0) {

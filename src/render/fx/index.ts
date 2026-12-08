@@ -70,14 +70,15 @@ export function createFx(ctx: RenderCtx): FxSystem {
         const n = count("scoop", (90 + 220 * a) * (0.6 + sp * 0.6));
         for (let i = 0; i < n; i++) {
           const ang = R() * TAU, r = rad * (0.3 + R() * 0.6);
-          const out = 0.4 + R() * 0.7, up = 0.9 + R() * 1.0;
-          const wet = moist > 0.35 && R() < 0.35;
+          const wet = moist > 0.3 && R() < 0.4;
+          // Clumps are heavier: thrown higher and less far, in a clear arc.
+          const out = wet ? 0.3 + R() * 0.45 : 0.4 + R() * 0.7, up = wet ? 1.2 + R() * 0.9 : 0.9 + R() * 1.0;
           em.sand(moist, col);
           em.spawn({
             x: e.x + Math.cos(ang) * r, y: e.y + 0.01, z: e.z + Math.sin(ang) * r,
             vx: Math.cos(ang) * out + dirX * 0.2, vy: up, vz: Math.sin(ang) * out + dirZ * 0.2,
-            drag: 0.6, life: 1.6, r: col[0], g: col[1], b: col[2],
-            size: wet ? 0.008 + R() * 0.007 : 0.0045 + R() * 0.003, type: wet ? PType.Clump : PType.Grain, land: 0.25, spin: (R() - 0.5) * 8, stretch: wet ? 0 : 0.6, ago: R() * lastDt,
+            drag: wet ? 0.25 : 0.6, life: 1.6, r: col[0], g: col[1], b: col[2],
+            size: wet ? 0.011 + R() * 0.009 : 0.005 + R() * 0.003, type: wet ? PType.Clump : PType.Grain, land: 0.35, spin: (R() - 0.5) * 8, stretch: wet ? 0 : 0.6, ago: R() * lastDt,
           });
         }
         if (moist < 0.3) dust(e.x, e.y, e.z, rad * 0.6, count("scoopdust", 10 * a), 0.25, moist);
@@ -98,7 +99,7 @@ export function createFx(ctx: RenderCtx): FxSystem {
             x: e.x + Math.cos(ang) * r, y: e.y + h + R() * 0.03, z: e.z + Math.sin(ang) * r,
             vx: (R() - 0.5) * 0.08, vy: -0.35 - R() * 0.2, vz: (R() - 0.5) * 0.08,
             drag: 0.15, life: 1.2, r: col[0], g: col[1], b: col[2],
-            size: clump ? 0.008 + R() * 0.007 : 0.0035 + R() * 0.002, type: clump ? PType.Clump : PType.Grain,
+            size: clump ? 0.011 + R() * 0.008 : 0.0035 + R() * 0.002, type: clump ? PType.Clump : PType.Grain,
             land: clump ? 0.35 : 0.1, spin: (R() - 0.5) * 6, stretch: clump ? 0.3 : 1.6, ago: R() * lastDt,
           });
         }
@@ -149,7 +150,7 @@ export function createFx(ctx: RenderCtx): FxSystem {
             x: e.x + (R() - 0.5) * rad * 0.5, y: e.y + 0.01, z: e.z + (R() - 0.5) * rad * 0.5,
             vx: -dirZ * s * out + dirX * 0.15, vy: 0.7 + R() * 0.8, vz: dirX * s * out + dirZ * 0.15,
             drag: 0.6, life: 1.4, r: col[0], g: col[1], b: col[2],
-            size: moist > 0.35 ? 0.007 + R() * 0.007 : 0.0045 + R() * 0.003, type: moist > 0.35 ? PType.Clump : PType.Grain, land: 0.3, spin: (R() - 0.5) * 10,
+            size: moist > 0.35 ? 0.01 + R() * 0.009 : 0.0045 + R() * 0.003, type: moist > 0.35 ? PType.Clump : PType.Grain, land: 0.3, spin: (R() - 0.5) * 10,
           });
         }
         break;
@@ -241,7 +242,7 @@ export function createFx(ctx: RenderCtx): FxSystem {
         x, y: y + 0.02, z, vx: Math.cos(ang) * s * v, vy: Math.abs(u) * v + 0.3, vz: Math.sin(ang) * s * v,
         ay: -0.6, drag: 3, life: 0.8 + R() * 0.9,
         r: 1, g: warm ? 0.85 + R() * 0.15 : 0.95, b: warm ? 0.55 + R() * 0.3 : 1, a: 0.9,
-        size: 0.012 + R() * 0.012, size1: 0.004, type: PType.Sparkle,
+        size: 0.016 + R() * 0.014, size1: 0.005, type: PType.Sparkle,
       });
     }
   }
@@ -260,7 +261,7 @@ export function createFx(ctx: RenderCtx): FxSystem {
     ctx.bus.on("sim:collapse", (e) => {
       const y = ctx.sim.groundAt(e.x, e.z);
       const n = burst(Math.min(150, Math.max(8, e.volume * 4000)));
-      const size = Math.min(0.02, 0.006 + e.volume * 0.4);
+      const size = Math.min(0.026, 0.009 + e.volume * 0.5);
       for (let i = 0; i < n; i++) {
         const ang = R() * TAU, out = 0.2 + R() * 0.6;
         em.sand(0.55 + R() * 0.3, col);
@@ -296,6 +297,15 @@ export function createFx(ctx: RenderCtx): FxSystem {
       em.spawn({ x: e.x, y: e.y + 0.04, z: e.z, vx: 0, vy: 0.22, vz: 0, ay: 0, drag: 0.6, life: 1.6, r: 1, g: 0.93, b: 0.75, a: 1, size: 0.07 * big, size1: 0.02, type: PType.Sparkle });
       em.spawn({ x: e.x, y: e.y + 0.1 * big, z: e.z, vx: 0, vy: 0.16, vz: 0, ay: 0, drag: 0.5, life: 1.8, r: 1, g: 0.85, b: 0.55, a: 0.35, size: 0.06 * big, size1: 0.12 * big, type: PType.Mote });
       if (e.first) sparkles(e.x, e.y + 0.1, e.z, burst(20), 0.6, false);
+      // A ring of small stars spiralling up around the find.
+      for (let i = 0, n = burst(10 * big); i < n; i++) {
+        const ang = (i / n) * TAU;
+        em.spawn({
+          x: e.x + Math.cos(ang) * 0.05, y: e.y + 0.02, z: e.z + Math.sin(ang) * 0.05,
+          vx: Math.cos(ang) * 0.12 - Math.sin(ang) * 0.2, vy: 0.35 + R() * 0.1, vz: Math.sin(ang) * 0.12 + Math.cos(ang) * 0.2,
+          ay: -0.1, drag: 1.6, life: 1.1 + R() * 0.4, r: 1, g: 0.95, b: 0.7, a: 1, size: 0.016, size1: 0.006, type: PType.Sparkle,
+        });
+      }
     }),
   ];
 
@@ -304,7 +314,7 @@ export function createFx(ctx: RenderCtx): FxSystem {
     em.spawn({
       x, y: y + size * 0.8, z, vx: (R() - 0.5) * 0.3, vy: 0.3 + R() * 0.4, vz: (R() - 0.5) * 0.3, ay: -0.2,
       ax: ctx.env.windX * 0.1, az: ctx.env.windZ * 0.1, drag: 1.5, life: 1.2 + R() * 0.6,
-      r: w[0] * 0.6 + 0.4, g: w[1] * 0.6 + 0.4, b: w[2] * 0.6 + 0.4, a: 0.28, size: size * 0.5, size1: size * 1.4, type: PType.Dust,
+      r: w[0] * 0.5 + 0.5, g: w[1] * 0.5 + 0.5, b: w[2] * 0.5 + 0.5, a: 0.4, size: size * 0.5, size1: size * 1.4, type: PType.Dust,
     });
   }
 
@@ -318,6 +328,14 @@ export function createFx(ctx: RenderCtx): FxSystem {
         x: x + (R() - 0.5) * 0.05, y: y + 0.01, z: z + (R() - 0.5) * 0.05,
         vx: Math.cos(ang) * out, vy: (1.0 + R() * 2.2) * (0.35 + p), vz: Math.sin(ang) * out,
         drag: 0.4, life: 1.6, r: w[0], g: w[1], b: w[2], a: 0.9, size: 0.003 + R() * 0.005 * (0.5 + p), type: PType.Drop, land: 0.05, stretch: 0.45,
+      });
+    }
+    // A ring of white foam flecks skidding out over the water.
+    for (let i = 0, m = burst(8 + 24 * p); i < m; i++) {
+      const ang = R() * TAU, out = (0.25 + R() * 0.35) * (0.5 + p);
+      em.spawn({
+        x, y: y + 0.006, z, vx: Math.cos(ang) * out, vy: 0.05, vz: Math.sin(ang) * out, ay: 0, drag: 3,
+        life: 0.9 + R() * 0.6, r: 1, g: 1, b: 1, a: 0.75, size: 0.006 + R() * 0.006, size1: 0.012, type: PType.Dust,
       });
     }
     for (let i = 0, m = burst(4 + 16 * p); i < m; i++) mist(x + (R() - 0.5) * 0.1, y + 0.05, z + (R() - 0.5) * 0.1, 0.06 + 0.12 * p);

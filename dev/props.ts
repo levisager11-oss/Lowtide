@@ -420,6 +420,23 @@ if (view === "sheet" && Q.get("set") === "crabs") {
   add("conch", -1.1, -1.4);
   add("old_coin", 0.1, -0.4, { state: "buried" as ThingState });
   add("flag", 1.1, 0.0, { variant: 3, state: "fallen" as ThingState, tilt: 1, tiltDir: 2.2 });
+  // The garden around the castle.
+  add("torch", -0.45, -0.95, { variant: 0 });
+  add("torch", 0.55, -0.85, { variant: 1 });
+  add("torch", 1.2, -1.15, { variant: 2 });
+  add("marram", -1.0, -0.75, { variant: 0 });
+  add("marram", 1.35, -0.75, { variant: 1 });
+  add("thrift", -0.6, -0.35, { variant: 0 });
+  add("daisies", 0.75, -0.45, { variant: 1 });
+  add("poppies", -0.25, -0.6, { variant: 0 });
+  add("sea_lavender", 1.05, -0.5, { variant: 2 });
+  add("shrub", -1.25, -1.0, { variant: 0 });
+  add("little_pine", -0.95, -1.7, { variant: 1 });
+  add("fence", -0.05, -0.15, { variant: 0, rot: 0 });
+  add("beach_ball", 0.45, 0.2, { variant: 1 });
+  add("coral_dome", -0.6, 0.45, { variant: 0 });
+  add("coral_fan", -0.75, 0.55, { variant: 1 });
+  add("kelp", 0.65, 0.55, { variant: 0 });
   props.setCrab(true, (Q.get("shell") ?? "striped") as CrabShellId);
   refreshGround();
   if (Q.get("cam") === "land") {

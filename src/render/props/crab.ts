@@ -41,11 +41,13 @@ function spiralShell(color: (t: number, phi: number, th: number) => number[], bu
 function makeShell(id: CrabShellId): THREE.Group {
   switch (id) {
     case "spiral": {
-      const cream = rgb(0xf0dcc0), tan = rgb(0xc58f5a), brown = rgb(0x8a5a36);
+      // Cream with bold caramel whorls that follow the coil, and a rosy mouth.
+      const cream = rgb(0xf6dfbd), caramel = rgb(0xc8682a), brown = rgb(0x7e3a1a), rose = rgb(0xffb49a);
       return spiralShell((t, phi, th) => {
-        let c = mix(cream, tan, sat(Math.sin(th * 2.5 + phi) * 0.5 + 0.4));
-        c = mix(c, brown, sstep(0.75, 0.95, Math.sin(phi * 2 + th * 0.5)) * 0.4);
-        return shade(c, 0.9 + 0.1 * Math.sin(t * 160));
+        let c = mix(cream, caramel, sstep(-0.2, 0.2, Math.sin(phi * 2 - 0.6)));
+        c = mix(c, brown, sstep(0.55, 0.85, Math.sin(th * 3 + phi * 0.5)) * 0.7);
+        c = mix(c, rose, sstep(0.93, 1, t) * 0.8);
+        return shade(c, 0.94 + 0.08 * Math.sin(t * 140));
       });
     }
     case "striped": {
@@ -58,14 +60,16 @@ function makeShell(id: CrabShellId): THREE.Group {
     case "pearly":
       return spiralShell((t, phi, th) => mix(mix(rgb(0xf7efe6), rgb(0xe6d2e6), sat(Math.sin(phi * 2) * 0.5 + 0.5)), rgb(0xd2e2ee), sat(Math.sin(th * 1.5) * 0.5) * 0.6), undefined, "pearl");
     case "crown": {
-      const cream = rgb(0xf2e6cf), purple = rgb(0x5a3550), brown = rgb(0x7a4b2e);
+      // A royal shell: gold with ruby bands and knobbly crown points round each whorl.
+      const gold = rgb(0xf2b62a), deepGold = rgb(0xb06a12), ruby = rgb(0xc0163e);
       return spiralShell(
         (t, phi, th) => {
-          let c = mix(cream, purple, sstep(0.2, 0.5, Math.sin(phi * 1.5 + 0.5)));
-          c = mix(c, brown, sstep(0.6, 0.8, Math.sin(th * 3)) * 0.35);
+          let c = mix(gold, deepGold, sat(Math.sin(phi * 2) * 0.5 + 0.3));
+          c = mix(c, ruby, sstep(0.75, 0.9, Math.sin(phi * 1.5 + 0.5)));
           return c;
         },
-        (t, phi, th) => 1 + 0.55 * Math.pow(Math.max(0, Math.sin(th * 4)), 6) * Math.pow(Math.max(0, Math.sin(phi + 0.7)), 4),
+        (t, phi, th) => 1 + 0.6 * Math.pow(Math.max(0, Math.sin(th * 4)), 6) * Math.pow(Math.max(0, Math.sin(phi + 0.7)), 4),
+        "glaze",
       );
     }
     case "teacup": {
@@ -202,11 +206,18 @@ function buildRig(): CrabRig {
     e.position.set(s * 0.007, 0.034, 0.03);
     const stalk = new THREE.Mesh(paint(cyl(0.0028, 0.0034, 0.022, 8), () => rgb(pale)), skin);
     stalk.position.y = 0.011;
-    const ball = new THREE.Mesh(sphere(0.0058, 12, 10), material("crab:eye", () => new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.12, metalness: 0.1 })));
-    ball.position.y = 0.024;
-    const glint = new THREE.Mesh(sphere(0.0017, 6, 4), material("crab:eyeglint", () => new THREE.MeshBasicMaterial({ color: 0xffffff })));
-    glint.position.set(s * 0.0015, 0.0265, 0.0045);
-    e.add(stalk, ball, glint);
+    // A cartoon eye: a white ball with a big glossy pupil looking forward and a catchlight.
+    // The "lid" group squashes to blink.
+    const lid = new THREE.Group();
+    lid.name = "lid";
+    lid.position.y = 0.025;
+    const white = new THREE.Mesh(sphere(0.0072, 14, 10), material("crab:eyewhite", () => new THREE.MeshStandardMaterial({ color: 0xfffdf6, roughness: 0.25 })));
+    const pupil = new THREE.Mesh(tf(sphere(0.0048, 12, 8), [0, 0.0006, 0.0036], [0, 0, 0], [1, 1.1, 0.7]), material("crab:eye", () => new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.08, metalness: 0.1 })));
+    const glint = new THREE.Mesh(sphere(0.0015, 6, 4), material("crab:eyeglint", () => new THREE.MeshBasicMaterial({ color: 0xffffff })));
+    glint.position.set(s * 0.0016, 0.0026, 0.0068);
+    lid.add(white, pupil, glint);
+    const ball = white;
+    e.add(stalk, lid);
     e.rotation.z = -s * 0.25;
     stalk.castShadow = ball.castShadow = true;
     soft.add(e);
@@ -315,6 +326,7 @@ export function createCrab(ctx: RenderCtx): Crab {
   let stuck = 0;
   // Idle animation timers.
   let eyeT = 0, eyeTarget = [0, 0, 0, 0], snipT = 1, snip = 0;
+  let blinkT = 2, blink = 0, wink = -1;
   let pitch = 0, roll = 0;
   const rnd = Math.random;
 
@@ -558,7 +570,16 @@ export function createCrab(ctx: RenderCtx): Crab {
       eyeT = 0.6 + rnd() * 1.8;
       eyeTarget = [(rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.6, (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.6];
     }
+    // Blinks now and then (both eyes, sometimes one: a wink when it cheers); stalks stretch up
+    // when it looks at something or gets a fright, and droop a little while it rests.
+    blinkT -= dt;
+    if (blinkT < 0) { blinkT = 2 + rnd() * 3.5; blink = 1; wink = mode === "dance" || rnd() < 0.12 ? (rnd() < 0.5 ? 0 : 1) : -1; }
+    blink = Math.max(0, blink - dt * 7);
+    const stretch = mode === "inspect" ? 1.22 : mode === "flee" || (mode === "hide" && modeT < 0.3) ? 1.3 : mode === "pause" ? 0.95 : 1.05;
     rig.eyes.forEach((e, i) => {
+      const lid = e.getObjectByName("lid");
+      if (lid) lid.scale.y = 1 - (wink === -1 || wink === i ? Math.sin(blink * Math.PI) * 0.88 : 0);
+      e.scale.y += (stretch - e.scale.y) * Math.min(1, dt * 8);
       const s = i === 0 ? -1 : 1;
       const tx2 = (mode === "inspect" ? -0.35 : 0) + eyeTarget[i * 2];
       const tz2 = -s * 0.25 + eyeTarget[i * 2 + 1] * 0.5 + (mode === "dance" ? Math.sin(t * 12 + i) * 0.3 : 0);
