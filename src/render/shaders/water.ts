@@ -153,7 +153,7 @@ void main() {
   over(c, a, bodyCol, bodyK);
   vec3 lightC = uSunColor * max(L.y, 0.15) * sunVis + uAmbient;
   over(c, a, uSiltColor * lightC * 0.55, clamp(silt * 1.5, 0.0, 0.85) * smoothstep(0.0, 0.05, depth));
-  over(c, a, refl, F);
+  over(c, a, refl, F * 0.75);
 
   // Foam: from the foam field, plus a soft line where the water runs out on the sand.
   vec2 fq0 = (p - flow * ph0 * 0.9) * 16.0, fq1 = (p - flow * ph1 * 0.9) * 16.0 + 7.7;

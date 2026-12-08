@@ -215,9 +215,9 @@ export function creeper(g: Geo, r: R, leaf: RGB, flowers = 6, petals = 7): void 
     let p = V3(0, 0.015, 0);
     let dir = a;
     const len = 0.35 + r() * 0.2;
-    for (let s = 0; s < 4; s++) {
+    for (let s = 0; s < 3; s++) {
       dir += (r() - 0.5) * 0.8;
-      const q = p.clone().add(V3(Math.cos(dir) * len * 0.25, 0, Math.sin(dir) * len * 0.25));
+      const q = p.clone().add(V3(Math.cos(dir) * len * 0.33, 0, Math.sin(dir) * len * 0.33));
       q.y = 0.02 + 0.03 * Math.sin(s * 1.7);
       // two leaves at each node: fleshy little diamonds
       for (const sd of [-1, 1]) {
@@ -315,7 +315,7 @@ export function branchCoral(g: Geo, r: R, depth = 3): void {
   const grow = (p: THREE.Vector3, dir: THREE.Vector3, len: number, rad: number, d: number) => {
     const end = p.clone().addScaledVector(dir, len);
     const mid = p.clone().lerp(end, 0.5).add(V3((r() - 0.5) * len * 0.2, 0, (r() - 0.5) * len * 0.2));
-    g.add(tube([p, mid, end], [rad, rad * 0.85, rad * 0.7], 5, d === 0), {
+    g.add(tube([p, mid, end], [rad, rad * 0.85, rad * 0.7], 4, d === 0), {
       color: (_lp, wp) => mix([0.75, 0.72, 0.7], [1.15, 1.12, 1.08], Math.min(1, wp.y / 0.55)),
       mat: (_lp, wp) => [Math.min(1, wp.y / 0.6) * 0.15, 0.3, 1, Math.min(1, 0.4 + wp.y / 0.5)],
     });
@@ -327,9 +327,9 @@ export function branchCoral(g: Geo, r: R, depth = 3): void {
       grow(end, nd, len * 0.72, rad * 0.7, d - 1);
     }
   };
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2 + r();
-    grow(V3(Math.cos(a) * 0.05, -0.02, Math.sin(a) * 0.05), V3(Math.cos(a) * 0.4, 1, Math.sin(a) * 0.4).normalize(), 0.26, 0.045, depth - 1);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + r();
+    grow(V3(Math.cos(a) * 0.05, -0.02, Math.sin(a) * 0.05), V3(Math.cos(a) * 0.5, 1, Math.sin(a) * 0.5).normalize(), 0.24, 0.07, depth - 1);
   }
 }
 
@@ -359,13 +359,13 @@ export function tubeCoral(g: Geo, r: R, n = 7): void {
     const lx = (r() - 0.5) * 0.12, lz = (r() - 0.5) * 0.12;
     const pts = [V3(Math.cos(a) * d, -0.02, Math.sin(a) * d), V3(Math.cos(a) * d + lx * 0.5, h * 0.5, Math.sin(a) * d + lz * 0.5), V3(Math.cos(a) * d + lx, h, Math.sin(a) * d + lz)];
     const rad = 0.035 + r() * 0.02;
-    g.add(tube(pts, [rad * 0.8, rad, rad * 1.15], 6, false), {
+    g.add(tube(pts, [rad * 0.8, rad, rad * 1.15], 5, false), {
       color: (_lp, wp) => mix([0.8, 0.78, 0.76], [1.15, 1.1, 1.05], Math.min(1, wp.y / h)),
       mat: (_lp, wp) => [Math.min(1, wp.y / 0.5) * 0.3, 0.35, 1, Math.min(1, 0.4 + wp.y / h)],
     });
     // the opening: a darker cap set a little inside
     const top = pts[2];
-    g.add(new THREE.CircleGeometry(rad * 1.05, 6), { m: M(top.x, top.y - 0.01, top.z, -Math.PI / 2, 0, 0), color: [0.35, 0.3, 0.32], mat: [0.3, 0.2, 1, 0.5] });
+    g.add(new THREE.CircleGeometry(rad * 1.05, 5), { m: M(top.x, top.y - 0.01, top.z, -Math.PI / 2, 0, 0), color: [0.35, 0.3, 0.32], mat: [0.3, 0.2, 1, 0.5] });
   }
 }
 

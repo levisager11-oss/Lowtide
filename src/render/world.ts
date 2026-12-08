@@ -244,7 +244,7 @@ export function createWorld(u: Shared): World {
         const l = lights[i];
         if (l && l.power > 0.001) {
           gp[i].set(l.x, l.y, l.z, l.radius);
-          gc[i].set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.power * 1.6);
+          gc[i].set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.power * 1.1);
         } else gp[i].w = 0;
       }
       if (beaconSprite) {

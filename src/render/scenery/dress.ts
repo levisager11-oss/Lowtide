@@ -150,7 +150,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
     if (!free(x, z, s * 0.5)) return;
     const g = Math.hypot(x, z) < HALF + 9 ? near : far;
     const y = G(x, z);
-    boulder(g, V3(x, y, z), s, D.seed + gi * 7, D.rock, { tall: 0.55 + hash2(gi, 1, D.seed) * 0.35 });
+    boulder(g, V3(x, y, z), s, D.seed + gi * 7, D.rock, { tall: 0.4 + hash2(gi, 1, D.seed) * 0.3 });
     holes.push({ x, z, r: s * 0.6 });
     if (y > LOW_TIDE - 0.1) blob(x, z, s * 0.85, 0.6);
     const k = 2 + Math.floor(r() * 3);
@@ -159,7 +159,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
       const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
       if (inPlot(px, pz, 0.5)) continue;
       const ss = s * (0.25 + r() * 0.3);
-      boulder(g, V3(px, G(px, pz), pz), ss, D.seed + gi * 7 + i + 100, D.rock, { tall: 0.5 + r() * 0.3, detail: 0 });
+      boulder(g, V3(px, G(px, pz), pz), ss, D.seed + gi * 7 + i + 100, D.rock, { tall: 0.35 + r() * 0.25, detail: 1 });
       if (G(px, pz) > LOW_TIDE) blob(px, pz, ss * 0.8, 0.5);
     }
     for (let i = 0; i < 14; i++) {
@@ -197,7 +197,9 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
 
   // ---- Plants: grass in clumps, flowers in drifts. Density highest at the plot's land side
   // edges and on the dunes, thinning to bare sand towards the water.
-  const qk = [0.5, 0.85, 1.6][q];
+  // Placed at one density; lower qualities keep a share of every kind (see build() below).
+  const qk = 0.85;
+  const keep = [0.4, 0.7, 1][q];
   const grass = new Instances();
   const species = D.species;
   const flowerInst = species.map(() => new Instances());
@@ -274,7 +276,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
     const patch = THREE.MathUtils.smoothstep(fbm2(x * 0.2, z * 0.2, 3, D.seed + 50), 0.4, 0.62);
     const nearK = 1 - THREE.MathUtils.smoothstep(Math.hypot(x * 0.8, z - HALF), 5, 16);
     const dens = (0.25 + 0.75 * patch) * (0.2 + 0.8 * nearK) * D.reefDensity * qk;
-    if (rr < dens * 0.85) {
+    if (rr < dens * 0.7) {
       let best = -1, bestV = -1;
       for (let i = 0; i < reef.length; i++) {
         const sp = reef[i];
@@ -284,14 +286,19 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
       }
       if (best < 0) continue;
       const sp = reef[best];
-      const scale = (sp.size[0] + (sp.size[1] - sp.size[0]) * sz) * (sp.kind === "grass" || sp.kind === "weed" || sp.kind === "kelp" ? 1 : 1.35);
+      const scale = (sp.size[0] + (sp.size[1] - sp.size[0]) * sz) * (sp.kind === "grass" || sp.kind === "weed" || sp.kind === "kelp" ? 1 : 1.15);
       const tc = sp.tints[Math.floor(tint * sp.tints.length)];
-      reefInst[best].push(x, bed - 0.03, z, yaw, scale, scale * (sp.kind === "grass" || sp.kind === "weed" ? Math.min(1, depth / 0.8 + 0.4) : 1), ph, Math.floor(r() * 2), vary(tc, r(), 0.1));
+      // Most stay under water (at low tide); now and then one breaks the surface.
+      const unitH = sp.kind === "kelp" ? 1.4 : sp.kind === "grass" || sp.kind === "weed" ? 0.9 : sp.kind === "pen" ? 0.6 : sp.kind === "head" ? 0.35 : 0.5;
+      const cap = r() < 0.07 ? depth + 0.25 : depth * 0.8;
+      const sh = Math.min(scale, cap / unitH);
+      if (sh < scale * 0.35) continue;
+      reefInst[best].push(x, bed - 0.03, z, yaw, scale, sh, ph, 0, vary(tc, r(), 0.1));
       if (sp.kind === "grass" || sp.kind === "weed") {
         for (let k = 0; k < 3; k++) {
           const px = x + (r() - 0.5) * 0.6, pz = z + (r() - 0.5) * 0.6;
           if (inPlot(px, pz, 0.7)) continue;
-          reefInst[best].push(px, G(px, pz) - 0.03, pz, r() * 6.28, scale * (0.7 + r() * 0.4), scale * (0.6 + r() * 0.5), r() * 6.28, Math.floor(r() * 2), vary(tc, r(), 0.1));
+          reefInst[best].push(px, G(px, pz) - 0.03, pz, r() * 6.28, scale * (0.7 + r() * 0.4), sh * (0.6 + r() * 0.5), r() * 6.28, 0, vary(tc, r(), 0.1));
         }
       }
     } else if (rr < dens * 0.5 + 0.035 * qk) {
@@ -338,7 +345,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   // ---- Small life.
   if (q > 0) {
     for (const s of gullSpots.slice(0, D.gulls)) life.push(s.x, s.y, s.z, r() * 6.28, 1.1, 0, r() * 6.28, LIFE.gull, [1, 1, 1]);
-    for (let i = 0; i < Math.min(D.gulls, 4); i++) life.push((r() - 0.5) * 60, 9 + r() * 8, 30 + r() * 40, 0, 1.4, 12 + r() * 14, r() * 6.28, LIFE.glider, [1, 1, 1]);
+    for (let i = 0; i < Math.min(D.gulls, 4); i++) life.push((r() - 0.5) * 70, 12 + r() * 8, 50 + r() * 35, 0, 1.4, 8 + r() * 8, r() * 6.28, LIFE.glider, [1, 1, 1]);
     life.push(-34, LOW_TIDE + 0.05, 95, 0.6, 2.2, 0, 1, LIFE.boat, [1, 1, 1]);
     for (const [x, z] of [[11, 26], [-16, 34], [30, 48]]) life.push(x, LOW_TIDE, z, 0, 1, 0, x, LIFE.buoy, [1, 1, 1]);
     const bf = D.butterflies;
@@ -356,6 +363,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   // ---- Kits (one base geometry per kind of plant, two shape variants each).
   const kits: KitOut[] = [];
   const build = (name: string, inst: Instances, sea: boolean, make: (g: Geo, rr: () => number, v: number) => void, variants = 2) => {
+    if (keep < 1) inst.thin((i) => hash2(i, 7, D.seed + name.length) < keep);
     if (!inst.count) return;
     const g = new Geo();
     const rr = rng(D.seed + name.length * 97);
@@ -380,7 +388,7 @@ function plantShape(kind: PlantKind, g: Geo, r: () => number, leaf: RGB): void {
     case "cushion": return P.cushion(g, r, leaf, 11);
     case "spike": return P.spikes(g, r, leaf, 3, 5);
     case "daisy": return P.daisies(g, r, leaf, 5);
-    case "creeper": return P.creeper(g, r, leaf, 6);
+    case "creeper": return P.creeper(g, r, leaf, 4);
     case "rosette": return P.rosette(g, r, leaf, 11, 0.5);
     case "shrub": return P.shrub(g, r, leaf, 10, 0.035, 3);
     case "berryshrub": return P.shrub(g, r, leaf, 12, 0.05, 3);
@@ -394,7 +402,7 @@ function seaShape(kind: SeaKind, g: Geo, r: () => number, leaf: RGB): void {
   switch (kind) {
     case "branch": return P.branchCoral(g, r, 2);
     case "head": return P.headCoral(g, r);
-    case "tube": return P.tubeCoral(g, r, 7);
+    case "tube": return P.tubeCoral(g, r, 5);
     case "fan": return P.seaFan(g, r);
     case "kelp": return P.kelp(g, r, leaf, 3);
     case "anemone": return P.anemone(g, r);

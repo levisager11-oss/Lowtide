@@ -17,9 +17,9 @@ export interface RockPaint {
 
 /** A boulder `size` across (m), standing on ground at `at` (sunk a little). */
 export function boulder(g: Geo, at: THREE.Vector3, size: number, seed: number, p: RockPaint, opts: { tall?: number; yaw?: number; detail?: number; mossy?: number } = {}): void {
-  const geo = new THREE.IcosahedronGeometry(0.5, opts.detail ?? 1);
+  const geo = new THREE.IcosahedronGeometry(0.5, opts.detail ?? 2);
   const pos = geo.attributes.position;
-  const tall = opts.tall ?? 0.75;
+  const tall = opts.tall ?? 0.5;
   const sx = 0.85 + hash2(seed, 1) * 0.4, sz = 0.85 + hash2(seed, 2) * 0.4;
   const v = new THREE.Vector3();
   // displace by direction so seams stay closed
@@ -30,7 +30,7 @@ export function boulder(g: Geo, at: THREE.Vector3, size: number, seed: number, p
     k += (noise2(n.x * 4.1 + 3, n.y * 4.1 + n.z * 2, seed + 5) - 0.5) * 0.18;
     v.multiplyScalar(k);
     v.x *= sx; v.z *= sz;
-    v.y = v.y > 0 ? v.y * tall * 2 : v.y * 0.7;
+    v.y = v.y > 0 ? tall * (1 - Math.exp(-v.y * 3.2)) * 1.1 : v.y * 0.6;
     // flat-ish facets on top: terraces
     pos.setXYZ(i, v.x, v.y, v.z);
   }
@@ -47,8 +47,9 @@ export function boulder(g: Geo, at: THREE.Vector3, size: number, seed: number, p
       // per-facet variation, a painted look
       const f = hash2(Math.round(n.x * 97 + seed), Math.round(n.z * 89 + n.y * 31), seed);
       c = mul(c, 0.9 + f * 0.2);
-      if (p.moss && n.y > 0.5 && f < 0.55 * mossy && wp.y > LOW_TIDE + 0.35) c = mix(c, p.moss, 0.8);
-      else if (p.lichen && n.y > 0.2 && f > 0.86) c = mix(c, p.lichen, 0.75);
+      const patch = noise2(wp.x * 3.1, wp.z * 3.1, seed + 9);
+      if (p.moss && n.y > 0.62 && patch > 1 - 0.45 * mossy && wp.y > LOW_TIDE + 0.35) c = mix(c, p.moss, 0.85);
+      else if (p.lichen && n.y > 0.1 && f > 0.95) c = mix(c, p.lichen, 0.45);
       if (p.barnacle && wp.y < LOW_TIDE + 0.45 && wp.y > LOW_TIDE - 0.6 && f > 0.55) c = mix(c, p.barnacle, 0.55);
       return c;
     },

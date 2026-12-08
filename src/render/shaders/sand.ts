@@ -28,7 +28,7 @@ float marchSun(vec2 xz, float h0, int steps, float maxDist, bool fromInside) {
     float t = max(maxDist * fi * fi, PLOT_CELL * 0.75 * (float(i) - jit + 0.3));
     vec2 p = xz + dir * t;
     if (!inPlot(p)) { if (fromInside) break; else continue; }
-    float hs = plotGroundS(p);
+    float hs = plotGround(p);
     float above = hs - h0 - sunSlope * t;
     // The penumbra widens with distance from the caster: crisp at the foot, soft far out.
     block = max(block, clamp(0.5 + above / (0.035 * t + 0.012), 0.0, 1.0));

@@ -83,10 +83,13 @@ vec3 underWater(vec3 col, vec3 albedo, vec3 wp, vec3 V) {
   vec3 L = uSunDir;
   float ca = causticCheap(wp.xz * 2.2, uTime * 1.1);
   col += albedo * uSunColor * max(L.y, 0.15) * ca * smoothstep(0.0, 0.08, depth) * exp(-depth * 1.2) * 1.4;
-  float path = depth * (1.0 / max(L.y, 0.25) + 1.0 / max(V.y, 0.2));
+  // Lighter than physics: reef colours should still sing through the clear water.
+  float path = depth * (1.0 / max(L.y, 0.25) + 1.0 / max(V.y, 0.2)) * 0.4;
   vec3 T = exp(-uAbsorb * path);
   vec3 inscatter = uWaterScatter * (uSunColor * 0.14 + uAmbient * 0.6);
-  return col * T + inscatter * (1.0 - T);
+  vec3 c = col * T + inscatter * (1.0 - T) * 0.8;
+  float l = dot(c, vec3(0.3, 0.5, 0.2));
+  return mix(vec3(l), c, 1.15);
 }
 `;
 

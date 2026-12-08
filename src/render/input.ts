@@ -104,12 +104,13 @@ export class CameraRig {
     if (this.mode === "title") {
       this.titleT += dt;
       if (this.titleScan < 0 || this.titleT - this.titleScan > 2.5) { this.scanCastle(sim); this.titleScan = this.titleT; }
-      // From the sea side, looking back across the castle towards the hut: the castle large in
-      // front, the hut and the dunes behind it, the sea along the left. A slow sway around that.
+      // From the water's edge, looking back up the beach across the castle towards the hut: the
+      // castle large in front, the hut and the dunes behind, wet sand and the sea's edge in the
+      // foreground. A slow sway around that.
       const sway = Math.sin(this.titleT * 0.045);
-      this.tYaw = 1.72 + sway * 0.38;
-      this.tPitch = (15 + 3 * Math.sin(this.titleT * 0.06 + 1)) * DEG;
-      this.tDist = clamp(this.titleSize * 4.2, 6.5, 13);
+      this.tYaw = 2.3 + sway * 0.32;
+      this.tPitch = (11 + 3 * Math.sin(this.titleT * 0.06 + 1)) * DEG;
+      this.tDist = clamp(this.titleSize * 3.6, 5.5, 11);
       // Frame a little towards the hut so it joins the picture.
       this.tFocus.set(this.titleC.x - 0.35, 0, this.titleC.z - 0.25);
     }

@@ -94,7 +94,7 @@ export const DRESSINGS: Record<BeachId, Dressing> = {
     reef: [
       { kind: "grass", tints: [C(0xffffff)], weight: 1.4, size: [0.4, 0.75], depth: [0.05, 1.4], leaf: C(0x5a9a4a) },
       { kind: "branch", tints: [CORAL, CPINK, CREAM], weight: 0.8, size: [0.45, 0.8], depth: [0.2, 2.2] },
-      { kind: "head", tints: [ORANGE, CREAM, C(0xe8b05a)], weight: 0.6, size: [0.35, 0.7], depth: [0.1, 2.4] },
+      { kind: "head", tints: [ORANGE, CREAM, C(0xe8b05a)], weight: 0.5, size: [0.3, 0.5], depth: [0.1, 2.4] },
       { kind: "tube", tints: [CPINK, MAG, ORANGE], weight: 0.5, size: [0.5, 0.9], depth: [0.2, 2.2] },
       { kind: "fan", tints: [C(0xb060d0), CORAL], weight: 0.35, size: [0.5, 0.8], depth: [0.4, 2.4] },
     ],
@@ -129,7 +129,7 @@ export const DRESSINGS: Record<BeachId, Dressing> = {
     pebble: [C(0xf0e0c8), C(0xe8d0c0), C(0xd8c0a8), C(0xf8f0e0)],
     reef: [
       { kind: "branch", tints: [CORAL, CPINK, C(0xb070e0), CREAM, ORANGE], weight: 1.2, size: [0.5, 0.95], depth: [0.15, 2.4] },
-      { kind: "head", tints: [ORANGE, C(0x9ad070), CREAM, C(0xffc060)], weight: 0.9, size: [0.4, 0.8], depth: [0.1, 2.6] },
+      { kind: "head", tints: [ORANGE, C(0x9ad070), CREAM, C(0xffc060)], weight: 0.6, size: [0.3, 0.55], depth: [0.1, 2.6] },
       { kind: "tube", tints: [MAG, C(0x60c0e0), CPINK, YELLOW], weight: 0.8, size: [0.5, 1.0], depth: [0.2, 2.4] },
       { kind: "fan", tints: [C(0xb050d0), CORAL, C(0xffb040)], weight: 0.6, size: [0.6, 1.0], depth: [0.4, 2.6] },
       { kind: "grass", tints: [C(0xffffff)], weight: 0.7, size: [0.4, 0.7], depth: [0.05, 1.0], leaf: C(0x5aa850) },
@@ -215,8 +215,8 @@ export const DRESSINGS: Record<BeachId, Dressing> = {
 
   volcanic: {
     seed: 505,
-    grass: { base: C(0x5a6a34), tip: C(0xc8b070), density: 0.45, height: 0.55 },
-    bloom: 0.55,
+    grass: { base: C(0x5a6a34), tip: C(0xc8b070), density: 0.6, height: 0.55 },
+    bloom: 0.85,
     species: [
       { kind: "fern", leaf: C(0x5a9a3a), tints: [C(0xffffff)], weight: 1.4, size: [0.60, 1.00] },
       { kind: "shrub", leaf: C(0xa83a2a), tints: [C(0xff8a30), C(0xffc040)], weight: 1.0, size: [0.50, 0.90] },                   // red-leaved

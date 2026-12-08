@@ -363,7 +363,9 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     if (q === 0) return null;
     cam.getWorldDirection(fwd);
     dofOpts.focus = Math.max(0.5, fwd.dot(rig.focus.clone().sub(cam.position)));
-    dofOpts.band = dofNow.band; dofOpts.scale = dofNow.scale; dofOpts.max = dofNow.max;
+    // Close up, the sharp zone widens (relative to the distance) so what you build on stays sharp.
+    dofOpts.band = dofNow.band * (1 + THREE.MathUtils.clamp(6 / dofOpts.focus - 0.4, 0, 2));
+    dofOpts.scale = dofNow.scale; dofOpts.max = dofNow.max;
     return dofOpts;
   }
 

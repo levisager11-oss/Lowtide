@@ -21,7 +21,8 @@ varying vec2 vUv;
 void main() {
   vec2 xz = vUv * 2.0 * PLOT_HALF - PLOT_HALF;
   vec4 hb = plotSample(uHeight, xz);
-  float h0 = plotGroundS(xz);
+  // (Full float heights here: the half-float smoothed ground would show its steps as contour bands.)
+  float h0 = hb.r;
   // Shadow: only as far as the highest sand could still reach.
   float lh = max(length(uSunDir.xz), 1e-3);
   float reach = clamp((uMaxHeight - h0) / max(uSunDir.y / lh, 0.02), 0.0, 2.0 * PLOT_HALF * 1.42);
@@ -36,7 +37,7 @@ void main() {
     float best = 0.0;
     for (int r = 1; r <= 4; r++) {
       float rad = 0.025 * float(r * r);
-      float h = plotGroundS(xz + dir * rad);
+      float h = plotGround(xz + dir * rad);
       best = max(best, (h - h0) / rad);
     }
     occ += best / sqrt(1.0 + best * best);
