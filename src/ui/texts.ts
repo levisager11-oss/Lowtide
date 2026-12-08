@@ -28,9 +28,9 @@ const T: Record<string, [string, string]> = {
   "ui.menu.free.sub": ["No sea, no clock", "Kein Meer, keine Uhr"],
   "ui.menu.gallery": ["Gallery", "Galerie"],
   "ui.menu.shop": ["The hut", "Die Hütte"],
-  "ui.menu.lost": ["Lost & found", "Fundbüro"],
+  "ui.menu.lost": ["Lost & found", "Fund\u00adbüro"],
   "ui.menu.logbook": ["Logbook", "Logbuch"],
-  "ui.menu.settings": ["Settings", "Einstellungen"],
+  "ui.menu.settings": ["Settings", "Optionen"],
 
   // ---- Beach picker ----
   "ui.beaches.tide": ["Pick a beach", "Such dir einen Strand aus"],

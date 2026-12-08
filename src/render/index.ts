@@ -319,7 +319,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
 
   function renderScene(target: THREE.WebGLRenderTarget | null, forcePost: boolean): void {
     if (q === 2 || forcePost) {
-      post.render(scene, camera, target, { bloom: q === 2 ? 0.07 : 0, vignette: q === 2 ? 0.22 : 0, exposure: gl.toneMappingExposure });
+      post.render(scene, camera, target, { bloom: q === 2 ? 0.1 : 0, vignette: q === 2 ? 0.16 : 0, exposure: gl.toneMappingExposure });
     } else {
       gl.setRenderTarget(target);
       gl.render(scene, camera);
@@ -424,7 +424,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       const p = icons.offPost();
       p.setSize(w, h);
       plotData.bakeShade(gl, true);
-      p.render(scene, camera, rt, { bloom: q === 2 ? 0.07 : 0, vignette: q === 2 ? 0.22 : 0, exposure: gl.toneMappingExposure });
+      p.render(scene, camera, rt, { bloom: q === 2 ? 0.1 : 0, vignette: q === 2 ? 0.16 : 0, exposure: gl.toneMappingExposure });
       const c = targetToCanvas(gl, rt);
       rt.dispose();
       camera.aspect = prevAspect; camera.fov = prevFov; camera.updateProjectionMatrix();

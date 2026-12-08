@@ -38,6 +38,7 @@ export function createShop(ctx: Ctx): Panel {
     body: [h("p.wall__lead", t("ui.shop.lead")), shelves], cls: "shop",
   });
   let justBought: string | null = null;
+  let lastShells = game.state.profile.shells, lastOwned = game.state.profile.owned.length;
 
   const card = (it: Item) => {
     const name = itemName(it.id);
@@ -87,6 +88,7 @@ export function createShop(ctx: Ctx): Panel {
           justBought = it.id;
           render();
           justBought = null;
+          lastShells = game.state.profile.shells; lastOwned = game.state.profile.owned.length;
         } else { ctx.sound("deny"); el.classList.add("is-denied"); }
       },
     },
@@ -123,7 +125,6 @@ export function createShop(ctx: Ctx): Panel {
   };
   render();
 
-  let lastShells = game.state.profile.shells, lastOwned = game.state.profile.owned.length;
   return {
     el: w.el, covers: true,
     update(s) {

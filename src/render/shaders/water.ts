@@ -253,7 +253,10 @@ void main() {
   // Out where the beach is far below, the sea is a body of colour of its own; the sky's
   // reflection lies on top of it.
   vec3 bodyCol = uWaterScatter * (uSunColor * 0.14 + uAmbient * 0.6);
-  float body = smoothstep(uBodyNear, uBodyFar, length(p - vec2(0.0, PLOT_HALF)));
+  // It takes over with the length of the view's path through the water (the sand below fades
+  // out, more so at grazing angles) and, at the latest, with distance (the beach mesh ends there).
+  float path = depth / max(V.y, 0.04);
+  float body = max(smoothstep(uBodyNear, uBodyFar, length(p - vec2(0.0, PLOT_HALF))), 1.0 - exp(-path * 0.35));
   vec3 c = bodyCol * body; float a = body;
   over(c, a, refl, F);
 

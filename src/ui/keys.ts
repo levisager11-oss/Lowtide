@@ -35,7 +35,9 @@ export function bindKeys(ctx: Ctx, deps: KeyDeps): () => void {
     }
 
     // Everything else is for the beach only: no panel, no board in the way, playing.
-    if (s.screen !== "play" || deps.topPanel() || deps.boards.covers() || s.paused) return;
+    if (s.screen !== "play" || deps.topPanel() || s.paused) return;
+    // The forecast is only something to read: a key for the beach puts it away and goes on.
+    if (deps.boards.covers()) { deps.boards.close?.(); if (deps.boards.covers()) return; }
     if (e.repeat && key !== "[" && key !== "]") return;
     const hud = deps.hud();
 

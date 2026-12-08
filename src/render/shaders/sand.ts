@@ -186,7 +186,7 @@ vec3 shadeSand(Sand s) {
   float n3 = 0.5, f3 = 0.0;
 #endif
   float smoothP = mix(1.0, 0.45, s.pack);
-  float grain = ((n1 - 0.5) * 0.16 + (n2 - 0.5) * 0.14 * f2 + (n3 - 0.5) * 0.22 * f3) * uGrain * smoothP;
+  float grain = ((n1 - 0.5) * 0.16 * (0.45 + 0.55 * f2) + (n2 - 0.5) * 0.14 * f2 + (n3 - 0.5) * 0.22 * f3) * uGrain * smoothP;
 
   vec3 albedo = mix(uSandDry, uSandDamp, wet);
   albedo = mix(albedo, uSandWet, soak);

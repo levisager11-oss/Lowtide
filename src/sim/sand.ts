@@ -159,7 +159,7 @@ export function soilPass(W: World): void {
         }
         if (seep > 0 && W.fade[k] > 0) {
           const before = undercut[k];
-          const after = before + (UNDERCUT_SEEP * W.bp.undercut * seep * dt) / (1 + UNDERCUT_PACK * pack[k]);
+          const after = before + (UNDERCUT_SEEP * W.bp.undercut * (seep > 1 ? 1.5 : 1) * dt) / (1 + UNDERCUT_PACK * pack[k]);
           undercut[k] = after;
           if (after >= 1 && before < 1 && W.collapseCount < W.collapseQueue.length) W.collapseQueue[W.collapseCount++] = k;
         } else if (undercut[k] > 0) undercut[k] = Math.max(0, undercut[k] - UNDERCUT_HEAL * dt);

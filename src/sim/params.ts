@@ -114,8 +114,8 @@ export const UNDERCUT_SOAK = 0.25;
 export const UNDERCUT_FLOW = 140;
 /** Packed sand resists: damage is divided by 1 + this × pack. */
 export const UNDERCUT_PACK = 1.0;
-/** Damage per second for each soaked lower neighbour (a face standing in sand the water just left). */
-export const UNDERCUT_SEEP = 0.08;
+/** Damage per second to a face standing in soaked sand the water just left (half as much again when soaked on several sides). */
+export const UNDERCUT_SEEP = 0.02;
 /** Damage healing per second once the water has gone. */
 export const UNDERCUT_HEAL = 0.004;
 /** When a cell gives way, its neighbours along the face take this much damage too (lumps go together). */

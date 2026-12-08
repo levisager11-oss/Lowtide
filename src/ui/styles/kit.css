@@ -114,6 +114,8 @@
 /* Painted lettering chips too, but less. */
 .paint-ink {
   color: var(--ink);
+  /* Room for umlauts over capitals: the mask paints only inside the box. */
+  padding-block: 0.22em; margin-block: -0.22em;
   -webkit-mask: var(--tex-peel-letters) calc(var(--peel-x, 0px) + 131px) calc(var(--peel-y, 0px) + 57px) / var(--ink-peel-size, 240px);
           mask: var(--tex-peel-letters) calc(var(--peel-x, 0px) + 131px) calc(var(--peel-y, 0px) + 57px) / var(--ink-peel-size, 240px);
 }

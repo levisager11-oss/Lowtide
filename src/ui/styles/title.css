@@ -138,7 +138,7 @@
 }
 .plate:active { transform: translateY(3px) rotate(-2deg); }
 .plate__icon { width: 30px; height: 30px; }
-.plate__label { font-family: var(--f-plain); font-weight: 800; font-size: 11px; line-height: 1.05; text-transform: uppercase; letter-spacing: 0.03em; text-align: center; padding: 0 6px; }
+.plate__label { font-family: var(--f-plain); font-weight: 800; font-size: 10px; line-height: 1.05; text-transform: uppercase; letter-spacing: 0; text-align: center; padding: 0 2px; max-width: 100%; hyphens: manual; }
 
 /* ---------- Phone landscape: sign left, signpost right ---------- */
 @media (orientation: landscape) and (max-height: 520px) {

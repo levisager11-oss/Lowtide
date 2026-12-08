@@ -94,7 +94,8 @@ float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx
 void main() {
   vec4 s = texture(tScene, vUv);
   vec3 c = s.rgb;
-  if (uBloom > 0.0) c += texture(tBloom, vUv).rgb * uBloom;
+  // A soft, slightly warm glow around highlights.
+  if (uBloom > 0.0) c += texture(tBloom, vUv).rgb * vec3(1.0, 0.93, 0.82) * uBloom;
   vec2 q = vUv - 0.5;
   c *= mix(1.0, 1.0 - uVignette, smoothstep(0.25, 0.95, dot(q, q) * 2.2));
   float a = s.a;
@@ -124,7 +125,7 @@ export function createPost(gl: THREE.WebGLRenderer): Post {
     vertexShader: fsVertex, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, toneMapped: false,
     blending: blend ? THREE.AdditiveBlending : THREE.NoBlending,
   });
-  const bright = mk(brightFragment, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: 3.0 } });
+  const bright = mk(brightFragment, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: 2.4 } });
   const down = mk(downFragment, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
   const up = mk(upFragment, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uWeight: { value: 1 } }, true);
   const comp = mk(compositeFragment, {

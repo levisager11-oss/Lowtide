@@ -32,6 +32,10 @@ export interface Look {
   /** Palette at the beach's own light, and at midday. */
   own: Palette;
   noon: Palette;
+  /** Palettes time of day blends through: fresh morning (low sun over the land) and golden hour
+   *  into last light (low sun over the sea). Missing: the beach's own palette. */
+  morning?: Palette;
+  golden?: Palette;
   /** 0..1 sky covered by cloud, and how soft/streaky. */
   cloudCover: number;
   cloudSharp: number;
@@ -71,27 +75,41 @@ export interface Look {
   scenery: Scenery[];
 }
 
+// The hero: a bright, warm late afternoon. Clear blue sky, soft clouds, light golden sand, cool
+// blue-violet skylight in the shadows, inviting turquoise water.
 const dunes: Look = {
-  sunElev: 8.5, sunAzim: 16,
+  sunElev: 24, sunAzim: 38,
   own: {
-    zenith: 0x3a69ad, horizon: 0xdcb8a6, glow: 0xff9240,
-    sun: 0xffb26e, sunIntensity: 3.4,
-    ambient: 0x93abcc, ambientIntensity: 0.62, bounce: 0xd79e63,
-    cloudLit: 0xffd3a4, cloudShade: 0x8f7f9c,
+    zenith: 0x3f8ee0, horizon: 0xc4e2f2, glow: 0xffe2b4,
+    sun: 0xffe8c8, sunIntensity: 3.7,
+    ambient: 0x9fc2f2, ambientIntensity: 1.0, bounce: 0xf2d29e,
+    cloudLit: 0xfff8ee, cloudShade: 0xb0bedc,
   },
   noon: {
-    zenith: 0x3f7fc8, horizon: 0xcfe3f0, glow: 0xfff0d8,
-    sun: 0xfff3e2, sunIntensity: 3.6,
-    ambient: 0xa8c4e6, ambientIntensity: 0.75, bounce: 0xd9bf96,
-    cloudLit: 0xffffff, cloudShade: 0xa9b4c6,
+    zenith: 0x3a8ce8, horizon: 0xcbe9f8, glow: 0xfff6e6,
+    sun: 0xfff8ee, sunIntensity: 3.9,
+    ambient: 0xa6ccf4, ambientIntensity: 1.05, bounce: 0xf2dcb0,
+    cloudLit: 0xffffff, cloudShade: 0xb4c2da,
   },
-  cloudCover: 0.45, cloudSharp: 0.45, discSize: 1.05, discIntensity: 40,
-  fogDensity: 0.0035, exposure: 1.0, night: 0, stars: 0, biolum: 0,
-  sandDry: 0xe6c08a, sandDamp: 0xa47c50, sandWet: 0x735638, sandSpeck: 0x6b5a4a,
-  grain: 1, glitter: 1, glitterTint: 0xfff1d6,
-  waterScatter: 0x2f8f93, absorb: [2.4, 0.62, 0.42], foam: 0xfff6ea, silt: 0xb8925f,
-  chop: 0.4, wind: [1.6, -0.6],
-  grassBase: 0x6f7a3c, grassTip: 0xd8c78a, grass: 1,
+  morning: {
+    zenith: 0x5b9be2, horizon: 0xf4ddd2, glow: 0xffd2b4,
+    sun: 0xffe2c8, sunIntensity: 3.2,
+    ambient: 0xaac2ee, ambientIntensity: 0.95, bounce: 0xf2d4b4,
+    cloudLit: 0xffe8e0, cloudShade: 0xaeaed0,
+  },
+  golden: {
+    zenith: 0x4c78c0, horizon: 0xf6c8a0, glow: 0xff9c4c,
+    sun: 0xffb876, sunIntensity: 3.4,
+    ambient: 0x9eaadc, ambientIntensity: 0.8, bounce: 0xeeae72,
+    cloudLit: 0xffcc94, cloudShade: 0x9c8cb4,
+  },
+  cloudCover: 0.42, cloudSharp: 0.55, discSize: 1.05, discIntensity: 40,
+  fogDensity: 0.0022, exposure: 1.12, night: 0, stars: 0, biolum: 0,
+  sandDry: 0xf2d8a6, sandDamp: 0xcaa676, sandWet: 0x9a7852, sandSpeck: 0x9a8670,
+  grain: 0.8, glitter: 1, glitterTint: 0xfff4dc,
+  waterScatter: 0x2ec4c0, absorb: [1.7, 0.3, 0.26], foam: 0xffffff, silt: 0xd2b07a,
+  chop: 0.35, wind: [1.6, -0.6],
+  grassBase: 0x7a9040, grassTip: 0xe2d48e, grass: 1,
   scenery: ["headland"],
 };
 
@@ -110,10 +128,10 @@ const lagoon: Look = {
     cloudLit: 0xffffff, cloudShade: 0xb8c8dc,
   },
   cloudCover: 0.3, cloudSharp: 0.75, discSize: 1.3, discIntensity: 45,
-  fogDensity: 0.0025, exposure: 0.92, night: 0, stars: 0, biolum: 0,
-  sandDry: 0xf6eedd, sandDamp: 0xd8c9ad, sandWet: 0xb9a588, sandSpeck: 0xc9a98c,
+  fogDensity: 0.0022, exposure: 0.84, night: 0, stars: 0, biolum: 0,
+  sandDry: 0xf2e4c6, sandDamp: 0xd6c09a, sandWet: 0xb49a76, sandSpeck: 0xc9a98c,
   grain: 0.7, glitter: 0.9, glitterTint: 0xffffff,
-  waterScatter: 0x2bc2c2, absorb: [1.9, 0.32, 0.24], foam: 0xffffff, silt: 0xe8dcc0,
+  waterScatter: 0x22c8c6, absorb: [1.6, 0.24, 0.2], foam: 0xffffff, silt: 0xe8dcc0,
   chop: 0.25, wind: [1.0, -0.4],
   grassBase: 0x5f8a3a, grassTip: 0xb9c97a, grass: 0.6,
   scenery: ["palms", "headland"],
@@ -122,7 +140,7 @@ const lagoon: Look = {
 const nordic: Look = {
   sunElev: 16, sunAzim: 30,
   own: {
-    zenith: 0x7d8a96, horizon: 0xc6cbcd, glow: 0xdcdcd4,
+    zenith: 0x7f93a8, horizon: 0xd0d8dc, glow: 0xdcdcd4,
     sun: 0xdfe2e2, sunIntensity: 1.25,
     ambient: 0xb2bcc4, ambientIntensity: 1.05, bounce: 0x8a8378,
     cloudLit: 0xd9dcdc, cloudShade: 0x6f7880,
@@ -134,10 +152,10 @@ const nordic: Look = {
     cloudLit: 0xe2e5e6, cloudShade: 0x7a838b,
   },
   cloudCover: 0.92, cloudSharp: 0.25, discSize: 2.6, discIntensity: 3,
-  fogDensity: 0.011, exposure: 1.08, night: 0, stars: 0, biolum: 0,
-  sandDry: 0x8c8378, sandDamp: 0x615a52, sandWet: 0x48433e, sandSpeck: 0x2f2c2a,
-  grain: 1.5, glitter: 0.45, glitterTint: 0xeef2f6,
-  waterScatter: 0x3d5e64, absorb: [2.2, 0.95, 0.8], foam: 0xf0f2f2, silt: 0x7a6e60,
+  fogDensity: 0.008, exposure: 1.2, night: 0, stars: 0, biolum: 0,
+  sandDry: 0xb0a594, sandDamp: 0x857a6c, sandWet: 0x645c52, sandSpeck: 0x4a4440,
+  grain: 1.1, glitter: 0.45, glitterTint: 0xeef2f6,
+  waterScatter: 0x3f7f86, absorb: [2.0, 0.7, 0.6], foam: 0xf0f2f2, silt: 0x7a6e60,
   chop: 0.85, wind: [5.5, 2.2],
   grassBase: 0x5a6340, grassTip: 0xa8a27a, grass: 1.2,
   scenery: ["headland", "lighthouse"],
@@ -146,9 +164,9 @@ const nordic: Look = {
 const moonlit: Look = {
   sunElev: 24, sunAzim: 8,
   own: {
-    zenith: 0x040a1c, horizon: 0x1a2d4f, glow: 0x6a86b8,
+    zenith: 0x081634, horizon: 0x2a4a7c, glow: 0x8aa8dc,
     sun: 0xb4c8ee, sunIntensity: 0.55,
-    ambient: 0x31456e, ambientIntensity: 0.32, bounce: 0x2a3550,
+    ambient: 0x4a68a8, ambientIntensity: 0.48, bounce: 0x34446a,
     cloudLit: 0x7488b0, cloudShade: 0x0c1428,
   },
   noon: {
@@ -158,10 +176,10 @@ const moonlit: Look = {
     cloudLit: 0x8496bc, cloudShade: 0x101a30,
   },
   cloudCover: 0.3, cloudSharp: 0.45, discSize: 2.2, discIntensity: 14,
-  fogDensity: 0.004, exposure: 1.55, night: 1, stars: 1, biolum: 1,
+  fogDensity: 0.0035, exposure: 1.75, night: 1, stars: 1, biolum: 1,
   sandDry: 0xd9c9a8, sandDamp: 0xa8977a, sandWet: 0x7c6e58, sandSpeck: 0x6a6258,
   grain: 0.9, glitter: 1.2, glitterTint: 0xdfe8ff,
-  waterScatter: 0x1d4a6a, absorb: [2.4, 0.8, 0.5], foam: 0xdfe8ff, silt: 0x8a8070,
+  waterScatter: 0x2468a8, absorb: [2.2, 0.6, 0.4], foam: 0xdfe8ff, silt: 0x8a8070,
   chop: 0.2, wind: [0.6, -0.2],
   grassBase: 0x3c4a3a, grassTip: 0x8c9480, grass: 0.8,
   scenery: ["headland", "lighthouse"],
@@ -170,9 +188,9 @@ const moonlit: Look = {
 const volcanic: Look = {
   sunElev: 6, sunAzim: 24,
   own: {
-    zenith: 0x2c2442, horizon: 0xc0705c, glow: 0xff4a1c,
-    sun: 0xff7a44, sunIntensity: 2.9,
-    ambient: 0x8a6c8c, ambientIntensity: 0.55, bounce: 0x7a4030,
+    zenith: 0x34307a, horizon: 0xf2905e, glow: 0xff5a22,
+    sun: 0xff8a4c, sunIntensity: 3.4,
+    ambient: 0x9a84c8, ambientIntensity: 0.8, bounce: 0x8a4a34,
     cloudLit: 0xff9a6a, cloudShade: 0x4c3848,
   },
   noon: {
@@ -182,10 +200,10 @@ const volcanic: Look = {
     cloudLit: 0xf4eee8, cloudShade: 0x8a8490,
   },
   cloudCover: 0.42, cloudSharp: 0.4, discSize: 1.8, discIntensity: 30,
-  fogDensity: 0.005, exposure: 1.05, night: 0, stars: 0, biolum: 0,
-  sandDry: 0x3a3532, sandDamp: 0x24201e, sandWet: 0x171413, sandSpeck: 0x8a7a70,
+  fogDensity: 0.0035, exposure: 1.18, night: 0, stars: 0, biolum: 0,
+  sandDry: 0x4a4442, sandDamp: 0x302b2a, sandWet: 0x201c1b, sandSpeck: 0x8a7a70,
   grain: 1.4, glitter: 2.2, glitterTint: 0xffe6d0,
-  waterScatter: 0x2a6a6e, absorb: [2.3, 0.7, 0.5], foam: 0xf6eee8, silt: 0x3a3430,
+  waterScatter: 0x2a8a90, absorb: [2.3, 0.7, 0.5], foam: 0xf6eee8, silt: 0x3a3430,
   chop: 0.5, wind: [2.2, 0.8],
   grassBase: 0x4a5230, grassTip: 0x9a8e5a, grass: 0.45,
   scenery: ["volcano", "headland"],
@@ -243,7 +261,9 @@ export function lightAt(look: Look, t: number | null, out?: Light): Light {
     if (look.night > 0.5) elev = 8 + 40 * Math.sin(Math.PI * tt);
   }
   sunDirection(elev, azim, L.sunDir);
-  const o = look.own, n = look.noon;
+  // With a time of day, the low-sun palette is the morning one before midday and the golden one
+  // after; the beach's own palette stands in for either if it has none.
+  const o = t === null ? look.own : (t < 0.5 ? look.morning : look.golden) ?? look.own, n = look.noon;
   mixHex(o.zenith, n.zenith, day, L.zenith);
   mixHex(o.horizon, n.horizon, day, L.horizon);
   mixHex(o.glow, n.glow, day, L.glow);

@@ -45,7 +45,10 @@ export function createTools(ctx: Ctx): Tools {
     still: 0,
     /** Ground height where the stroke began (for "level"). */
     levelY: 0,
+    /** A sim stroke is open (opened lazily, at the first change, so empty gestures leave no undo step). */
     stroke: false,
+    /** What the finger is doing. */
+    gesture: "none" as "none" | "brush" | "drag",
     /** A thing being moved with the hand. */
     drag: null as number | null,
     /** Down on a treasure: wait for the tap, don't dig. */
@@ -123,8 +126,8 @@ export function createTools(ctx: Ctx): Tools {
     if (!ptr.stroke) return;
     sim.endStroke();
     ptr.stroke = false;
-    if (sim.canUndo && !bucket().endless) {
-      undoLitres.push(bucket().litres - strokeLitres);
+    if (sim.canUndo) {
+      undoLitres.push(bucket().endless ? 0 : bucket().litres - strokeLitres);
       redoLitres.length = 0;
     }
     ctx.state.canUndo = sim.canUndo;
@@ -153,6 +156,7 @@ export function createTools(ctx: Ctx): Tools {
       emit(0, b.moist);
       return;
     }
+    beginStroke();
     const res = sim.brush({
       kind, x: ptr.x, z: ptr.z, radius: r, strength, dt,
       dirX: still ? 0 : ptr.dirX, dirZ: still ? 0 : ptr.dirZ,
@@ -250,21 +254,21 @@ export function createTools(ctx: Ctx): Tools {
     ptr.down = true;
     ptr.x = e.x; ptr.y = e.y; ptr.z = e.z;
     ptr.dirX = 0; ptr.dirZ = 0; ptr.speed = 0; ptr.still = 0;
-    ptr.denied = false; ptr.moved = 0; ptr.drag = null;
+    ptr.denied = false; ptr.moved = 0; ptr.drag = null; ptr.gesture = "none";
     ptr.onFind = e.thing !== null && P().treasures.collectible(e.thing);
     if (ptr.onFind) return;
     if (u === "phase") { deny("phase"); return; }
     if (state.tool === "hand" && e.thing !== null && P().book.owner(e.thing) === "player") {
       const t = sim.thing(e.thing);
       if (t && t.kind === "flag" && state.tide && state.phase !== "build" && state.mode !== "free") { deny("phase"); return; }
-      beginStroke();
+      ptr.gesture = "drag";
       ptr.drag = e.thing;
       return;
     }
     if (isBrush(state.tool)) {
       if (!state.tools.includes(state.tool)) { deny("locked"); return; }
       ptr.levelY = sim.groundAt(e.x, e.z);
-      beginStroke();
+      ptr.gesture = "brush";
     }
   });
 
@@ -280,7 +284,7 @@ export function createTools(ctx: Ctx): Tools {
       const t = sim.thing(ptr.drag);
       if (!t) { ptr.drag = null; return; }
       const r = (THINGS[t.kind] as ThingDef).radius;
-      if (!nearEdge(e.x, e.z, r)) sim.moveThing(ptr.drag, e.x, e.z, state.rot);
+      if (!nearEdge(e.x, e.z, r)) { beginStroke(); sim.moveThing(ptr.drag, e.x, e.z, state.rot); }
     }
     refreshCursor();
   });
@@ -288,8 +292,9 @@ export function createTools(ctx: Ctx): Tools {
   bus.on("input:up", () => {
     if (!ptr.down) return;
     ptr.down = false;
-    const wasBrush = ptr.stroke && ptr.drag === null && isBrush(state.tool);
+    const wasBrush = ptr.gesture === "brush";
     ptr.drag = null;
+    ptr.gesture = "none";
     endStroke();
     if (wasBrush) bus.emit("game:strokeEnd", {});
     if (ptr.moved > 0) P().progress.check();
@@ -369,14 +374,15 @@ export function createTools(ctx: Ctx): Tools {
     update(dt) {
       if (!ptr.down) return;
       ptr.still += dt;
-      if (!ptr.stroke || ptr.drag !== null || ptr.onFind) return;
+      if (ptr.gesture !== "brush" || ptr.onFind) return;
       if (!isBrush(state.tool) || usable() !== "ok") return;
       brushFrame(state.tool, dt);
     },
     cancel() {
-      const wasBrush = ptr.stroke && ptr.drag === null;
+      const wasBrush = ptr.gesture === "brush";
       ptr.down = false;
       ptr.drag = null;
+      ptr.gesture = "none";
       endStroke();
       if (wasBrush) bus.emit("game:strokeEnd", {});
       lastCursor = "";

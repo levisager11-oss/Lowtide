@@ -36,6 +36,9 @@ const FAST_LIMIT = (0.8 * CELL) / SIM_DT;
 const SPONGE_ROWS = 10;
 const SPONGE_DAMP = 1.5;
 
+/** Below this speed no depth needs limiting. */
+const SAFE_SPEED = FAST_LIMIT - Math.sqrt(GRAVITY * H_CAP);
+
 /** Fastest speed water of upwind depth hu may have. */
 function speedLimit(hu: number): number {
   const c = Math.sqrt(GRAVITY * (hu < H_CAP ? hu : H_CAP));
@@ -115,8 +118,8 @@ function velocityPass(W: World, dt: number): void {
         const hu = un > 0 ? hL : hR;
         if (hu <= H_DRY) { u2[f] = 0; continue; }
         un /= sponge + dt * ((FRICTION * (un < 0 ? -un : un)) / hu + FILM_FRICTION / (hu * hu));
-        const lim = speedLimit(hu);
-        u2[f] = un > lim ? lim : un < -lim ? -lim : un;
+        if (un > SAFE_SPEED || un < -SAFE_SPEED) { const lim = speedLimit(hu); un = un > lim ? lim : un < -lim ? -lim : un; }
+        u2[f] = un;
       }
       // Faces between this row and the one above (towards land). Row 0's upper face is the closed landward edge.
       if (j > 0) {
@@ -139,8 +142,8 @@ function velocityPass(W: World, dt: number): void {
           const hu = wn > 0 ? hU : hD;
           if (hu <= H_DRY) { w2[f] = 0; continue; }
           wn /= 1 + dt * ((FRICTION * (wn < 0 ? -wn : wn)) / hu + FILM_FRICTION / (hu * hu));
-          const lim = speedLimit(hu);
-          w2[f] = wn > lim ? lim : wn < -lim ? -lim : wn;
+          if (wn > SAFE_SPEED || wn < -SAFE_SPEED) { const lim = speedLimit(hu); wn = wn > lim ? lim : wn < -lim ? -lim : wn; }
+          w2[f] = wn;
         }
       }
     }
@@ -213,7 +216,7 @@ function updatePass(W: World, dt: number): void {
   const undercut = W.undercut, base = W.base;
   const k = dt / CELL;
   const bp = W.bp;
-  const level = W.level;
+  const level = W.level, table = W.table;
   const erodeK = ERODE_RATE * bp.erode * dt;
   const settleK = SETTLE_SPEED * bp.settle * dt;
   const soak = Math.min(1, SOAK_RATE * dt);
@@ -375,7 +378,7 @@ function updatePass(W: World, dt: number): void {
           W.markDirtyCell(c);
         }
         if (hn > 0) {
-          if (hn < H_SOAK && hn - h0 < 1e-7 && hn - h0 > -1e-7) hn = 0;
+          if (hn < H_SOAK && hn - h0 < 1e-7 && hn - h0 > -1e-7 && g[c] >= table) hn = 0;
           else { if (i < wl) wl = i; wh = i; }
         }
         vx[c] = 0; vz[c] = 0; silt[c] = 0;
