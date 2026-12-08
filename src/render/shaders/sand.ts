@@ -452,21 +452,61 @@ export const plotVertex = /* glsl */ `
 ${GLOBALS}
 ${PLOT}
 uniform sampler2D uSurface;
+uniform sampler2D uTiles;   // per tile of TILE_CELLS x TILE_CELLS cells: its mesh step (fine units)
 varying vec3 vWorld;
+// The plot's mesh is one fine grid (two vertices per cell) drawn tile by tile, each tile at the step
+// its content needs (terrain.ts, plotdata.ts): built, packed and steep sand at full density on every
+// quality level, untouched sand coarse.
+float tileStep(ivec2 t) {
+  ivec2 n = textureSize(uTiles, 0);
+  if (t.x < 0 || t.y < 0 || t.x >= n.x || t.y >= n.y) return 1.0;
+  return texelFetch(uTiles, t, 0).r;
+}
+const float FINE = PLOT_CELL * 0.5;
 void main() {
   vec3 p = position;
   float h = plotGroundS(p.xz);
-#if QUALITY > 0
+  // Which fine vertex this is, and its tile.
+  ivec2 I = ivec2(floor((p.xz + PLOT_HALF) / FINE + 0.5));
+  ivec2 T = I / TILE_FINE;
+  ivec2 R = I - T * TILE_FINE;
+  ivec2 Tc = min(T, ivec2(textureSize(uTiles, 0)) - 1);
+  float myStep = tileStep(Tc);
+  // On the border of a coarser neighbour, sit on the neighbour's straight edge (no cracks).
+  bool onEdge = false;
+  if (R.x == 0 && R.y != 0) {
+    float sL = T.x > 0 ? tileStep(ivec2(T.x - 1, T.y)) : 1.0, sR = tileStep(T);
+    int S = int(max(sL, sR) + 0.5);
+    myStep = min(sL, sR);
+    int r = I.y - (I.y / S) * S;
+    if (r != 0) {
+      float y0 = float(I.y - r) * FINE - PLOT_HALF;
+      float a = plotGroundS(vec2(p.x, y0)), b = plotGroundS(vec2(p.x, y0 + float(S) * FINE));
+      h = mix(a, b, float(r) / float(S));
+      onEdge = true;
+    }
+  } else if (R.y == 0 && R.x != 0) {
+    float sD = T.y > 0 ? tileStep(ivec2(T.x, T.y - 1)) : 1.0, sU = tileStep(T);
+    int S = int(max(sD, sU) + 0.5);
+    myStep = min(sD, sU);
+    int r = I.x - (I.x / S) * S;
+    if (r != 0) {
+      float x0 = float(I.x - r) * FINE - PLOT_HALF;
+      float a = plotGroundS(vec2(x0, p.z)), b = plotGroundS(vec2(x0 + float(S) * FINE, p.z));
+      h = mix(a, b, float(r) / float(S));
+      onEdge = true;
+    }
+  }
   // Cut sand: the smoothed ground puts a step between two cells into a narrow band (shade.ts). A
-  // grid of one or two vertices per cell would still draw that as a slope a cell wide, so vertices
+  // grid of two vertices per cell would still draw that as a slope half a cell wide, so vertices
   // next to such a step move onto it along the slope: the low ones up to its foot, the high ones
   // out to its edge (only if they sit on the edge already: the plateau keeps its vertices). The
   // face between them is then upright, and the plan follows the contour (round towers stay round).
-  // Ramps and loose sand are left alone.
+  // Ramps and loose sand are left alone. Same on every quality level.
   const float C = PLOT_CELL;
-  const float D = (QUALITY == 1 ? 1.0 : 0.5) * C;   // the mesh's spacing
+  float D = myStep * FINE;   // the mesh's spacing here
   float pack = texture(uSurface, smoothUV(p.xz)).a;
-  if (pack > 0.3 && max(abs(p.x), abs(p.z)) < PLOT_HALF - 2.5 * C) {
+  if (!onEdge && myStep < 2.5 && pack > 0.3 && max(abs(p.x), abs(p.z)) < PLOT_HALF - 2.5 * C) {
     float hc = plotGround(p.xz);
     float hx1 = plotGround(p.xz + vec2(C, 0.0)), hx0 = plotGround(p.xz - vec2(C, 0.0));
     float hz1 = plotGround(p.xz + vec2(0.0, C)), hz0 = plotGround(p.xz - vec2(0.0, C));
@@ -495,7 +535,6 @@ void main() {
       }
     }
   }
-#endif
   p.y = h;
   vWorld = p;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -513,9 +552,6 @@ ${SAND_PARS}
 varying vec3 vWorld;
 void main() {
   vec2 uv = (vWorld.xz + PLOT_HALF) / (2.0 * PLOT_HALF);
-#if QUALITY == 0
-  vec4 sf = texture(uSurface, uv);
-#else
   // Moisture and packing a little smoother than bilinear (a tent four cells wide), so the edges of
   // wet and packed sand are round instead of showing the 4 cm cells.
   // The lookup is nudged by a little noise (under a cell) so the contour does not follow the grid.
@@ -524,7 +560,6 @@ void main() {
   vec2 uw = uv + wv;
   vec4 sf = 0.25 * (texture(uSurface, uw + vec2(so.x, so.y)) + texture(uSurface, uw - vec2(so.x, so.y))
                   + texture(uSurface, uw + vec2(so.x, -so.y)) + texture(uSurface, uw - vec2(so.x, -so.y)));
-#endif
   vec4 sm = plotSmooth(vWorld.xz);
   vec2 sg = sm.gb;
   // (All of this on every level: built sand looks the same on low as on high.)
