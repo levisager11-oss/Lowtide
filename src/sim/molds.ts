@@ -17,6 +17,8 @@ interface MoldDef {
   size: number;
   /** Presses a dent rather than adding sand. */
   dent: boolean;
+  /** Straight edges on whole cells: turned to a multiple of 90°, the centre snaps to a cell corner. */
+  snap?: boolean;
   h(u: number, v: number): number;
 }
 
@@ -42,61 +44,65 @@ function draft(x: number, top: number, foot: number, height: number): number {
 }
 
 /**
- * A round crenellated tower: a body with a slight draft, a ledge round the top of the body with
- * arrow slits cut into it, a parapet set back from the ledge with merlons, and a floor inside.
+ * A round crenellated tower: a body with a slight draft, a ledge one cell wide round the top of
+ * the body (with arrow slits two cells wide cut into it under the gaps), a crown set back from
+ * the ledge with a few big flat-topped merlons, and a floor only a little below the crown, so the
+ * tower reads as a solid block with a crown rather than a cup.
  */
 function roundTower(o: {
   foot: number; top: number; body: number; ledgeIn: number; parIn: number; parapet: number; merlon: number;
-  merlons: number; floor: number; slits: number; slitDepth: number;
+  merlons: number; duty: number; floor: number; slitDepth: number;
 }) {
   return (u: number, v: number) => {
     const r = Math.hypot(u, v);
     if (r >= o.foot) return 0;
     const a = Math.atan2(v, u);
     if (r >= o.ledgeIn) {
-      // The ledge (the top of the body), with slits under every other merlon.
-      if (o.slits > 0 && r > o.ledgeIn && merlonAt(a, o.slits, (0.05 / r) * o.slits / TAU)) return Math.min(draft(r, o.top, o.foot, o.body), o.body - o.slitDepth);
+      // The ledge (the top of the body), with a slit under each gap.
+      if (o.slitDepth > 0 && merlonAt(a, o.merlons, (0.08 / r) * o.merlons / TAU, Math.PI / o.merlons)) return Math.min(draft(r, o.top, o.foot, o.body), o.body - o.slitDepth);
       return draft(r, o.top, o.foot, o.body);
     }
-    if (r >= o.parIn) return o.parapet + (merlonAt(a, o.merlons, 0.55) ? o.merlon : 0);
+    if (r >= o.parIn) return o.parapet + (merlonAt(a, o.merlons, o.duty) ? o.merlon : 0);
     return o.floor;
   };
 }
 
+/** A flat relief level: height h inside, 0 outside (sculptures are built of such steps). */
+const lvl = (inside: boolean, h: number) => (inside ? h : 0);
+/** Inside an ellipse centred at (cu, cv) with half axes a, b, turned by ang. */
+function inEllipse(u: number, v: number, cu: number, cv: number, a: number, b: number, ang = 0): boolean {
+  const du = u - cu, dv = v - cv, c = Math.cos(ang), s = Math.sin(ang);
+  const x = (du * c + dv * s) / a, y = (-du * s + dv * c) / b;
+  return x * x + y * y < 1;
+}
+
 const MOLDS: Record<MoldId, MoldDef> = {
-  // A bucket: 0.62 m across, 0.54 m to the merlon tops. Six merlons with an arrow slit under each.
+  // A bucket: 0.64 m across, 0.54 m to the merlon tops. Four big merlons like a toy bucket's,
+  // over a ledge with a slit under each gap; the floor inside sits 6 cm under the crown.
   bucket: {
-    size: 0.66, dent: false,
-    h: roundTower({ foot: 0.31, top: 0.27, body: 0.34, ledgeIn: 0.25, parIn: 0.15, parapet: 0.4, merlon: 0.14, merlons: 6, floor: 0.36, slits: 6, slitDepth: 0.13 }),
+    size: 0.68, dent: false, snap: false,
+    h: roundTower({ foot: 0.32, top: 0.28, body: 0.34, ledgeIn: 0.28, parIn: 0.14, parapet: 0.4, merlon: 0.14, merlons: 4, duty: 0.58, floor: 0.34, slitDepth: 0.12 }),
   },
 
-  // A square tower: 0.56 m a side, 0.52 m high. A merlon on each corner and in the middle of each side.
+  // A square tower: 0.72 m a side, 0.54 m high. A 16 cm merlon on each corner and one in the
+  // middle of each side, 12 cm gaps between; the floor 6 cm under the crown.
   square: {
-    size: 0.62, dent: false,
+    size: 0.74, dent: false, snap: true,
     h(u, v) {
-      const foot = 0.28, top = 0.24, body = 0.32, ledgeIn = 0.23, parIn = 0.13, parapet = 0.38, merlon = 0.14;
+      const foot = 0.36, top = 0.32, parIn = 0.2, parapet = 0.4, merlon = 0.14;
       const au = Math.abs(u), av = Math.abs(v);
       const m = Math.max(au, av);
       if (m >= foot) return 0;
+      if (m < parIn) return parapet - 0.06;
       const t = Math.min(au, av);
-      if (m >= ledgeIn) {
-        // A slit in the ledge at the middle of each side.
-        if (t < 0.025) return Math.min(draft(m, top, foot, body), body - 0.13);
-        return draft(m, top, foot, body);
-      }
-      if (m >= parIn) {
-        // Five parts along each side (merlon, gap, merlon, gap, merlon): the corners and the middle.
-        const along = t / ledgeIn; // 0 middle .. 1 corner
-        const merl = along < 0.2 || along > 0.6;
-        return parapet + (merl ? merlon : 0);
-      }
-      return parapet - 0.04;
+      const merl = t < 0.08 || t >= 0.2;
+      return draft(m, top, foot, parapet + (merl ? merlon : 0));
     },
   },
 
   // A spire: a clean cone on a short drum, with a finial. 0.52 m across, 0.68 m high.
   spire: {
-    size: 0.56, dent: false,
+    size: 0.56, dent: false, snap: false,
     h(u, v) {
       const r = Math.hypot(u, v);
       const foot = 0.26, drumTop = 0.22, drum = 0.16, base = 0.2, apex = 0.62;
@@ -110,58 +116,46 @@ const MOLDS: Record<MoldId, MoldDef> = {
   },
 
   // A length of wall: 0.88 m long, 0.28 m thick at the foot, 0.46 m to the merlon tops.
-  // A step one cell wide on both faces, a walk between two parapets, five merlons each, slits.
+  // A step one cell wide on both faces with slits two cells wide, a solid crown with three
+  // merlons 16 cm long and 12 cm gaps.
   wallblock: {
-    size: 0.96, dent: false,
+    size: 0.92, dent: false, snap: true,
     h(u, v) {
       const L = 0.44, foot = 0.14, top = 0.1, body = 0.26, upper = 0.1, parapet = 0.32, merlon = 0.14;
       const au = Math.abs(u), av = Math.abs(v);
       if (au >= L || av >= foot) return 0;
       const ends = draft(au, L - 0.04, L, 1);
-      // Nine parts along: merlons at both ends and every other part.
-      const seg = Math.floor(((u + L) / (2 * L)) * 9);
-      const merl = seg % 2 === 0;
+      const merl = au < 0.08 || (au >= 0.2 && au < 0.36);
       if (av >= upper) {
-        // The step, with a slit under the middle of each merlon.
-        const mid = Math.abs(((u + L) / (2 * L)) * 9 - seg - 0.5) < 0.22;
+        // The step, with a slit under each gap.
         const h = draft(av, top, foot, body) * ends;
-        return merl && mid && seg > 0 && seg < 8 ? Math.min(h, body - 0.12) : h;
+        return Math.abs(au - 0.14) < 0.04 ? Math.min(h, body - 0.12) : h;
       }
-      if (av >= 0.02) return (parapet + (merl ? merlon : 0)) * ends;
-      return (parapet - 0.04) * ends; // the walk
+      return (parapet + (merl ? merlon : 0)) * ends;
     },
   },
 
-  // A keep: a square hall 0.8 m a side with a round turret on each corner (1.0 m over all).
-  // Crenellated parapet round a courtyard; the turrets stand taller with merlons of their own.
+  // A keep: a square hall 0.8 m a side with a chunky round turret on each corner (about 1.04 m
+  // over all). The hall has a ledge with slits, a crown with a 16 cm merlon in the middle of each
+  // side, and a courtyard 6 cm down; the turrets stand taller still, solid with flat tops.
   keep: {
-    size: 1.04, dent: false,
+    size: 1.08, dent: false, snap: true,
     h(u, v) {
       const au = Math.abs(u), av = Math.abs(v);
-      // Corner turrets.
-      const tr = Math.hypot(au - 0.37, av - 0.37);
-      const tFoot = 0.14;
-      if (tr < tFoot) {
-        // A ring 7 cm thick with four merlons (one looking out), round a floor.
-        const ta = Math.atan2(av - 0.37, au - 0.37);
-        if (tr >= 0.06) return draft(tr, tFoot - 0.03, tFoot, 0.54) + (merlonAt(ta, 4, 0.5, Math.PI / 4) ? 0.14 : 0);
-        return 0.5;
-      }
-      const foot = 0.4, top = 0.36, body = 0.4, ledgeIn = 0.35, parIn = 0.26, parapet = 0.46, merlon = 0.14;
+      // Corner turrets: 0.32 m across.
+      const tr = Math.hypot(au - 0.36, av - 0.36);
+      if (tr < 0.16) return draft(tr, 0.12, 0.16, 0.64);
+      const foot = 0.4, top = 0.36, body = 0.4, ledgeIn = 0.36, parIn = 0.24, parapet = 0.46, merlon = 0.14;
       const m = Math.max(au, av);
       if (m >= foot) return 0;
       const t = Math.min(au, av);
       if (m >= ledgeIn) {
-        // Slits in the ledge: two on each side.
-        if (Math.abs(t - 0.13) < 0.025) return Math.min(draft(m, top, foot, body), body - 0.14);
+        // Slits in the ledge under the gaps.
+        if (Math.abs(t - 0.14) < 0.04) return Math.min(draft(m, top, foot, body), body - 0.14);
         return draft(m, top, foot, body);
       }
-      if (m >= parIn) {
-        // Merlons 0.1 m wide with 0.1 m gaps along each side, one in the middle.
-        const k = Math.floor((t + 0.05) / 0.1);
-        return parapet + (k % 2 === 0 ? merlon : 0);
-      }
-      return parapet - 0.04; // the courtyard
+      if (m >= parIn) return parapet + (t < 0.08 ? merlon : 0);
+      return parapet - 0.06; // the courtyard
     },
   },
 
@@ -185,11 +179,11 @@ const MOLDS: Record<MoldId, MoldDef> = {
   pyramid: {
     size: 0.72, dent: false,
     h(u, v) {
-      const A = 0.34, m = Math.max(Math.abs(u), Math.abs(v));
+      const A = 0.36, m = Math.max(Math.abs(u), Math.abs(v));
       if (m >= A) return 0;
       const step = Math.min(3, Math.floor((A - m) / 0.08));
       let h = 0.1 * (step + 1);
-      if (m < 0.05) h += 0.08;
+      if (m < 0.04) h += 0.08;
       return h;
     },
   },
@@ -198,99 +192,104 @@ const MOLDS: Record<MoldId, MoldDef> = {
   stairs: {
     size: 0.72, dent: false,
     h(u, v) {
-      const L = 0.33, Wd = 0.22;
+      const L = 0.36, Wd = 0.24;
       if (Math.abs(u) >= L || Math.abs(v) >= Wd) return 0;
-      const step = Math.min(5, Math.floor((u + L) / 0.11));
+      const step = Math.min(5, Math.floor((u + L) / 0.12));
       const h = 0.08 * (step + 1);
-      if (Math.abs(v) > 0.165) return h + 0.06;
+      if (Math.abs(v) >= 0.16) return h + 0.06;
       return h;
     },
   },
 
-  // A five-pointed star on a low plinth, with a ridge along each arm to a raised centre.
+  // Sculptures are bold reliefs: a flat plinth about 14 cm high with a clear outline, and a
+  // second level (and a third, here and there) for the main features, all at least 3 cells wide.
+
+  // A five-pointed star: a star plinth, a smaller star on it, a boss in the middle.
   star: {
-    size: 0.72, dent: false,
+    size: 0.76, dent: false, snap: false,
     h(u, v) {
       const r = Math.hypot(u, v);
-      const tip = 0.34, notch = 0.14;
-      if (r > tip) return 0;
+      if (r > 0.37) return 0;
       const a = Math.atan2(v, u) + Math.PI / 2;
       const part = TAU / 5;
       const sector = ((a % part) + part) % part;
       const t = 1 - Math.abs(sector / part - 0.5) * 2; // 1 along an arm, 0 at a notch
-      const edge = notch + (tip - notch) * (t > 0 ? Math.pow(t, 1.4) : 0);
-      if (r >= edge) return 0;
-      // A plinth 6 cm high; the arms rise towards their ridge and the centre.
-      const ridge = t > 0.9 ? 1 : 0;
-      return 0.06 + 0.04 * ridge * (1 - r / tip) + 0.06 * Math.max(0, 1 - r / 0.16) + (r < 0.06 ? 0.03 : 0);
+      if (r >= 0.15 + 0.22 * t) return 0;
+      if (r < 0.07) return 0.32;
+      if (r < 0.09 + 0.13 * t) return 0.26;
+      return 0.15;
     },
   },
 
-  // A scallop: a fan from the hinge (at -v) with seven broad ribs and two ears.
+  // A scallop: a fan plinth from the hinge (at -v) with two ears, five broad ribs standing up as
+  // steps, and a hinge band.
   shell: {
-    size: 0.8, dent: false,
+    size: 0.84, dent: false, snap: false,
     h(u, v) {
-      const hv = v + 0.22;
+      const hv = v + 0.24;
       const r = Math.hypot(u, hv);
       const ang = Math.atan2(u, hv);
-      const ears = hv > -0.01 && hv < 0.07 && Math.abs(u) < 0.13 && Math.abs(u) > 0.02 ? 0.05 : 0;
-      if (Math.abs(ang) > 1.1 || hv < 0) return ears;
+      const ears = lvl(hv > -0.02 && hv < 0.1 && Math.abs(u) < 0.16, 0.14);
+      if (Math.abs(ang) > 1.05 || hv < 0) return ears;
       // A scalloped rim: one scallop per rib.
-      const ribs = 7;
-      const rib = Math.cos(ang * ribs * Math.PI / 2.2);
-      const edge = 0.4 + 0.02 * rib;
+      const ribs = 5;
+      const phase = (ang / 2.1 + 0.5) * ribs; // 0..5 across the fan
+      const within = phase - Math.floor(phase);
+      const edge = 0.42 + 0.03 * Math.cos((within - 0.5) * Math.PI);
       if (r >= edge) return ears;
-      const dome = 0.1 * Math.sqrt(Math.max(0, 1 - (r / edge) ** 2)) + 0.03;
-      // Grooves between the ribs (about two cells wide at the rim).
-      const groove = r > 0.08 && rib < -0.35 ? 0.03 : 0;
-      return Math.max(ears, dome - groove);
+      if (r < 0.1) return 0.2; // the hinge band
+      // Each rib stands a level higher than the grooves between them.
+      return Math.abs(within - 0.5) < 0.33 ? 0.27 : 0.15;
     },
   },
 
-  // A fish: a body, a forked tail, an eye, a gill line and a ridge along the back.
+  // A fish: a plinth of body, fins and forked tail; the body raised a level; an eye dent and a
+  // gill step.
   fish: {
-    size: 0.92, dent: false,
+    size: 0.96, dent: false, snap: false,
     h(u, v) {
-      const bu = (u - 0.06) / 0.32, bv = v / 0.16;
-      const e = bu * bu + bv * bv;
       let h = 0;
-      if (e < 1) {
-        h = 0.1 * Math.sqrt(1 - e) + 0.03;
-        if (Math.hypot(u - 0.24, v - 0.05) < 0.035) h -= 0.05; // the eye
-        if (Math.abs(u - 0.15) < 0.022 && Math.abs(v) < 0.12) h -= 0.03; // the gill
-        if (Math.abs(v) < 0.025 && u < 0.08 && u > -0.2) h += 0.03; // the back
+      // The tail.
+      const tu = -0.26 - u;
+      if (tu > -0.04 && tu < 0.2) {
+        const spread = 0.07 + Math.max(0, tu) * 1.1;
+        const notch = tu > 0.1 && Math.abs(v) < (tu - 0.1) * 1.2;
+        if (Math.abs(v) < spread && !notch) h = 0.13;
       }
-      const tu = -0.24 - u;
-      if (tu > -0.02 && tu < 0.18) {
-        const spread = 0.05 + Math.max(0, tu) * 1.0;
-        const notch = tu > 0.09 && Math.abs(v) < (tu - 0.09) * 0.9;
-        if (Math.abs(v) < spread && !notch) h = Math.max(h, 0.06);
+      // Dorsal and belly fins.
+      if (v > 0 && v < 0.26 && u > -0.12 && u < 0.1 && v < 0.26 - (u + 0.12) * 0.6) h = 0.13;
+      if (v < 0 && v > -0.24 && u > -0.06 && u < 0.08 && -v < 0.24 - (u + 0.06) * 0.9) h = 0.13;
+      if (inEllipse(u, v, 0.06, 0, 0.34, 0.18)) {
+        h = 0.15;
+        if (inEllipse(u, v, 0.04, 0, 0.27, 0.13)) h = 0.27;
+        if (Math.abs(u - 0.17) < 0.025) h = 0.15; // the gill
+        if (Math.hypot(u - 0.27, v - 0.05) < 0.045) h = 0.15; // the eye
       }
       return h;
     },
   },
 
-  // A turtle: a domed shell with a ring of plates, a head, four flippers and a tail.
+  // A turtle: a plinth of shell, head, four flippers and tail; the shell raised a level with
+  // grooves between six outer plates, and the middle plate a level higher again.
   turtle: {
-    size: 0.92, dent: false,
+    size: 0.96, dent: false, snap: false,
     h(u, v) {
       let h = 0;
-      if (Math.hypot(u - 0.37, v) < 0.09) h = 0.07; // the head
+      if (inEllipse(u, v, 0.37, 0, 0.1, 0.08)) h = 0.14; // the head
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        const fu = u - sx * 0.18, fv = v - sz * 0.24;
-        const ca = Math.cos(sz * sx * 0.6), sa = Math.sin(sz * sx * 0.6);
-        const a = (fu * ca + fv * sa) / 0.11, b = (-fu * sa + fv * ca) / 0.06;
-        if (a * a + b * b < 1) h = Math.max(h, 0.05);
+        if (inEllipse(u, v, sx * 0.19, sz * 0.25, 0.13, 0.075, sz * sx * 0.6)) h = 0.12;
       }
-      if (Math.hypot(u + 0.34, v) < 0.045) h = Math.max(h, 0.04); // the tail
-      const su = u / 0.3, sv = v / 0.24;
-      const e = su * su + sv * sv;
-      if (e < 1) {
-        let s = 0.16 * Math.sqrt(1 - e) + 0.03;
-        const rr = Math.sqrt(e);
-        if (Math.abs(rr - 0.5) < 0.08) s -= 0.03; // the ring round the middle plate
-        if (rr > 0.5 && merlonAt(Math.atan2(sv, su), 6, 0.16)) s -= 0.03; // between the outer plates
-        h = Math.max(h, s);
+      if (inEllipse(u, v, -0.35, 0, 0.07, 0.05)) h = Math.max(h, 0.12); // the tail
+      if (inEllipse(u, v, 0, 0, 0.31, 0.25)) {
+        h = 0.14;
+        const su = u / 0.27, sv = v / 0.21;
+        const e = Math.sqrt(su * su + sv * sv);
+        if (e < 1) {
+          h = 0.25;
+          if (e < 0.45) h = 0.32; // the middle plate
+          else if (e < 0.6) h = 0.21; // the groove round it
+          else if (merlonAt(Math.atan2(sv, su), 6, 0.22)) h = 0.21; // between the outer plates
+        }
       }
       return h;
     },
@@ -392,10 +391,16 @@ export function stampImpl(W: World, op: StampOp): StampResult {
   const def = MOLDS[op.mold];
   const scale = clamp(Number.isFinite(op.scale) ? op.scale : 1, 0.6, 1.6);
   const rot = Number.isFinite(op.rot) ? op.rot : 0;
+  // Square molds turned square to the grid land their edges on cell boundaries (centre on a corner).
+  let ox = op.x, oz = op.z;
+  const quarter = rot / (Math.PI / 2);
+  if (def.snap && Math.abs(quarter - Math.round(quarter)) < 0.01 && Math.abs(scale - 1) < 1e-6) {
+    ox = Math.round(ox / CELL) * CELL; oz = Math.round(oz / CELL) * CELL;
+  }
   const carried = op.carried === Infinity ? Infinity : Math.max(0, Number.isFinite(op.carried) ? op.carried : 0);
   const half = (def.size * scale) / 2 * Math.SQRT2;
-  const i0 = Math.floor(colOf(op.x - half) - 0.5), i1 = Math.ceil(colOf(op.x + half) - 0.5);
-  const j0 = Math.floor(rowOf(op.z - half) - 0.5), j1 = Math.ceil(rowOf(op.z + half) - 0.5);
+  const i0 = Math.floor(colOf(ox - half) - 0.5), i1 = Math.ceil(colOf(ox + half) - 0.5);
+  const j0 = Math.floor(rowOf(oz - half) - 0.5), j1 = Math.ceil(rowOf(oz + half) - 0.5);
   const w = i1 - i0 + 1, hgt = j1 - j0 + 1;
   if (w > WORK_SIDE || hgt > WORK_SIDE) return fail("edge");
   // Rotation about y: world offset (dx, dz) to mold coordinates (u, v).
@@ -408,8 +413,8 @@ export function stampImpl(W: World, op: StampOp): StampResult {
       const ci = i0 + i, cj = j0 + j;
       for (let sj = 0; sj < SUB; sj++) {
         for (let si = 0; si < SUB; si++) {
-          const dx = cellX(ci) + ((si + 0.5) / SUB - 0.5) * CELL - op.x;
-          const dz = cellZ(cj) + ((sj + 0.5) / SUB - 0.5) * CELL - op.z;
+          const dx = cellX(ci) + ((si + 0.5) / SUB - 0.5) * CELL - ox;
+          const dz = cellZ(cj) + ((sj + 0.5) / SUB - 0.5) * CELL - oz;
           // Local +x of the mold maps to (cos rot, -sin rot) in the world.
           const u = (dx * ca - dz * sa) / scale, v = (dx * sa + dz * ca) / scale;
           SAMPLES[sj * SUB + si] = def.h(u, v);
