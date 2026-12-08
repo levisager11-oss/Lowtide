@@ -66,10 +66,27 @@ bus.on("sim:thing", (e) => { counts.thing = (counts.thing ?? 0) + 1; log(`thing 
 let mouse: { x: number; z: number } | null = null;
 let down = false, last = { x: 0, z: 0 }, dir = { x: 0, z: 0 }, levelY = 0;
 let held: number | null = null;
+/** The part of the plot on screen (world x, z of its top-left corner and its side, m). Right-click zooms. */
+const view = { x0: -HALF, z0: -HALF, size: 2 * HALF };
+/** World to canvas pixels. */
+const sx = (x: number) => ((x - view.x0) / view.size) * top.width;
+const sz = (z: number) => ((z - view.z0) / view.size) * top.height;
+const sl = (len: number) => (len / view.size) * top.width;
+function zoom(cx: number, cz: number, size: number) {
+  size = Math.min(2 * HALF, Math.max(0.5, size));
+  view.size = size;
+  view.x0 = Math.min(HALF - size, Math.max(-HALF, cx - size / 2));
+  view.z0 = Math.min(HALF - size, Math.max(-HALF, cz - size / 2));
+}
 const toWorld = (ev: MouseEvent) => {
   const r = top.getBoundingClientRect();
-  return { x: ((ev.clientX - r.left) / r.width) * 2 * HALF - HALF, z: ((ev.clientY - r.top) / r.height) * 2 * HALF - HALF };
+  return { x: view.x0 + ((ev.clientX - r.left) / r.width) * view.size, z: view.z0 + ((ev.clientY - r.top) / r.height) * view.size };
 };
+top.addEventListener("contextmenu", (ev) => {
+  ev.preventDefault();
+  const p = toWorld(ev);
+  zoom(p.x, p.z, view.size < 2 * HALF ? 2 * HALF : HALF / 2);
+});
 top.addEventListener("mousemove", (ev) => { mouse = toWorld(ev); });
 top.addEventListener("mouseleave", () => { mouse = null; });
 top.addEventListener("mousedown", (ev) => {
@@ -191,17 +208,18 @@ function draw() {
   }
   octx.putImageData(img, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(off, 0, 0, top.width, top.height);
+  const c0 = (view.x0 + HALF) / CELL, r0 = (view.z0 + HALF) / CELL, cs = view.size / CELL;
+  ctx.drawImage(off, c0, r0, cs, cs, 0, 0, top.width, top.height);
   // Things.
   for (const t of sim.things) {
-    const px = (t.x + HALF) / CELL * SCALE, pz = (t.z + HALF) / CELL * SCALE;
+    const px = sx(t.x), pz = sz(t.z);
     const def = THINGS[t.kind];
     const col = { stake: "#c8442f", light: "#f6c445", float: "#8fcfc0", heavy: "#555", log: "#8a5a2b", piece: "#d9b98a" }[def.cls];
     ctx.globalAlpha = t.state === "buried" ? 0.3 : 1;
     ctx.fillStyle = col;
     ctx.strokeStyle = t.state === "floating" ? "#fff" : t.state === "fallen" ? "#f00" : "#000";
     ctx.beginPath();
-    ctx.arc(px, pz, Math.max(3, def.radius / CELL * SCALE * t.scale), 0, Math.PI * 2);
+    ctx.arc(px, pz, Math.max(3, sl(def.radius * t.scale)), 0, Math.PI * 2);
     ctx.fill(); ctx.stroke();
     ctx.globalAlpha = 1;
   }
@@ -213,7 +231,7 @@ function draw() {
     ctx.strokeStyle = "rgba(255,255,255,0.7)";
     ctx.beginPath();
     const r = tool === "mold" ? sim.moldInfo(moldSel.value as MoldId, mscale()).radius : radius();
-    ctx.arc((mouse.x + HALF) / CELL * SCALE, (mouse.z + HALF) / CELL * SCALE, r / CELL * SCALE, 0, Math.PI * 2);
+    ctx.arc(sx(mouse.x), sz(mouse.z), sl(r), 0, Math.PI * 2);
     ctx.stroke();
   }
   drawSide();
@@ -224,23 +242,27 @@ function drawSide() {
   if (mouse) sideRow = Math.max(0, Math.min(N - 1, Math.floor((mouse.z + HALF) / CELL)));
   const W = side.width, H = side.height;
   sctx.fillStyle = "#1a2224"; sctx.fillRect(0, 0, W, H);
-  const pxPerM = W / (2 * HALF);
-  const y0 = H - 30; // y = -0.4 m
-  const Y = (y: number) => y0 - (y + 0.4) * pxPerM;
   const row = sideRow * N;
+  const i0 = Math.max(0, Math.floor((view.x0 + HALF) / CELL)), i1 = Math.min(N - 1, Math.ceil((view.x0 + view.size + HALF) / CELL));
+  let lo = Infinity, hi = -Infinity;
+  for (let i = i0; i <= i1; i++) { lo = Math.min(lo, F.ground[row + i], F.base[row + i]); hi = Math.max(hi, F.ground[row + i] + F.water[row + i]); }
+  // True proportions (1:1) when it fits.
+  const pxPerM = Math.min(W / view.size, (H - 34) / Math.max(0.3, hi - lo + 0.05));
+  const Y = (y: number) => H - 8 - (y - lo + 0.02) * pxPerM;
+  const cw = sl(CELL);
   sctx.fillStyle = "#cdb37f";
-  for (let i = 0; i < N; i++) {
+  for (let i = i0; i <= i1; i++) {
     const y = Y(F.ground[row + i]);
-    sctx.fillRect(i * SCALE, y, SCALE, H - y);
+    sctx.fillRect(sx(cellX(i) - CELL / 2), y, cw + 0.5, H - y);
   }
   sctx.fillStyle = "rgba(60,140,170,0.75)";
-  for (let i = 0; i < N; i++) {
+  for (let i = i0; i <= i1; i++) {
     const h = F.water[row + i];
-    if (h > 0.0005) { const yg = Y(F.ground[row + i]); const yw = Y(F.ground[row + i] + h); sctx.fillRect(i * SCALE, yw, SCALE, yg - yw); }
+    if (h > 0.0005) { const yg = Y(F.ground[row + i]); const yw = Y(F.ground[row + i] + h); sctx.fillRect(sx(cellX(i) - CELL / 2), yw, cw + 0.5, yg - yw); }
   }
   sctx.strokeStyle = "rgba(255,255,255,0.35)";
   sctx.beginPath();
-  for (let i = 0; i < N; i++) { const y = Y(F.base[row + i]); if (i === 0) sctx.moveTo(0, y); else sctx.lineTo(i * SCALE, y); }
+  for (let i = i0; i <= i1; i++) { const y = Y(F.base[row + i]); if (i === i0) sctx.moveTo(sx(cellX(i)), y); else sctx.lineTo(sx(cellX(i)), y); }
   sctx.stroke();
   sctx.fillStyle = "#cfe"; sctx.fillText(`row ${sideRow} (z ${cellZ(sideRow).toFixed(2)})  sea ${sim.sea.level.toFixed(2)}`, 6, 14);
   // A second strip: the cross-shore profile through the mouse column, on the right side.
@@ -288,7 +310,7 @@ requestAnimationFrame(frame);
 
 // For scripted looks (Playwright) and the console.
 (window as unknown as Record<string, unknown>).dbg = {
-  sim, bus, demoCastle, draw,
+  sim, bus, demoCastle, draw, zoom,
   setTool: (t: Tool) => { tool = t; },
   pause: (p: boolean) => { paused = p; },
   /** Run the sim for some seconds as fast as possible (in 1/60 steps). */

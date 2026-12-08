@@ -147,7 +147,7 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
       gl.setRenderTarget(prev);
     },
     setShadeQuality(q) {
-      const res = q === 0 ? 128 : N;
+      const res = q === 0 ? 128 : q === 1 ? N : N * 2;
       shadeMat.uniforms.uSteps.value = q === 0 ? 18 : q === 1 ? 36 : 52;
       shadeMat.uniforms.uAoDirs.value = q === 0 ? 4 : 8;
       if (res !== shadeRes) {

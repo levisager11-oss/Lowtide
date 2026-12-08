@@ -25,6 +25,8 @@ export interface Spawn {
   spin?: number;
   /** Stretch along the direction of travel (droplets, wisps). */
   stretch?: number;
+  /** Born this long ago (spreads particles of one frame along their path: no clumping). */
+  ago?: number;
 }
 
 const VERT = /* glsl */ `
@@ -84,6 +86,8 @@ void main() {
     p += vec3(sin(age * 0.7 + aMore.y * 20.0), sin(age * 0.9 + aMore.y * 13.0) * 0.5, cos(age * 0.6 + aMore.y * 7.0)) * 0.12;
   }
   float size = mix(aParam.x, aParam.y, u);
+  // Steam puffs grow a lot: keep each one's lower edge above the ground it rose from.
+  if (vType == 7.0) p.y += size * 0.7;
   vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
   vec2 c = position.xy * size;
   float stretch = aMore.z;
@@ -92,7 +96,7 @@ void main() {
   if (stretch > 0.0 && l > 0.001) {
     vec2 d = vv.xy / l;
     float s = 1.0 + stretch * l;
-    c = d * position.y * size * s + vec2(-d.y, d.x) * position.x * size;
+    c = d * position.y * size * s + vec2(d.y, -d.x) * position.x * size;
   } else if (vType == 6.0) {
     // Gulls are seen from the side: keep them level, facing where they fly.
     float dir = vv.x < 0.0 ? -1.0 : 1.0;
@@ -108,6 +112,8 @@ void main() {
   // Light: the sky all round, the low sun from its side.
   vec3 light = uSkyColor * 0.7 + uSunColor * (0.55 + 0.45 * clamp(uSunDir.y * 2.0, 0.0, 1.0));
   if (vType == 4.0 || vType == 5.0) light = vec3(1.0);
+  // Steam is never quite dark: the hot vent under it lights it warmly from below.
+  if (vType == 7.0) light = max(light, vec3(0.62, 0.48, 0.4));
   float alpha = aColor.a;
   // Fade in quickly, fade out at the end; landed bits fade while they sink in.
   alpha *= smoothstep(0.0, 0.06, u);
@@ -213,7 +219,7 @@ export class ParticlePool {
     this.uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...shared };
     const m = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uniforms,
-      transparent: true, depthWrite: false, fog: true,
+      transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     this.mesh = new THREE.Mesh(g, m);

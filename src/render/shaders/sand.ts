@@ -11,18 +11,21 @@ float marchSun(vec2 xz, float h0, int steps, float maxDist, bool fromInside) {
   if (lh < 1e-3) return 1.0;
   dir /= lh;
   float sunSlope = uSunDir.y / lh;
-  float best = -4.0;
+  // Each pixel starts its steps at a slightly different place, so thin ridges far away are
+  // never all missed (or all hit) along a row: no stair steps, just a soft edge.
+  float jit = hash12(xz * 37.3 + 0.5);
+  float block = 0.0;
   for (int i = 1; i <= 64; i++) {
     if (i > steps) break;
-    float fi = float(i) / float(steps);
-    float t = max(maxDist * fi * fi, PLOT_CELL * 0.9 * float(i));
+    float fi = (float(i) - jit) / float(steps);
+    float t = max(maxDist * fi * fi, PLOT_CELL * 0.9 * (float(i) - jit + 0.3));
     vec2 p = xz + dir * t;
     if (!inPlot(p)) { if (fromInside) break; else continue; }
-    float h = plotGround(p);
-    best = max(best, (h - h0) / t);
+    float above = plotGround(p) - h0 - sunSlope * t;
+    // The penumbra widens with distance from the caster: crisp at the foot, soft far out.
+    block = max(block, clamp(0.5 + above / (0.05 * t + 0.05), 0.0, 1.0));
   }
-  float a = atan(best), s = atan(sunSlope);
-  return 1.0 - smoothstep(s - 0.03, s + 0.04, a);   // a couple of degrees of penumbra
+  return 1.0 - smoothstep(0.0, 1.0, block);
 }
 `;
 
@@ -126,7 +129,9 @@ float glitter(vec3 p, vec3 N, vec3 V, vec3 L, float fw) {
 }
 
 // Light caught by the rippled surface and focused on the bed (after joltz0r's water turbulence).
+// The pattern is made for coordinates in one 2*pi tile offset by -250; it repeats every tile.
 float caustic(vec2 p, float t) {
+  p = mod(p, 6.2831853) - 250.0;
   vec2 i = p; float c = 1.0; float inten = 0.005;
 #if QUALITY == 0
   const int IT = 2;
@@ -140,7 +145,7 @@ float caustic(vec2 p, float t) {
   }
   c /= float(IT);
   c = 1.17 - pow(c, 1.4);
-  return pow(abs(c), 8.0);
+  return min(pow(abs(c), 8.0), 2.5);
 }
 
 struct Sand {
@@ -184,8 +189,8 @@ vec3 shadeSand(Sand s) {
   albedo *= 1.0 + grain;
   // Dark mineral specks; at a distance they average into the colour.
   float fs = 1.0 - smoothstep(0.002, 0.008, fw);
-  float speck = step(0.93, hash13(floor(pos * 330.0))) * fs;
-  albedo = mix(albedo, uSandSpeck * mix(1.0, 0.6, wet), speck * 0.75 + (1.0 - fs) * 0.05);
+  float speck = step(0.965, hash13(floor(pos * 420.0))) * fs * fs;
+  albedo = mix(albedo, uSandSpeck * mix(1.0, 0.6, wet), speck * 0.45 + (1.0 - fs) * 0.03);
 
   // Strata on steep faces: thin layers like a cut through packed sand (no stretching: 3D noise).
   float steep = 1.0 - smoothstep(0.45, 0.85, s.Ns.y);
@@ -218,8 +223,9 @@ vec3 shadeSand(Sand s) {
 
   // ---- Underwater: light patterns from the rippled surface.
   if (s.depth > 0.0004) {
-    vec2 cp = pos.xz * 5.5 + s.vel * 0.3;
-    float ca = caustic(cp, uTime * 0.55);
+    // Two tilings at different scales and angles hide the repeat.
+    vec2 cp = pos.xz * 4.2 + s.vel * 0.3 + (n1 - 0.5) * 1.2;
+    float ca = caustic(cp, uTime * 0.55) * 0.6 + caustic(mat2(0.8, 0.6, -0.6, 0.8) * cp * 0.71 + 2.0, uTime * 0.47) * 0.4;
     float cAmt = smoothstep(0.0, 0.05, s.depth) * exp(-s.depth * 1.4);
     col += albedo * uSunColor * vis * max(L.y, 0.15) * ca * cAmt * 2.2;
   }
@@ -315,7 +321,10 @@ void main() {
   vec4 sf = texture(uSurface, uv);
   vec2 nxz = sf.rg * 2.0 - 1.0;
   vec3 Ns = normalize(vec3(nxz.x, sqrt(max(0.0, 1.0 - dot(nxz, nxz))), nxz.y));
-  vec4 sh = texture(uShade, uv);
+  // The baked shade, softened with four taps so shadow edges never show the texel grid.
+  vec2 st = vec2(0.6) / vec2(textureSize(uShade, 0));
+  vec4 sh = 0.25 * (texture(uShade, uv + vec2(st.x, st.y)) + texture(uShade, uv - vec2(st.x, st.y))
+                  + texture(uShade, uv + vec2(st.x, -st.y)) + texture(uShade, uv - vec2(st.x, -st.y)));
   vec4 w = plotSample(uWater, vWorld.xz);
   Sand s;
   s.pos = vWorld; s.Ns = Ns; s.moist = sf.b; s.pack = sf.a;

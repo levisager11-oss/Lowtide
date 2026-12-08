@@ -17,11 +17,36 @@ import type { World } from "./world";
 import {
   ERODE_PACK_RESIST, ERODE_RATE, ERODE_SPEED, FACE_MIN, FILM_FRICTION, FOAM_BREAK, FOAM_FRONT, FOAM_LIFE, FOAM_LIFE_DRY,
   FRICTION, GRAVITY, H_CAP, H_DRY, H_SOAK, PACK_FLOW_LOSS, PACK_SOAK_LOSS, SETTLE_SPEED, SILT_MAX, SILT_VISIBLE,
-  SOAK_RATE, U_MAX, UNDERCUT_FLOW, UNDERCUT_PACK, UNDERCUT_SOAK,
+  SIM_DT, SOAK_RATE, U_MAX, UNDERCUT_FLOW, UNDERCUT_PACK, UNDERCUT_SOAK,
 } from "./params";
 
 const NP = N + 1;
+/** Side inflow: fraction of the shallow-water speed used to fill up to sea level, and its cap (m/s). */
+const SIDE_RELAX = 0.5;
+const SIDE_MAX = 0.8;
 const UC2 = ERODE_SPEED * ERODE_SPEED;
+/**
+ * Speed limit by depth: a ripple rides on the flow at speed + sqrt(g × depth), and that sum has to
+ * stay under a cell per step for the solver to stay stable. So deep water may flow less fast than
+ * thin sheets; FAST_LIMIT is that sum (m/s). Only fast deep flows (a sudden tide jump, a big surge
+ * at the sea edge) ever reach it.
+ */
+const FAST_LIMIT = (0.8 * CELL) / SIM_DT;
+/** The last rows before the sea behave like open water going on: sideways sloshing there dies out (per second). */
+const SPONGE_ROWS = 10;
+const SPONGE_DAMP = 1.5;
+
+/** Fastest speed water of upwind depth hu may have. */
+function speedLimit(hu: number): number {
+  const c = Math.sqrt(GRAVITY * (hu < H_CAP ? hu : H_CAP));
+  const lim = FAST_LIMIT - c;
+  return lim < U_MAX ? lim : U_MAX;
+}
+
+/** Depth a face carries for water of depth hu (deep water carries as if H_CAP deep). */
+function fluxDepth(hu: number, _v: number): number {
+  return hu < H_CAP ? hu : H_CAP;
+}
 /** A slope steeper than this between neighbours (m per cell) is worth re-checking for sliding after erosion. */
 const STEEP_STEP = Math.tan((18 * Math.PI) / 180) * CELL;
 
@@ -60,13 +85,15 @@ function velocityPass(W: World, dt: number): void {
     let wn = Math.sqrt(GRAVITY / depth) * (ec - level - 2 * eta);
     if (wn > 0 && hc <= H_DRY) wn = 0;
     if (wn < 0 && (hOut <= H_DRY || g[c] > level + eta + wn * wn * inv2g)) wn = 0;
-    w2[f] = wn > U_MAX ? U_MAX : wn < -U_MAX ? -U_MAX : wn;
+    const lim = speedLimit(wn > 0 ? hc : hOut);
+    w2[f] = wn > lim ? lim : wn < -lim ? -lim : wn;
   }
 
   for (let j = 0; j < N; j++) {
     const lo = rowLo[j], hi = rowHi[j];
     if (lo <= hi) {
       const rowC = j * N, rowU = j * NP;
+      const sponge = j >= N - SPONGE_ROWS ? 1 + dt * SPONGE_DAMP * (j - (N - SPONGE_ROWS) + 1) / SPONGE_ROWS : 1;
       // Faces between columns.
       for (let i = lo; i <= hi + 1; i++) {
         const f = rowU + i;
@@ -87,8 +114,9 @@ function velocityPass(W: World, dt: number): void {
         let un = uo - ka * (uo * ddx + wb * ddz) - gdx * (eR - eL);
         const hu = un > 0 ? hL : hR;
         if (hu <= H_DRY) { u2[f] = 0; continue; }
-        un /= 1 + dt * ((FRICTION * (un < 0 ? -un : un)) / hu + FILM_FRICTION / (hu * hu));
-        u2[f] = un > U_MAX ? U_MAX : un < -U_MAX ? -U_MAX : un;
+        un /= sponge + dt * ((FRICTION * (un < 0 ? -un : un)) / hu + FILM_FRICTION / (hu * hu));
+        const lim = speedLimit(hu);
+        u2[f] = un > lim ? lim : un < -lim ? -lim : un;
       }
       // Faces between this row and the one above (towards land). Row 0's upper face is the closed landward edge.
       if (j > 0) {
@@ -111,7 +139,8 @@ function velocityPass(W: World, dt: number): void {
           const hu = wn > 0 ? hU : hD;
           if (hu <= H_DRY) { w2[f] = 0; continue; }
           wn /= 1 + dt * ((FRICTION * (wn < 0 ? -wn : wn)) / hu + FILM_FRICTION / (hu * hu));
-          w2[f] = wn > U_MAX ? U_MAX : wn < -U_MAX ? -U_MAX : wn;
+          const lim = speedLimit(hu);
+          w2[f] = wn > lim ? lim : wn < -lim ? -lim : wn;
         }
       }
     }
@@ -137,26 +166,28 @@ function scaleRow(W: World, j: number, dt: number): void {
     foamC[c] = foam[c];
     if (hc <= H_DRY) { s[c] = 1; conc[c] = 0; continue; }
     const fl = u[rowU + i], fr = u[rowU + i + 1], fu = w[c], fd = w[c + N];
-    const out = ((fr > 0 ? fr : 0) - (fl < 0 ? fl : 0) + (fd > 0 ? fd : 0) - (fu < 0 ? fu : 0)) * (hc < H_CAP ? hc : H_CAP) * k;
+    const out = ((fr > 0 ? fr : 0) - (fl < 0 ? fl : 0) + (fd > 0 ? fd : 0) - (fu < 0 ? fu : 0)) * fluxDepth(hc, 0) * k;
     s[c] = out > hc ? hc / out : 1;
     conc[c] = sed[c] / hc;
   }
 }
 
-/** A face at the plot's side. Open (inflow only) to the sea where the beach outside lies below it. */
-function sideFace(W: World, j: number, left: boolean, uo: number, dt: number): number {
+/**
+ * A face at the plot's side. Where the beach outside lies below the sea level, the sea outside
+ * pushes water in until the water inside stands at sea level (a direct relaxation without
+ * momentum of its own, so it can never overshoot). Water never leaves through the sides: it goes
+ * out through the sea edge, as it would on the beach outside.
+ */
+function sideFace(W: World, j: number, left: boolean, _uo: number, _dt: number): number {
   const c = j * N + (left ? 0 : N - 1);
   const depthOut = W.level - W.base[c];
-  if (depthOut <= H_DRY || W.solid[c]) return 0;
-  const e = W.ground[c] + W.water[c];
-  // Pressure from the sea level outside towards the water inside.
-  let un = uo - ((GRAVITY * dt) / CELL) * (left ? e - W.level : W.level - e);
-  const hu = left ? (un > 0 ? depthOut : W.water[c]) : (un < 0 ? depthOut : W.water[c]);
-  if (hu <= H_DRY) return 0;
-  un /= 1 + dt * ((FRICTION * Math.abs(un)) / hu + FILM_FRICTION / (hu * hu));
-  // Only inflow: water leaving the plot goes out through the sea edge, as it would on the beach outside.
-  if (left) return un > 0 ? Math.min(un, U_MAX) : 0;
-  return un < 0 ? Math.max(un, -U_MAX) : 0;
+  if (depthOut <= 0.002 || W.solid[c]) return 0;
+  const lack = W.level - (W.ground[c] + W.water[c]);
+  if (lack <= 0) return 0;
+  const depth = depthOut < H_CAP ? depthOut : H_CAP;
+  let un = SIDE_RELAX * Math.sqrt(GRAVITY / depth) * lack;
+  if (un > SIDE_MAX) un = SIDE_MAX;
+  return left ? un : -un;
 }
 
 /** Fast water stopped by a face: a splash candidate (the strongest is announced, rate-limited). */
@@ -216,11 +247,11 @@ function updatePass(W: World, dt: number): void {
       if (v === 0) { FL = 0; SL = 0; OL = 0; }
       else if (lo === 0) {
         const d = level - base[rowC];
-        FL = v * (d < H_CAP ? (d > 0 ? d : 0) : H_CAP); SL = 0; OL = 0;
+        FL = v * fluxDepth(d > 0 ? d : 0, v); SL = 0; OL = 0;
       } else {
         const up = v > 0 ? rowC + lo - 1 : rowC + lo;
         const hu = h[up];
-        FL = v * (hu < H_CAP ? hu : H_CAP) * s[up]; SL = FL * conc[up]; OL = FL * foamC[up];
+        FL = v * fluxDepth(hu, v) * s[up]; SL = FL * conc[up]; OL = FL * foamC[up];
       }
     }
     let wl = N, wh = -1;
@@ -234,11 +265,11 @@ function updatePass(W: World, dt: number): void {
         if (v !== 0) {
           if (i === N - 1) {
             const d = level - base[c];
-            FR = v * (d < H_CAP ? (d > 0 ? d : 0) : H_CAP);
+            FR = v * fluxDepth(d > 0 ? d : 0, v);
           } else {
             const up = v > 0 ? c : c + 1;
             const hu = h[up];
-            FR = v * (hu < H_CAP ? hu : H_CAP) * s[up]; SR = FR * conc[up]; OR = FR * foamC[up];
+            FR = v * fluxDepth(hu, v) * s[up]; SR = FR * conc[up]; OR = FR * foamC[up];
           }
         }
       }
@@ -248,12 +279,12 @@ function updatePass(W: World, dt: number): void {
         const v = w[c + N];
         if (v !== 0) {
           if (lastRow) {
-            if (v < 0) { const d = level + edge[i] - seaG[i]; FD = v * (d < H_CAP ? (d > 0 ? d : 0) : H_CAP); }
-            else { FD = v * (h0 < H_CAP ? h0 : H_CAP) * s[c]; SD = FD * conc[c]; OD = FD * foamC[c]; }
+            if (v < 0) { const d = level + edge[i] - seaG[i]; FD = v * fluxDepth(d > 0 ? d : 0, v); }
+            else { FD = v * fluxDepth(h0, v) * s[c]; SD = FD * conc[c]; OD = FD * foamC[c]; }
           } else {
             const up = v > 0 ? c : c + N;
             const hu = h[up];
-            FD = v * (hu < H_CAP ? hu : H_CAP) * s[up]; SD = FD * conc[up]; OD = FD * foamC[up];
+            FD = v * fluxDepth(hu, v) * s[up]; SD = FD * conc[up]; OD = FD * foamC[up];
           }
         }
       }

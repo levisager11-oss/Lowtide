@@ -86,7 +86,7 @@ export function createUi(root: HTMLElement, deps: { game: Game; bus: Bus; render
       const el = top.panel.el;
       el.classList.add("is-leaving");
       const done = () => { el.remove(); top.panel.destroy?.(); };
-      const board = el.querySelector(".wall, .sideboard");
+      const board = el.querySelector(".wall, .sideboard, .tboard-hang");
       if (board && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
         board.classList.add("swing-out");
         setTimeout(done, 480);

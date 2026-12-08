@@ -6,6 +6,7 @@ import { clear, h, setText, toggle } from "./dom";
 import { burntStar, icon } from "./icons";
 import { chalkboard, knob, paddle, peel } from "./kit";
 import { createRack } from "./rack";
+import { crabDoodle } from "./art";
 import { createBell, createBucket, createClock, createForecastMini, createScore, createWaveGauge } from "./pieces";
 import type { Ctx } from "./ctx";
 
@@ -35,7 +36,10 @@ export function createHud(ctx: Ctx) {
   // ---- Free build: which beach ----
   const freeSign = peel(h("div.free-sign.painted.board.p-white", h("span.paint-ink.free-sign__name")), "freesign");
 
-  const tl = h("div.hud__tl", h("div.hud__clockrow", clock.el, score.el), goals.el, freeSign);
+  // ---- The crab's chalk note ----
+  const note = createNote(ctx);
+
+  const tl = h("div.hud__tl", h("div.hud__clockrow", clock.el, score.el), goals.el, freeSign, note.el);
   const tc = h("div.hud__tc", wave.el, visit.top);
   const tr = h("div.hud__tr", h("div.hud__knobs", photoBtn, boardBtn, pause), fmini.el);
   const side = h("div.hud__side", h("div.hud__undo", undo, redo), rack.rack);
@@ -81,6 +85,7 @@ export function createHud(ctx: Ctx) {
       if (s.phase === "surge" || s.phase === "ebb") wave.update(s);
       goals.update(s);
       visit.update(s);
+      note.update(s);
     },
     frame(_dt: number) {},
   };
@@ -177,6 +182,32 @@ function createVisitHud(ctx: Ctx) {
       const pick = ctx.picks.has(c.id);
       report.hidden = c.mine || pick;
       remove.hidden = !c.mine;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+/** The crab's notes: a small slate with a crab doodle; tap wipes it off. */
+function createNote(ctx: Ctx) {
+  const text = h("span.note__text.chalk.chalk--brush");
+  const btn = h<HTMLButtonElement>("button.note.chalkboard.pe", {
+    type: "button", hidden: true, "aria-live": "polite",
+    onclick: () => { ctx.sound("chalk"); btn.classList.add("is-wiping"); setTimeout(() => ctx.game.act.dismissNote(), 260); },
+  }, h("span.chalkboard__slate.note__slate", crabDoodle("note__crab"), text, h("span.note__wipe", t("ui.note.wipe"))));
+  let key = "";
+  return {
+    el: btn,
+    update(s: GameState) {
+      const k = s.note && s.mode !== "visit" ? s.note.key + JSON.stringify(s.note.vars ?? {}) : "";
+      if (k === key) return;
+      key = k;
+      btn.classList.remove("is-wiping");
+      if (!k) { btn.hidden = true; return; }
+      setText(text, t(s.note!.key, s.note!.vars));
+      btn.setAttribute("aria-label", `${t(s.note!.key, s.note!.vars)}. ${t("ui.note.wipe")}`);
+      btn.hidden = false;
+      btn.classList.remove("note-in"); void btn.offsetWidth; btn.classList.add("note-in");
+      ctx.sound("chalk");
     },
   };
 }

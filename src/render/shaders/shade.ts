@@ -1,7 +1,7 @@
 // The sand's own light on the plot, baked into a small texture whenever the ground or the sun
 // moves: long soft shadows (march towards the low sun over the height grid), contact shading in
 // dents (horizon-based occlusion), and where the sand was disturbed (no wind ripples there).
-import { GLOBALS, PLOT } from "./common";
+import { GLOBALS, NOISE, PLOT } from "./common";
 import { SUN_MARCH } from "./sand";
 
 export const shadeVertex = /* glsl */ `
@@ -11,6 +11,7 @@ void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 
 export const shadeFragment = /* glsl */ `
 ${GLOBALS}
+${NOISE}
 ${PLOT}
 ${SUN_MARCH}
 uniform float uMaxHeight;

@@ -74,8 +74,8 @@ export interface Look {
 const dunes: Look = {
   sunElev: 8.5, sunAzim: 16,
   own: {
-    zenith: 0x5a83b8, horizon: 0xffcf9c, glow: 0xff9b4d,
-    sun: 0xffb877, sunIntensity: 3.4,
+    zenith: 0x3a69ad, horizon: 0xdcb8a6, glow: 0xff9240,
+    sun: 0xffb26e, sunIntensity: 3.4,
     ambient: 0x93abcc, ambientIntensity: 0.62, bounce: 0xd79e63,
     cloudLit: 0xffd3a4, cloudShade: 0x8f7f9c,
   },
@@ -85,9 +85,9 @@ const dunes: Look = {
     ambient: 0xa8c4e6, ambientIntensity: 0.75, bounce: 0xd9bf96,
     cloudLit: 0xffffff, cloudShade: 0xa9b4c6,
   },
-  cloudCover: 0.38, cloudSharp: 0.5, discSize: 1.6, discIntensity: 40,
+  cloudCover: 0.45, cloudSharp: 0.45, discSize: 1.05, discIntensity: 40,
   fogDensity: 0.0035, exposure: 1.0, night: 0, stars: 0, biolum: 0,
-  sandDry: 0xe9c48e, sandDamp: 0xb38a5c, sandWet: 0x8a6a46, sandSpeck: 0x6b5a4a,
+  sandDry: 0xe6c08a, sandDamp: 0xa47c50, sandWet: 0x735638, sandSpeck: 0x6b5a4a,
   grain: 1, glitter: 1, glitterTint: 0xfff1d6,
   waterScatter: 0x2f8f93, absorb: [2.4, 0.62, 0.42], foam: 0xfff6ea, silt: 0xb8925f,
   chop: 0.4, wind: [1.6, -0.6],
@@ -170,7 +170,7 @@ const moonlit: Look = {
 const volcanic: Look = {
   sunElev: 6, sunAzim: 24,
   own: {
-    zenith: 0x3b3150, horizon: 0xff8a52, glow: 0xff4f22,
+    zenith: 0x2c2442, horizon: 0xc0705c, glow: 0xff4a1c,
     sun: 0xff7a44, sunIntensity: 2.9,
     ambient: 0x8a6c8c, ambientIntensity: 0.55, bounce: 0x7a4030,
     cloudLit: 0xff9a6a, cloudShade: 0x4c3848,

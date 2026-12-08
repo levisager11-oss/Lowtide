@@ -48,7 +48,7 @@ export function createAmbient(ctx: RenderCtx, em: Emitter) {
               x: vx + (R() - 0.5) * 0.15, y: y + 0.02, z: vz + (R() - 0.5) * 0.15,
               vx: ctx.env.windX * 0.03, vy: 0.22 + R() * 0.12, vz: ctx.env.windZ * 0.03,
               ax: ctx.env.windX * 0.04, ay: 0.02, az: ctx.env.windZ * 0.04, drag: 0.3,
-              life: 4 + R() * 2.5, r: 0.85, g: 0.84, b: 0.82, a: 0.13 + R() * 0.08,
+              life: 4 + R() * 2.5, r: 0.85, g: 0.84, b: 0.82, a: 0.18 + R() * 0.1,
               size: 0.07 + R() * 0.05, size1: 0.45 + R() * 0.25, type: PType.Steam,
             });
           }

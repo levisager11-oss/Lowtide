@@ -2,7 +2,7 @@
 // sand dollars, starfish, ammonites, coral and pearls.
 import * as THREE from "three";
 import {
-  Builder, canvasTex, fitTo, glintSprite, jitter, lathe, mix, noise3, paint, planarUV, rgb, sat, shade,
+  cone, Builder, canvasTex, fitTo, glintSprite, jitter, lathe, mix, noise3, paint, planarUV, rgb, sat, shade,
   shellSurface, speckle, sphere, sstep, surface, texMat, tf, tube, curve, warp, extrude, fbm3, material,
 } from "./kit";
 
@@ -110,28 +110,59 @@ const cowrie: Model = () => {
 };
 
 const conch: Model = () => {
+  // A queen conch: a spindle with knobs on the shoulder, a stepped spire, and a flared pink lip.
   const b = new Builder();
-  const g = shellSurface({
-    turns: 5, growth: 2.2, coil: 0.75, drop: 2.1, squash: 1.25, seg: 150, ring: 22,
-    bump: (t, phi, th) => {
-      // Knobs on the shoulder of each whorl and a flared lip at the mouth.
-      const shoulder = Math.max(0, Math.sin(phi + 0.9)) ** 4;
-      const knob = Math.max(0, Math.sin(th * 4.5)) ** 4 * 0.35 * shoulder;
-      const lip = sstep(0.95, 1, t) * Math.max(0, Math.cos(phi + 0.4)) * 0.45;
-      return 1 + knob + lip;
-    },
+  const prof: [number, number][] = [
+    [0.0001, 0], [0.008, 0.012], [0.02, 0.03], [0.034, 0.055], [0.046, 0.082], [0.047, 0.09], [0.036, 0.1],
+    [0.026, 0.114], [0.018, 0.128], [0.011, 0.142], [0.005, 0.155], [0.0001, 0.164],
+  ];
+  const spline = new THREE.SplineCurve(prof.map(([r, y]) => new THREE.Vector2(r, y)));
+  const body = lathe(spline.getSpacedPoints(80).map((p) => [p.x, p.y] as [number, number]), 56);
+  warp(body, (v) => {
+    const a = Math.atan2(v.z, v.x);
+    const r = Math.hypot(v.x, v.z);
+    // Knobs on the shoulder, steps up the spire.
+    const knob = Math.pow(Math.max(0, Math.sin(a * 7)), 4) * 0.22 * sstep(0.072, 0.086, v.y) * (1 - sstep(0.09, 0.1, v.y));
+    const step = v.y > 0.1 ? 0.06 * Math.max(0, Math.sin(v.y * 230)) : 0;
+    const k = 1 + knob + step;
+    if (r > 0) { v.x *= k; v.z *= k; }
   });
-  const cream = rgb(0xf3e1c4), tan = rgb(0xd29a62), pink = rgb(0xf2a08f), deep = rgb(0xe67d6e);
-  paint(g, (x, y, z, nx, ny, nz, i) => {
-    const uv = g.attributes.uv; const t = uv.getY(i), phi = uv.getX(i);
-    let c = mix(cream, tan, sat(Math.sin(t * 60 + phi * 3) * 0.5 + 0.3) * 0.7);
-    c = mix(c, pink, sstep(0.88, 0.99, t));
-    c = mix(c, deep, sstep(0.97, 1, t) * 0.5);
-    return shade(c, 0.85 + 0.15 * noise3(x * 30, y * 30, z * 30));
+  const cream = rgb(0xf1dfc2), tan = rgb(0xd0a070), brown = rgb(0xa87348);
+  paint(body, (x, y, z) => {
+    const a = Math.atan2(z, x);
+    let c = mix(cream, tan, sat(Math.sin(y * 160 + a * 2) * 0.5 + 0.35));
+    c = mix(c, brown, sstep(0.75, 0.95, noise3(x * 90, y * 90, z * 90)) * 0.5);
+    return c;
   });
-  tf(g, [0, 0, 0], [0, 0, -1.25]);
-  b.add(fitTo(g, 0.2), "gloss");
-  return b.done("conch");
+  b.add(body, "gloss");
+  // The flared lip on one side: pale outside, glossy pink inside.
+  const lip = surface(16, 10, (u, v) => {
+    const a = (u - 0.5) * 1.9;
+    const y = 0.012 + v * 0.085;
+    const base = 0.03 + 0.016 * Math.sin(Math.PI * v);
+    const flare = 0.028 * Math.sin(Math.PI * Math.pow(v, 0.8)) * (1 - Math.abs(u - 0.5) * 0.8);
+    const r = base + flare;
+    return [Math.cos(a) * r, y + flare * 0.9, Math.sin(a) * r];
+  });
+  const pink = rgb(0xf29a8a), rose = rgb(0xe57766), pale = rgb(0xfbe3d4);
+  paint(lip, (x, y, z) => mix(pale, mix(pink, rose, sat((y - 0.03) * 12)), sstep(0.03, 0.05, Math.hypot(x, z))));
+  b.add(lip, "gloss");
+  // Blunt spikes on the shoulder.
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.3;
+    if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.7) continue; // not where the lip is
+    const spike = cone(0.008, 0.022, 7);
+    tf(spike, [Math.cos(a) * 0.05, 0.094, Math.sin(a) * 0.05], [0, -a, -Math.PI / 2 + 0.45]);
+    warp(spike, () => {});
+    b.add(paint(spike, (x, y, z) => mix(cream, tan, sat(y * 10 - 0.6))), "gloss");
+  }
+  const grp = b.done("conch");
+  // Lying on its side with the lip turned up a little, so it shows.
+  const wrap = new THREE.Group();
+  grp.rotation.set(-0.9, 0, -Math.PI / 2 + 0.12);
+  grp.position.set(-0.08, 0.04, 0);
+  wrap.add(grp);
+  return wrap;
 };
 
 const moonSnail: Model = () => {

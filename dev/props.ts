@@ -417,8 +417,14 @@ if (view === "sheet" && Q.get("set") === "crabs") {
   add("flag", 1.1, 0.0, { variant: 3, state: "fallen" as ThingState, tilt: 1, tiltDir: 2.2 });
   props.setCrab(true, (Q.get("shell") ?? "striped") as CrabShellId);
   refreshGround();
-  camera.position.set(0.3, 1.25, 1.9);
-  controls.target.set(0.05, 0.0, -0.6);
+  if (Q.get("cam") === "land") {
+    // The game's usual view: from the land towards the sea, into the low sun.
+    camera.position.set(-0.4, 1.3, -3.4);
+    controls.target.set(0.1, 0.05, -0.6);
+  } else {
+    camera.position.set(0.3, 1.25, 1.9);
+    controls.target.set(0.05, 0.0, -0.6);
+  }
   aimShadow(0, -0.6, 3);
 }
 

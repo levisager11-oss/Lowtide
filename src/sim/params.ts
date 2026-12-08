@@ -63,10 +63,10 @@ export const H_DRY = 1e-4;
 export const H_SOAK = 2.5e-4;
 /**
  * Deep water carries flux as if it were at most this deep. Waves travel at sqrt(g × depth); this
- * keeps them under 0.65 cells per step (the explicit scheme's limit is 0.707), so the solver stays
+ * keeps them under half a cell per step (the explicit scheme's limit is 0.707), so the solver stays
  * stable with one step per frame. Only the deepest water near the sea edge at high tide is affected.
  */
-export const H_CAP = (0.65 * 0.04 / SIM_DT) ** 2 / 9.81;
+export const H_CAP = (0.5 * 0.04 / SIM_DT) ** 2 / 9.81;
 /** Highest speed water may have (m/s): just under a cell per step. */
 export const U_MAX = 0.9 * 0.04 / SIM_DT;
 /** Bottom friction (quadratic, dimensionless). */

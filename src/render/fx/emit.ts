@@ -29,7 +29,7 @@ export function createEmitter(ctx: RenderCtx, normal: ParticlePool, glow: Partic
         if (!isFinite(landT)) landT = 1e6;
         else s.life = Math.min(s.life, landT + s.land);
       }
-      pool.spawn(s, em.now, landT);
+      pool.spawn(s, em.now - (s.ago ?? 0), landT);
     },
     sand(moist, out = [0, 0, 0]) {
       c.copy(ctx.env.sandDry).lerp(ctx.env.sandWet, Math.min(1, Math.max(0, moist)));

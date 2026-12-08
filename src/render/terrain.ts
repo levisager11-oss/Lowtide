@@ -179,7 +179,7 @@ export function createTerrain(u: Shared): Terrain {
       const qualityChanged = built.slice(-1) !== String(q);
       built = key;
       const M = q === 0 ? 128 : 256;
-      const MW = q === 0 ? 128 : q === 1 ? 192 : 256;
+      const MW = q === 0 ? 128 : 256;
       const t0 = performance.now();
       plot.geometry.dispose(); plot.geometry = plotGeometry(M);
       beach.geometry.dispose(); beach.geometry = beachGeometry(id, M, q === 0);

@@ -122,13 +122,14 @@ void main() {
   float Fs = 0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0);
   vec3 spec = uSunColor * sunVis * ggxW(N, V, L, 0.05) * Fs * 1.2;
 
-  vec3 c = refl * F; float a = F;
-  // A faint body colour so clear water still reads as water over the sand.
+  // A faint body colour so clear water still reads as water over the sand, murk from sand
+  // stirred up in it, and the sky's reflection on top.
   vec3 bodyCol = uWaterScatter * (uSunColor * 0.14 + uAmbient * 0.6);
+  vec3 c = vec3(0.0); float a = 0.0;
   over(c, a, bodyCol, smoothstep(0.0, 0.6, depth) * 0.1);
-  // Murk: sand stirred up in the water.
   vec3 lightC = uSunColor * max(L.y, 0.15) * sunVis + uAmbient;
   over(c, a, uSiltColor * lightC * 0.55, clamp(silt * 1.5, 0.0, 0.85) * smoothstep(0.0, 0.05, depth));
+  over(c, a, refl, F);
 
   // Foam: from the foam field, plus a soft line where the water runs out on the sand.
   vec2 fq0 = (p - flow * ph0 * 0.9) * 16.0, fq1 = (p - flow * ph1 * 0.9) * 16.0 + 7.7;
@@ -247,11 +248,12 @@ void main() {
   float sp = step(0.9, h) * dotm * pow(max(dot(R, L), 0.0), mix(700.0, 140.0, smoothstep(5.0, 300.0, dist)));
   spec += uSunColor * sp * 5.0;
 
-  vec3 c = refl * F; float a = F;
-  // Out where the beach is far below, the sea is a body of colour of its own.
+  // Out where the beach is far below, the sea is a body of colour of its own; the sky's
+  // reflection lies on top of it.
   vec3 bodyCol = uWaterScatter * (uSunColor * 0.14 + uAmbient * 0.6);
   float body = smoothstep(uBodyNear, uBodyFar, length(p - vec2(0.0, PLOT_HALF)));
-  over(c, a, bodyCol, body);
+  vec3 c = bodyCol * body; float a = body;
+  over(c, a, refl, F);
 
   // Foam: breaking crests and the run-up's edge.
   float foam = clamp(vFoam, 0.0, 1.0);

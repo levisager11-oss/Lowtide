@@ -294,3 +294,14 @@
   .opt .rope-slider { width: 190px; }
   .opt__scale .rope-slider { width: 150px; }
 }
+
+/* ---------- The crab's chalk note ---------- */
+.note { position: relative; display: block; max-width: min(260px, 62vw); text-align: left; transform: rotate(-2deg); transform-origin: 0 0; }
+.note[hidden] { display: none; }
+.note__slate { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; padding: 8px 12px 8px 8px; }
+.note__crab { grid-row: span 2; width: 44px; height: 32px; color: var(--chalk-pink); }
+.note__text { font-size: 18px; line-height: 1.1; }
+.note__wipe { font-family: var(--f-plain); font-weight: 700; font-size: 10px; letter-spacing: .04em; color: var(--chalk); opacity: .55; }
+.note-in { animation: swing-in-small .8s var(--ease-drop) both; }
+.note.is-wiping .note__slate > * { transition: opacity .25s, filter .25s; opacity: 0; filter: blur(3px); }
+.hud.is-visit .note { display: none; }
