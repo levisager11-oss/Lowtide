@@ -44,7 +44,8 @@ describe("the crab's notes", () => {
     const s = setup();
     installToki();
     const game = createGame({ sim: s.sim, bus: s.bus, renderer: s.renderer });
-    game.state.profile.seen.push("crab.tut.done");
+    // The digging tip comes at a random time: have it seen already, so only the bucket tip is in play.
+    game.state.profile.seen.push("crab.tut.done", "crab.tip.dig");
     game.act.startTide("dunes");
     game.act.setTool("pour");
     game.state.bucket.litres = 0;

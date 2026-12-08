@@ -77,23 +77,30 @@ function inEllipse(u: number, v: number, cu: number, cv: number, a: number, b: n
 }
 
 const MOLDS: Record<MoldId, MoldDef> = {
-  // A bucket: 0.64 m across, 0.54 m to the merlon tops. Four big merlons like a toy bucket's,
-  // over a ledge with a slit under each gap; the floor inside sits 6 cm under the crown.
+  // A bucket: 0.64 m across, 0.6 m to the merlon tops. A plain tall drum with a slight draft and a
+  // flat top, and four square merlons (20 cm wide) standing on its edge, like a toy bucket's.
   bucket: {
     size: 0.68, dent: false, snap: false,
-    h: roundTower({ foot: 0.32, top: 0.28, body: 0.34, ledgeIn: 0.28, parIn: 0.14, parapet: 0.4, merlon: 0.14, merlons: 4, duty: 0.58, floor: 0.34, slitDepth: 0.12 }),
+    h(u, v) {
+      const foot = 0.32, top = 0.28, body = 0.5, merlon = 0.1;
+      const r = Math.hypot(u, v);
+      if (r >= foot) return 0;
+      const au = Math.abs(u), av = Math.abs(v);
+      const merl = Math.min(au, av) < 0.1 && Math.max(au, av) >= 0.16;
+      return draft(r, top, foot, body + (merl ? merlon : 0));
+    },
   },
 
-  // A square tower: 0.72 m a side, 0.54 m high. A 16 cm merlon on each corner and one in the
-  // middle of each side, 12 cm gaps between; the floor 6 cm under the crown.
+  // A square tower: 0.72 m a side, 0.62 m high. A 16 cm merlon on each corner and one in the
+  // middle of each side, 12 cm gaps between; the floor 4 cm under the crown.
   square: {
     size: 0.74, dent: false, snap: true,
     h(u, v) {
-      const foot = 0.36, top = 0.32, parIn = 0.2, parapet = 0.4, merlon = 0.14;
+      const foot = 0.36, top = 0.32, parIn = 0.2, parapet = 0.5, merlon = 0.12;
       const au = Math.abs(u), av = Math.abs(v);
       const m = Math.max(au, av);
       if (m >= foot) return 0;
-      if (m < parIn) return parapet - 0.06;
+      if (m < parIn) return parapet - 0.04;
       const t = Math.min(au, av);
       const merl = t < 0.08 || t >= 0.2;
       return draft(m, top, foot, parapet + (merl ? merlon : 0));
@@ -116,7 +123,7 @@ const MOLDS: Record<MoldId, MoldDef> = {
   },
 
   // A length of wall: 0.88 m long, 0.32 m thick at the foot, 0.46 m to the merlon tops.
-  // A step one cell wide on both faces with slits two cells wide, a solid crown with three
+  // A step one cell wide on both faces, a solid crown with three
   // merlons 16 cm long and 12 cm gaps.
   wallblock: {
     size: 0.92, dent: false, snap: true,
@@ -127,9 +134,9 @@ const MOLDS: Record<MoldId, MoldDef> = {
       const ends = draft(au, L - 0.04, L, 1);
       const merl = au < 0.08 || (au >= 0.2 && au < 0.36);
       if (av >= upper) {
-        // The step, with a slit under each gap.
+        // The step.
         const h = draft(av, top, foot, body) * ends;
-        return Math.abs(au - 0.14) < 0.04 ? Math.min(h, body - 0.12) : h;
+        return h;
       }
       return (parapet + (merl ? merlon : 0)) * ends;
     },
@@ -370,6 +377,8 @@ const SAMPLES = new Float64Array(SUB * SUB);
 /** Room for the largest mold at the largest scale, turned 45°. */
 const WORK_SIDE = 72;
 const work = new Float32Array(WORK_SIDE * WORK_SIDE);
+const pressed = new Float32Array(WORK_SIDE * WORK_SIDE);
+const coreG = new Float32Array(WORK_SIDE * WORK_SIDE);
 
 /** The middle value of the samples (they are few: an insertion sort). */
 function median(a: Float64Array): number {
@@ -383,8 +392,8 @@ function median(a: Float64Array): number {
   return a[n >> 1];
 }
 
-/** Most a pressed face rises over one cell (m), 1.41 times that over a diagonal: damp packed sand stands to about 86°, 0.57 m per 4 cm cell, less a margin for drying and the angle's jitter. */
-const STAND_STEP = 0.42;
+/** Most a pressed face rises over one cell (m): damp packed sand stands to about 86°, 0.57 m per 4 cm cell, less a margin for the angle's jitter. */
+const STAND_STEP = 0.5;
 
 export function stampImpl(W: World, op: StampOp): StampResult {
   const fail = (reason: "sand" | "edge" | "water"): StampResult => ({ ok: false, used: 0, reason });
@@ -395,7 +404,8 @@ export function stampImpl(W: World, op: StampOp): StampResult {
   // Square molds turned square to the grid land their edges on cell boundaries (centre on a corner).
   let ox = op.x, oz = op.z;
   const quarter = rot / (Math.PI / 2);
-  if (def.snap && Math.abs(quarter - Math.round(quarter)) < 0.01 && Math.abs(scale - 1) < 1e-6) {
+  // Every raised mold is centred on a cell corner too, so its two halves come out alike.
+  if (!def.dent || (def.snap && Math.abs(quarter - Math.round(quarter)) < 0.01 && Math.abs(scale - 1) < 1e-6)) {
     ox = Math.round(ox / CELL) * CELL; oz = Math.round(oz / CELL) * CELL;
   }
   const carried = op.carried === Infinity ? Infinity : Math.max(0, Number.isFinite(op.carried) ? op.carried : 0);
@@ -434,18 +444,23 @@ export function stampImpl(W: World, op: StampOp): StampResult {
   }
   if (footprint === 0 || onEdge) return fail("edge");
   if (wetSum / footprint > 0.03) return fail("water");
-  // The mold rests on the highest ground under its body (where it is at least a third of its height).
+  // The mold rests where most of its body lies (where it is at least a third of its height): on
+  // the floor of a tower's top rather than on its merlons, which then stand round its foot, and on
+  // the taller ground when it straddles a step. A dent is measured from the lowest sand under it.
+  let cores = 0;
   for (let j = 0; j < hgt; j++) {
     for (let i = 0; i < w; i++) {
       const h = work[j * w + i];
       if (h === 0) continue;
       const k = (j0 + j) * N + i0 + i;
       const g = W.ground[k];
-      if (Math.abs(h) >= peak * 0.33 && g > maxCore) maxCore = g;
+      if (Math.abs(h) >= peak * 0.33) coreG[cores++] = g;
       if (g < minRim) minRim = g;
     }
   }
-  if (maxCore === -Infinity) return fail("edge");
+  if (cores === 0) return fail("edge");
+  const sorted = coreG.subarray(0, cores).sort();
+  maxCore = sorted[Math.min(cores - 1, Math.floor(cores * 0.6))];
   // Work out the new heights and the sand it takes before touching anything.
   let need = 0;
   for (let j = 0; j < hgt; j++) {
@@ -462,32 +477,52 @@ export function stampImpl(W: World, op: StampOp): StampResult {
       need += ng - g;
     }
   }
-  // Damp packed sand stands near vertical, but not as a cliff of any height between two cells:
-  // a face steps in by a cell for each STAND_STEP it rises, so what is pressed stands at rest
-  // (also where a mold is stacked on another's edge).
+  // Damp packed sand stands near vertical, but not as a cliff of any height: a face leans in by a
+  // cell for each STAND_STEP it rises. Every cell is held under a cone standing on each cell around
+  // it (the sand beside the mold as it lies, the pressed shape inside it), measured as the crow
+  // flies, so a tall stack tapers smoothly instead of in cell-sized steps and stands at rest.
   if (!def.dent) {
-    for (let pass = 0; pass < 12; pass++) {
-      let changed = false;
+    let lo = Infinity, hi = -Infinity;
+    for (let j = 0; j < hgt; j++) {
+      for (let i = 0; i < w; i++) {
+        const ng = work[j * w + i];
+        if (Number.isNaN(ng)) continue;
+        if (ng > hi) hi = ng;
+        const g = W.ground[(j0 + j) * N + i0 + i];
+        if (g < lo) lo = g;
+      }
+    }
+    const reach = Math.min(8, Math.ceil((hi - lo) / STAND_STEP));
+    if (reach >= 1) {
+      // The shape as pressed (and the lying sand where the mold leaves it alone).
+      const at = (i: number, j: number): number => {
+        if (i >= 0 && j >= 0 && i < w && j < hgt) {
+          const wv = pressed[j * w + i];
+          if (!Number.isNaN(wv)) return wv;
+        }
+        const ci = i0 + i, cj = j0 + j;
+        return ci < 0 || cj < 0 || ci >= N || cj >= N ? Infinity : W.ground[cj * N + ci];
+      };
+      pressed.set(work.subarray(0, w * hgt));
       for (let j = 0; j < hgt; j++) {
         for (let i = 0; i < w; i++) {
-          const ng = work[j * w + i];
+          const ng = pressed[j * w + i];
           if (Number.isNaN(ng)) continue;
-          const k = (j0 + j) * N + i0 + i;
-          let low = Infinity;
-          for (let dj = -1; dj <= 1; dj++) {
-            for (let di = -1; di <= 1; di++) {
+          let cap = ng;
+          for (let dj = -reach; dj <= reach; dj++) {
+            for (let di = -reach; di <= reach; di++) {
               if (di === 0 && dj === 0) continue;
-              const ii = i + di, jj = j + dj;
-              const wv = ii >= 0 && jj >= 0 && ii < w && jj < hgt ? work[jj * w + ii] : NaN;
-              const nh = (Number.isNaN(wv) ? W.ground[k + dj * N + di] : wv) + (di !== 0 && dj !== 0 ? STAND_STEP * 0.41 : 0);
-              if (nh < low) low = nh;
+              // The ring of cells touching lower sand all get one step, corner to corner too, so a
+              // round face is cut evenly; farther in it is the distance as the crow flies.
+              const c = at(i + di, j + dj) + STAND_STEP * Math.max(1, Math.sqrt(di * di + dj * dj) - 0.41);
+              if (c < cap) cap = c;
             }
           }
-          const cap = Math.max(W.ground[k], low + STAND_STEP);
-          if (ng > cap + 1e-9) { need -= ng - cap; work[j * w + i] = cap; changed = true; }
+          const g = W.ground[(j0 + j) * N + i0 + i];
+          if (cap < g) cap = g;
+          if (cap < ng) { need -= ng - cap; work[j * w + i] = cap; }
         }
       }
-      if (!changed) break;
     }
   }
   const used = need * CELL_AREA;

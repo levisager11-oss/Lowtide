@@ -20,22 +20,26 @@ const TAU = Math.PI * 2;
  */
 const unit = (b: Builder): number => b.sim.moldInfo("bucket", 1).radius / 0.32;
 
-/** A tower: a square plinth, a bucket on it, and (optionally) a spire or a dome on top. */
+/**
+ * A tower: a square tower at full size (so its edges land on the sand's grid), a bucket standing
+ * inside its battlements, and (optionally) a spire or a dome on top.
+ */
 function tower(b: Builder, x: number, z: number, s = 1, top: "spire" | "dome" | null = null): void {
-  b.mold("square", x, z, 1.05 * s);
-  b.mold("bucket", x, z, 0.82 * s);
-  if (top) b.mold(top, x, z, (top === "spire" ? 0.62 : 0.6) * s);
+  b.mold("square", x, z, s);
+  b.mold("bucket", x, z, 0.8 * s);
+  if (top) b.mold(top, x, z, (top === "spire" ? 0.7 : 0.62) * s);
 }
 
-/** A curtain wall from a to c: a packed bank, then wall blocks along it for battlements. */
+/**
+ * A curtain wall from a to c (the centres of the towers at its ends): wall blocks end to end, at
+ * full size whenever the run is close to a whole number of them (0.88 m each).
+ */
 function wall(b: Builder, a: [number, number], c: [number, number], u: number, gap = 0): void {
   const len = Math.hypot(c[0] - a[0], c[1] - a[1]);
   const dx = (c[0] - a[0]) / len, dz = (c[1] - a[1]) / len;
   // Leave room for the towers at both ends (and a gate gap in the middle when asked).
   const end = 0.34 * u;
   const pa: [number, number] = [a[0] + dx * end, a[1] + dz * end], pc: [number, number] = [c[0] - dx * end, c[1] - dz * end];
-  b.path("wall", [a, c], 0.15 * u, 4);
-  b.path("pat", [a, c], 0.17 * u, 1);
   const runs: [[number, number], [number, number]][] = [];
   if (gap > 0) {
     const mid = len / 2, h = gap / 2;
@@ -43,11 +47,11 @@ function wall(b: Builder, a: [number, number], c: [number, number], u: number, g
   } else runs.push([pa, pc]);
   for (const [p, q] of runs) {
     const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
-    const n = Math.max(1, Math.round(l / (0.9 * u)));
+    const n = Math.max(1, Math.round(l / (0.88 * u)));
     const step = l / n;
-    // Blocks centred along the run, each as long as its share.
     const ex = (q[0] - p[0]) / l, ez = (q[1] - p[1]) / l;
-    const sc = Math.min(1.25, Math.max(0.6, step / (0.96 * u)));
+    let sc = step / (0.88 * u);
+    sc = Math.abs(sc - 1) < 0.06 ? 1 : Math.min(1.25, Math.max(0.6, sc));
     for (let k = 0; k < n; k++) {
       const t = (k + 0.5) * step;
       b.mold("wallblock", p[0] + ex * t, p[1] + ez * t, sc, -Math.atan2(ez, ex));
@@ -62,34 +66,28 @@ export const PICKS: Pick[] = [
     id: "classic_keep", beach: "dunes", timeOfDay: 0.78,
     build(b) {
       const u = unit(b);
-      const cx = 0, cz = -2.05;
-      const hx = 1.2 * u, hz = 0.95 * u;
-      // The moat, and a raised, packed courtyard inside it.
-      b.path("trench", b.ring(cx, cz, hx + 1.0 * u, hz + 0.95 * u, 64), 0.2 * u, 3);
-      b.dab("pour", cx, cz, 1.55 * u, 1.6);
-      b.dab("pat", cx, cz, 1.6 * u, 1.0);
+      const cx = 0, cz = -2;
+      const hx = 1.2 * u, hz = 1.2 * u;
+      // The moat round a square court.
+      b.path("trench", b.ring(cx, cz, hx + 1.0 * u, hz + 1.0 * u, 64), 0.2 * u, 3);
       const c: [number, number][] = [[cx - hx, cz - hz], [cx + hx, cz - hz], [cx + hx, cz + hz], [cx - hx, cz + hz]];
-      // The front wall faces the land (and the camera) and has the gate.
-      wall(b, c[0], c[1], u, 0.7 * u);
+      // Three battlemented walls; the land side (facing the camera) has the gate instead.
       wall(b, c[1], c[2], u);
       wall(b, c[2], c[3], u);
       wall(b, c[3], c[0], u);
       for (let k = 0; k < 4; k++) tower(b, c[k][0], c[k][1], 1, k >= 2 ? "spire" : null);
-      // Gate towers either side of the gate.
-      for (const s of [-1, 1]) tower(b, cx + s * 0.5 * u, cz - hz, 0.72);
-      b.mold("door", cx, cz - hz - 0.05 * u, 1.3, Math.PI);
-      // The keep: a big block, a square tower on it and a spire on top.
-      b.mold("keep", cx, cz + 0.1 * u, 1.05);
-      b.mold("square", cx, cz + 0.1 * u, 0.82);
-      b.mold("spire", cx, cz + 0.1 * u, 0.72);
-      b.mold("window", cx - 0.3 * u, cz - 0.42 * u, 0.9, Math.PI);
-      b.mold("window", cx + 0.3 * u, cz - 0.42 * u, 0.9, Math.PI);
+      // Two round gate towers fill the front between the corners and leave the gateway open.
+      for (const sd of [-1, 1]) b.mold("bucket", cx + sd * 0.56 * u, cz - hz, 1);
+      // The keep: the four-turret hall, a round tower in its court and a spire on top.
+      b.mold("keep", cx, cz + 0.16 * u, 1);
+      b.mold("bucket", cx, cz + 0.16 * u, 0.8);
+      b.mold("spire", cx, cz + 0.16 * u, 0.7);
       // A causeway over the moat to the gate.
       const cw: [number, number][] = [[cx, cz - hz - 0.2 * u], [cx, cz - hz - 1.35 * u]];
       b.path("pour", cw, 0.24 * u, 3);
       b.path("smooth", cw, 0.26 * u, 2);
       b.path("pat", cw, 0.26 * u, 2);
-      b.thing("flag", cx, cz + 0.1 * u, 0);
+      b.thing("flag", cx, cz + 0.16 * u, 0);
       b.thing("pinwheel", c[2][0], c[2][1], 0);
       b.thing("pinwheel", c[3][0], c[3][1], 1);
       // Torches at the gate and the end of the causeway.
