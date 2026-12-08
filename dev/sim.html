@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Lowtide: simulation bench</title>
+<style>
+  body { margin: 0; background: #20282a; color: #e8e2d4; font: 13px/1.35 system-ui, sans-serif; display: flex; gap: 12px; padding: 10px; }
+  #view { display: flex; flex-direction: column; gap: 6px; }
+  canvas { display: block; image-rendering: pixelated; border: 1px solid #000; }
+  #top { cursor: crosshair; }
+  #panel { width: 330px; display: flex; flex-direction: column; gap: 8px; }
+  fieldset { border: 1px solid #4a5654; padding: 6px 8px; margin: 0; }
+  legend { color: #8fcfc0; }
+  button { background: #2f3a3a; color: #e8e2d4; border: 1px solid #56625f; padding: 3px 7px; margin: 2px; cursor: pointer; border-radius: 3px; }
+  button.on { background: #c8442f; border-color: #e06a50; }
+  label { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+  input[type=range] { flex: 1; }
+  #stats { white-space: pre; font: 12px/1.3 ui-monospace, monospace; color: #cfe; }
+  #log { white-space: pre; font: 11px/1.25 ui-monospace, monospace; color: #fc9; height: 130px; overflow: hidden; }
+</style>
+</head>
+<body>
+<div id="view">
+  <canvas id="top" width="768" height="768"></canvas>
+  <canvas id="side" width="768" height="190"></canvas>
+</div>
+<div id="panel">
+  <fieldset><legend>Tool</legend><div id="tools"></div></fieldset>
+  <fieldset><legend>Brush</legend>
+    <label>radius <input id="radius" type="range" min="0.015" max="0.6" step="0.005" value="0.15" /><span id="radiusV"></span></label>
+    <label>strength <input id="strength" type="range" min="0" max="1" step="0.05" value="0.8" /><span id="strengthV"></span></label>
+    <label>bucket moist <input id="cmoist" type="range" min="0" max="1" step="0.05" value="0.55" /><span id="cmoistV"></span></label>
+  </fieldset>
+  <fieldset><legend>Mold / thing</legend>
+    <label>mold <select id="mold"></select></label>
+    <label>scale <input id="mscale" type="range" min="0.6" max="1.6" step="0.1" value="1" /><span id="mscaleV"></span></label>
+    <label>rot <input id="mrot" type="range" min="0" max="6.28" step="0.05" value="0" /></label>
+    <label>thing <select id="thing"></select></label>
+  </fieldset>
+  <fieldset><legend>Sea</legend>
+    <label>wave power <input id="wpow" type="range" min="0.1" max="1.5" step="0.05" value="0.9" /><span id="wpowV"></span></label>
+    <button id="wave">send wave (w)</button><button id="set">set of 5</button>
+    <button id="tidein">tide in</button><button id="tideout">tide out</button>
+    <label>swell <input id="swell" type="range" min="0" max="1" step="0.05" value="0" /><span id="swellV"></span></label>
+    <label>beach <select id="beach"></select></label>
+  </fieldset>
+  <fieldset><legend>Beach</legend>
+    <button id="undo">undo (z)</button><button id="redo">redo (y)</button>
+    <button id="save">save</button><button id="load">load</button><button id="reset">reset</button>
+    <button id="pause">pause (space)</button><button id="castle">demo castle</button>
+    <label><input id="slow" type="checkbox" /> slow motion ×0.25</label>
+    <label>view <select id="mode"><option>sand</option><option>moisture</option><option>packing</option><option>undercut</option></select></label>
+  </fieldset>
+  <div id="stats"></div>
+  <div id="log"></div>
+</div>
+<script type="module" src="./sim.ts"></script>
+</body>
+</html>

@@ -1,0 +1,320 @@
+// The simulation's state: every grid, the sea, the things, and the bookkeeping that keeps work
+// to where something is happening. The other files in src/sim are functions over a World.
+import type { Bus } from "../core/bus";
+import type { BeachId } from "../core/catalog";
+import { CELL, DIG_DEPTH, EDGE_FADE, HALF, LOW_TIDE, N, cellX, cellZ, clamp, smoothstep } from "../core/constants";
+import { beachProfile } from "../core/beachProfile";
+import { hash2, rng } from "../core/noise";
+import type { Events, SimFields, WaveFront } from "../core/contracts";
+import { BEACH_PARAMS, type BeachParams } from "./beaches";
+import {
+  REPOSE_JITTER, REPOSE_LOOSE, REPOSE_MOIST, REPOSE_PACKED, SLUMP_RATE_DAMP, SLUMP_RATE_DRY, SLUMP_RATE_SOAKED,
+} from "./params";
+import type { SimThing } from "./things";
+import type { History } from "./history";
+
+export const NN = N * N;
+/** Faces between columns: (N + 1) per row. */
+export const NU = (N + 1) * N;
+/** Faces between rows: N per row, N + 1 rows of faces. */
+export const NW = N * (N + 1);
+/** Moisture and packing steps of the angle-of-repose table. */
+export const REPOSE_MQ = 64;
+export const REPOSE_PQ = 16;
+
+/** A wave pulse at the plot's seaward edge. */
+export interface Pulse {
+  t0: number;
+  height: number;
+  duration: number;
+  power: number;
+  seed: number;
+}
+
+export class World {
+  readonly bus: Bus;
+  beach: BeachId = "dunes";
+  bp: BeachParams = BEACH_PARAMS.dunes;
+
+  // ---- The fields everyone sees (SimFields) ----
+  readonly base = new Float32Array(NN);
+  readonly bed = new Float32Array(NN);
+  readonly ground = new Float32Array(NN);
+  readonly moist = new Float32Array(NN);
+  readonly pack = new Float32Array(NN);
+  readonly water = new Float32Array(NN);
+  readonly vx = new Float32Array(NN);
+  readonly vz = new Float32Array(NN);
+  readonly foam = new Float32Array(NN);
+  readonly silt = new Float32Array(NN);
+  readonly fields: SimFields;
+
+  // ---- Internal fields ----
+  /** Sand carried by the water, as metres of sand height over the cell. */
+  readonly sed = new Float32Array(NN);
+  /** Damage to steep faces from water at their foot; at 1 the face gives way. */
+  readonly undercut = new Float32Array(NN);
+  /** 0 at the plot's outermost cells .. 1 from EDGE_FADE cells in: how much edits and erosion count. */
+  readonly fade = new Float32Array(NN);
+  /** 1 where a heavy thing (rock, chest, a log on the sand) stands: water and sand go round. */
+  readonly solid = new Uint8Array(NN);
+  /** Fixed random factor per cell on the angle of repose. */
+  readonly jitter = new Float32Array(NN);
+  /** Ground just beyond the seaward edge (outside the plot), per column. */
+  readonly seaGround = new Float32Array(N);
+
+  // ---- Water solver ----
+  /** Velocity on faces between columns (index j*(N+1)+i is the face left of cell i). */
+  u = new Float32Array(NU);
+  /** Velocity on faces between rows (index j*N+i is the face above cell (i, j), towards -z). */
+  w = new Float32Array(NW);
+  /** Second buffers for the velocities (the solver writes the new ones here, then swaps). */
+  u2 = new Float32Array(NU);
+  w2 = new Float32Array(NW);
+  /** Per cell: how much of its outflow may leave this step (so no cell goes below empty). */
+  readonly outScale = new Float32Array(NN);
+  /** Per cell: silt concentration at the start of the step. */
+  readonly conc = new Float32Array(NN);
+  /** Per cell: foam at the start of the step. */
+  readonly foamC = new Float32Array(NN);
+  /** Per column: wave height arriving at the seaward edge this step. */
+  readonly edgeEta = new Float32Array(N);
+  /** Rows the water solver works on: cell columns lo..hi (inclusive); lo > hi means none. */
+  readonly rowLo = new Int32Array(N);
+  readonly rowHi = new Int32Array(N);
+  /** Wet extent per row found by the last step. */
+  readonly wetLo = new Int32Array(N);
+  readonly wetHi = new Int32Array(N);
+  /** The ranges must be rebuilt from the water field (something outside the solver changed it). */
+  waterDirty = true;
+  /** False while the water is still: the solver rests. */
+  waterAwake = true;
+  /** Seconds the water has been nearly still. */
+  stillTime = 0;
+  maxSpeed = 0;
+
+  // ---- Sand slumping: a list of cells that may need to slide ----
+  readonly slumpFlag = new Uint8Array(NN);
+  slumpList = new Int32Array(NN);
+  slumpNext = new Int32Array(NN);
+  slumpCount = 0;
+  /** tan(angle of repose) by moisture step and packing step, for this beach. */
+  readonly tanTable = new Float32Array(REPOSE_MQ * REPOSE_PQ);
+  /** Slide rate by moisture step. */
+  readonly rateTable = new Float32Array(REPOSE_MQ);
+  /** The table index each cell had at the last soil pass (a change wakes it). */
+  readonly reposeKey = new Uint8Array(NN);
+  /** Moisture and packing in 32 steps as the renderer last saw it (for the dirty rectangle). */
+  readonly moistSeen = new Uint8Array(NN);
+
+  // ---- Faces that gave way, waiting to fall ----
+  readonly collapseQueue = new Int32Array(1024);
+  collapseCount = 0;
+  /** Collapses this step: x, z, volume triples. */
+  readonly collapses: number[] = [];
+  /** The best splash since the last one announced. */
+  splashX = 0;
+  splashZ = 0;
+  splashPower = 0;
+  lastSplash = -1;
+
+  // ---- The sea ----
+  level = LOW_TIDE;
+  target = LOW_TIDE;
+  rate = 0.02;
+  swell = 0;
+  period = 8;
+  /** The water table under the beach (follows the sea level, slowly). */
+  table = LOW_TIDE;
+  readonly fronts: WaveFront[] = [];
+  readonly pulses: Pulse[] = [];
+  nextSwell = 4;
+
+  // ---- Things ----
+  things: SimThing[] = [];
+  nextThingId = 1;
+  solidDirty = true;
+
+  // ---- Bookkeeping ----
+  time = 0;
+  /** Soil pass: the next row to visit. */
+  soilRow = 0;
+  /** Changed cells since the renderer last asked. */
+  dirtyI0 = N;
+  dirtyJ0 = N;
+  dirtyI1 = -1;
+  dirtyJ1 = -1;
+  /** While > 0, events are not sent (settle()). */
+  mute = 0;
+  random: () => number = rng(1);
+  history!: History;
+  /** Drops of the drip brush owed (fractions carry over between frames). */
+  dripAcc = 0;
+  /** Seconds since the last edit (brush, stamp): keeps the water awake a moment. */
+  sinceEdit = 99;
+
+  constructor(bus: Bus) {
+    this.bus = bus;
+    this.fields = {
+      base: this.base, bed: this.bed, ground: this.ground, moist: this.moist, pack: this.pack,
+      water: this.water, vx: this.vx, vz: this.vz, foam: this.foam, silt: this.silt,
+    };
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        const d = Math.min(i, j, N - 1 - i, N - 1 - j);
+        this.fade[j * N + i] = d <= 0 ? 0 : smoothstep(0, EDGE_FADE, d);
+        this.jitter[j * N + i] = 1 + REPOSE_JITTER * (hash2(i, j, 777) * 2 - 1);
+      }
+    }
+  }
+
+  emit<K extends keyof Events>(name: K, data: Events[K]): void {
+    if (this.mute > 0) return;
+    this.bus.emit(name, data);
+  }
+
+  /** A fresh beach: untouched sand, still sea at low tide, nothing on it. */
+  resetBeach(beach: BeachId): void {
+    this.beach = beach;
+    this.bp = BEACH_PARAMS[beach] ?? BEACH_PARAMS.dunes;
+    this.buildTables();
+    computeBase(beach, this.base);
+    for (let k = 0; k < NN; k++) {
+      this.bed[k] = this.base[k] - DIG_DEPTH;
+      this.ground[k] = this.base[k];
+      this.pack[k] = 0.15;
+    }
+    for (let i = 0; i < N; i++) this.seaGround[i] = beachProfile(beach, cellX(i), HALF + CELL * 0.5);
+    this.level = this.target = this.table = LOW_TIDE;
+    this.rate = 0.02;
+    this.swell = 0;
+    this.period = 8;
+    this.fronts.length = 0;
+    this.pulses.length = 0;
+    this.nextSwell = 4;
+    this.time = 0;
+    this.random = rng(0x5eed ^ (beach.length * 7919));
+    this.water.fill(0); this.vx.fill(0); this.vz.fill(0); this.foam.fill(0); this.silt.fill(0);
+    this.sed.fill(0); this.undercut.fill(0); this.solid.fill(0);
+    this.u.fill(0); this.w.fill(0); this.u2.fill(0); this.w2.fill(0);
+    this.rowLo.fill(0); this.rowHi.fill(-1);
+    this.slumpFlag.fill(0); this.slumpCount = 0;
+    this.collapseCount = 0; this.collapses.length = 0;
+    this.splashPower = 0; this.lastSplash = -1;
+    this.things = [];
+    this.nextThingId = 1;
+    this.solidDirty = true;
+    this.sinceEdit = 99;
+    this.initMoisture();
+    this.fillSea();
+    this.markDirty(0, 0, N - 1, N - 1);
+  }
+
+  /** Moisture the untouched beach starts with: damp near the water table, dry on the berm. */
+  initMoisture(): void {
+    for (let k = 0; k < NN; k++) {
+      const above = this.ground[k] - this.table;
+      const m = clamp(1 - Math.max(0, above - 0.02) / 0.28, 0, 1);
+      this.moist[k] = Math.max(0.04, m);
+      this.reposeKey[k] = this.reposeIndex(k);
+      this.moistSeen[k] = (this.moist[k] * 31.99) | 0;
+    }
+  }
+
+  /** Fill everything below the sea level with still water. */
+  fillSea(): void {
+    for (let k = 0; k < NN; k++) {
+      const d = this.level - this.ground[k];
+      this.water[k] = d > 0 && !this.solid[k] ? d : 0;
+    }
+    this.waterDirty = true;
+    this.waterAwake = true;
+  }
+
+  buildTables(): void {
+    const bp = this.bp;
+    for (let mq = 0; mq < REPOSE_MQ; mq++) {
+      const m = mq / (REPOSE_MQ - 1);
+      const loose = interp(REPOSE_MOIST, REPOSE_LOOSE, m);
+      const packed = interp(REPOSE_MOIST, REPOSE_PACKED, m);
+      // The damp part of the curve gets the beach's damp bonus.
+      const dampness = clamp(1 - Math.abs(m - 0.57) / 0.35, 0, 1);
+      for (let pq = 0; pq < REPOSE_PQ; pq++) {
+        const p = pq / (REPOSE_PQ - 1);
+        let deg = loose + (packed - loose) * p + bp.angleAdd + bp.dampAdd * dampness;
+        deg = clamp(deg, 10, 88.5);
+        this.tanTable[mq * REPOSE_PQ + pq] = Math.tan((deg * Math.PI) / 180);
+      }
+      this.rateTable[mq] = m < 0.2 ? SLUMP_RATE_DRY : m < 0.86 ? SLUMP_RATE_DAMP : SLUMP_RATE_SOAKED;
+    }
+  }
+
+  reposeIndex(k: number): number {
+    const mq = (clamp(this.moist[k], 0, 1) * (REPOSE_MQ - 1) + 0.5) | 0;
+    const pq = (clamp(this.pack[k], 0, 1) * (REPOSE_PQ - 1) + 0.5) | 0;
+    // Packed into a byte: 6 bits of moisture, 2 of packing is too coarse for the table but
+    // enough to notice a change worth re-checking the slope for.
+    return ((mq >> 1) << 3) | (pq >> 1);
+  }
+
+  /** tan of the angle of repose of cell k right now. */
+  tanRepose(k: number): number {
+    const mq = (clamp(this.moist[k], 0, 1) * (REPOSE_MQ - 1) + 0.5) | 0;
+    const pq = (clamp(this.pack[k], 0, 1) * (REPOSE_PQ - 1) + 0.5) | 0;
+    return this.tanTable[mq * REPOSE_PQ + pq] * this.jitter[k];
+  }
+
+  markDirty(i0: number, j0: number, i1: number, j1: number): void {
+    if (i0 < this.dirtyI0) this.dirtyI0 = i0 < 0 ? 0 : i0;
+    if (j0 < this.dirtyJ0) this.dirtyJ0 = j0 < 0 ? 0 : j0;
+    if (i1 > this.dirtyI1) this.dirtyI1 = i1 >= N ? N - 1 : i1;
+    if (j1 > this.dirtyJ1) this.dirtyJ1 = j1 >= N ? N - 1 : j1;
+  }
+
+  markDirtyCell(k: number): void {
+    const i = k & (N - 1), j = k >> 8;
+    if (i < this.dirtyI0) this.dirtyI0 = i;
+    if (i > this.dirtyI1) this.dirtyI1 = i;
+    if (j < this.dirtyJ0) this.dirtyJ0 = j;
+    if (j > this.dirtyJ1) this.dirtyJ1 = j;
+  }
+
+  /** Put a cell on the list of cells that may have to slide. */
+  activate(k: number): void {
+    if (this.slumpFlag[k]) return;
+    this.slumpFlag[k] = 1;
+    this.slumpNext[this.slumpCount++] = k;
+  }
+
+  /** Put every cell of a rectangle (plus a margin) on the slide list. */
+  activateRect(i0: number, j0: number, i1: number, j1: number): void {
+    i0 = Math.max(1, i0 - 1); j0 = Math.max(1, j0 - 1);
+    i1 = Math.min(N - 2, i1 + 1); j1 = Math.min(N - 2, j1 + 1);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) this.activate(j * N + i);
+  }
+
+  wakeWater(): void {
+    this.waterAwake = true;
+    this.waterDirty = true;
+    this.stillTime = 0;
+  }
+}
+
+/** The untouched beach for every cell. */
+export function computeBase(beach: BeachId, out: Float32Array): void {
+  for (let j = 0; j < N; j++) {
+    const z = cellZ(j);
+    for (let i = 0; i < N; i++) out[j * N + i] = beachProfile(beach, cellX(i), z);
+  }
+}
+
+function interp(xs: readonly number[], ys: readonly number[], x: number): number {
+  if (x <= xs[0]) return ys[0];
+  for (let k = 1; k < xs.length; k++) {
+    if (x <= xs[k]) {
+      const t = (x - xs[k - 1]) / (xs[k] - xs[k - 1]);
+      return ys[k - 1] + (ys[k] - ys[k - 1]) * t;
+    }
+  }
+  return ys[ys.length - 1];
+}

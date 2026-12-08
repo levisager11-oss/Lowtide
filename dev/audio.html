@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lowtide: sound lab</title>
+    <style>
+      body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #1f5d66; color: #f4ede0; }
+      main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+      h1 { font-size: 20px; margin: 0 0 8px; }
+      h2 { font-size: 15px; margin: 18px 0 6px; color: #f6c445; }
+      fieldset { border: 1px solid #8fcfc0; border-radius: 6px; margin: 8px 0; padding: 8px; }
+      label { display: inline-flex; gap: 6px; align-items: center; margin: 2px 10px 2px 0; }
+      button { background: #f4ede0; color: #2d3b38; border: 0; border-radius: 4px; padding: 5px 9px; margin: 2px; cursor: pointer; font: inherit; }
+      button.big { background: #c8442f; color: #f4ede0; font-weight: bold; padding: 8px 14px; }
+      #pad { height: 160px; background: #c9a66b; border-radius: 6px; touch-action: none; display: flex; align-items: center; justify-content: center; color: #2d3b38; user-select: none; }
+      #stats { font-family: monospace; white-space: pre; background: #2d3b38; padding: 8px; border-radius: 6px; }
+      #out img { max-width: 100%; display: block; margin: 6px 0; }
+      #out pre { background: #2d3b38; padding: 8px; overflow: auto; }
+      .grid button { min-width: 110px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Lowtide sound lab</h1>
+      <p>Everything here is made live by <code>src/audio</code>. The sea is a small fake of the simulation (<code>dev/audio.scenes.ts</code>).</p>
+      <button id="start" class="big">Start sound</button>
+
+      <fieldset>
+        <legend>Beach and volumes</legend>
+        <label>Beach <select id="beach"><option>dunes</option><option>lagoon</option><option>nordic</option><option>moonlit</option><option>volcanic</option></select></label>
+        <label>Sound <input id="vsound" type="range" min="0" max="1" step="0.01" value="0.8" /></label>
+        <label>Music <input id="vmusic" type="range" min="0" max="1" step="0.01" value="0.6" /></label>
+        <label>Phase <select id="phase"><option>idle</option><option>build</option><option>surge</option><option>ebb</option><option>result</option></select></label>
+        <button id="survive">Tide survived</button>
+        <button id="over">Run over</button>
+        <label><input id="hidden" type="checkbox" /> page hidden (suspend)</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>The sea</legend>
+        <label>Level <input id="level" type="range" min="-0.42" max="0.75" step="0.01" value="-0.42" /></label>
+        <label>Swell <input id="swell" type="range" min="0" max="1" step="0.01" value="0.3" /></label>
+        <label><input id="auto" type="checkbox" checked /> small waves by themselves</label>
+        <button data-wave="0.3">Wave 0.3</button>
+        <button data-wave="0.8">Wave 0.8</button>
+        <button data-wave="1.4">Wave 1.4</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>Stroke (drag on the sand)</legend>
+        <label>Tool <select id="tool"></select></label>
+        <label>Moist <input id="moist" type="range" min="0" max="1" step="0.01" value="0.3" /></label>
+        <label>Amount <input id="amount" type="range" min="0" max="1" step="0.01" value="0.7" /></label>
+        <div id="pad">drag here</div>
+      </fieldset>
+
+      <h2>Single sounds</h2>
+      <div id="sounds" class="grid"></div>
+
+      <h2>Stats</h2>
+      <div id="stats">not started</div>
+
+      <h2>Offline render</h2>
+      <label>Scene <select id="scene"></select></label>
+      <button id="render">Render and measure</button>
+      <button id="playRender">Play render</button>
+      <div id="out"></div>
+    </main>
+    <script type="module" src="./audio.ts"></script>
+  </body>
+</html>

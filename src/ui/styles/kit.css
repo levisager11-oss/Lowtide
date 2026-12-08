@@ -1,0 +1,435 @@
+/* The hut's kit: planks, painted signs, rope, brass, chalkboard, enamel, canvas, cork, tags, stamps.
+   Everything on screen is made from these. */
+
+/* ---------- Root ---------- */
+.lt {
+  position: fixed; inset: 0;
+  pointer-events: none;
+  font-family: var(--f-plain);
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+  user-select: none; -webkit-user-select: none;
+  overflow: hidden;
+  z-index: 1;
+}
+.lt * { box-sizing: border-box; }
+.lt .pe { pointer-events: auto; }
+:where(.lt button) {
+  font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0;
+  cursor: pointer; pointer-events: auto; touch-action: manipulation;
+  -webkit-appearance: none; appearance: none; text-align: inherit;
+}
+:where(.lt button:disabled) { cursor: default; }
+.lt :focus { outline: none; }
+.lt [tabindex="-1"]:focus-visible { outline: none; box-shadow: none; }
+.lt :focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px rgba(31, 93, 102, 0.55);
+  border-radius: 8px;
+}
+.sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Wood ---------- */
+.wood {
+  background-color: var(--wood);
+  background-image:
+    var(--tex-grain),
+    linear-gradient(180deg, rgba(255, 240, 210, 0.12), rgba(40, 20, 5, 0.16));
+  background-size: 340px 85px, 100% 100%;
+}
+.wood--light { background-color: var(--wood-light); }
+.wood--dark { background-color: var(--wood-dark); }
+.wood--grey { background-color: var(--wood-grey); }
+
+/* A wall of horizontal planks with gaps and nail heads at both ends. */
+.planks {
+  --plank: 46px;
+  background-color: var(--wood);
+  background-image:
+    radial-gradient(circle at 18px calc(var(--plank) / 2), #e9d9b0 0 1px, #5c5650 1.6px 3.4px, rgba(0,0,0,.45) 4.2px, transparent 5px),
+    radial-gradient(circle at calc(100% - 18px) calc(var(--plank) / 2), #e9d9b0 0 1px, #5c5650 1.6px 3.4px, rgba(0,0,0,.45) 4.2px, transparent 5px),
+    repeating-linear-gradient(180deg, transparent 0 calc(var(--plank) - 4px), rgba(20, 10, 3, 0.75) calc(var(--plank) - 4px) calc(var(--plank) - 2px), rgba(255, 230, 190, 0.18) calc(var(--plank) - 2px) var(--plank)),
+    repeating-linear-gradient(180deg, rgba(255,255,255,.05) 0 var(--plank), rgba(0,0,0,.07) var(--plank) calc(var(--plank) * 2), rgba(255,255,255,.0) calc(var(--plank) * 2) calc(var(--plank) * 3)),
+    var(--tex-grain);
+  background-size: 100% var(--plank), 100% var(--plank), 100% 100%, 100% 100%, 330px 80px;
+  background-repeat: repeat-y, repeat-y, repeat, repeat, repeat;
+}
+/* Upright boards (the hut's wall), painted and peeling. */
+.boards {
+  --board: 74px;
+  position: relative; isolation: isolate;
+  background-color: var(--wood-grey);
+  background-image:
+    repeating-linear-gradient(90deg, transparent 0 calc(var(--board) - 5px), rgba(20,10,3,.8) calc(var(--board) - 5px) calc(var(--board) - 2px), rgba(255,235,200,.2) calc(var(--board) - 2px) var(--board)),
+    var(--tex-grain);
+  background-size: 100% 100%, 85px 340px;
+}
+.boards::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(var(--board) - 5px), rgba(20,10,3,.55) calc(var(--board) - 5px) var(--board)),
+    var(--tex-fade) 0 0 / 300px,
+    linear-gradient(180deg, rgba(255,255,255,.1), rgba(0,0,0,.12)),
+    var(--paint, var(--foam));
+  -webkit-mask: var(--tex-peel-v) var(--peel-x, 0px) var(--peel-y, 0px) / 300px;
+          mask: var(--tex-peel-v) var(--peel-x, 0px) var(--peel-y, 0px) / 300px;
+}
+.boards::after {
+  content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none;
+  background: var(--tex-peel-v-rim) var(--peel-x, 0px) var(--peel-y, 0px) / 300px;
+}
+
+/* ---------- Painted boards ---------- */
+/* Wood underneath, paint on top with chips where it flaked off and sun-faded streaks.
+   Set --paint, --ink and --trim (or use a p-* colour class). */
+.painted {
+  position: relative; isolation: isolate;
+  background-color: var(--wood);
+  background-image: var(--tex-grain), linear-gradient(180deg, rgba(255,240,210,.12), rgba(40,20,5,.2));
+  background-size: 300px 75px, 100% 100%;
+  color: var(--ink);
+}
+.painted::before {
+  content: ""; position: absolute; inset: var(--paint-inset, 3px); border-radius: inherit; z-index: -1; pointer-events: none;
+  background:
+    var(--tex-fade) var(--peel-x, 0px) var(--peel-y, 0px) / 260px,
+    linear-gradient(180deg, rgba(255,255,255,.08), rgba(0,0,0,.1)),
+    var(--paint, var(--bone));
+  box-shadow: inset 0 0 0 var(--trim-gap, 0px) var(--paint, var(--bone)), inset 0 0 0 calc(var(--trim-gap, 0px) + var(--trim-w, 0px)) var(--trim, transparent);
+  -webkit-mask: var(--tex-peel) var(--peel-x, 0px) var(--peel-y, 0px) / var(--peel-size);
+          mask: var(--tex-peel) var(--peel-x, 0px) var(--peel-y, 0px) / var(--peel-size);
+}
+.painted::after {
+  content: ""; position: absolute; inset: var(--paint-inset, 3px); border-radius: inherit; z-index: -2; pointer-events: none;
+  background: var(--tex-peel-rim) var(--peel-x, 0px) var(--peel-y, 0px) / var(--peel-size);
+}
+.painted.heavy::before {
+  -webkit-mask-image: var(--tex-peel-heavy); mask-image: var(--tex-peel-heavy);
+}
+.painted.heavy::after { background-image: var(--tex-peel-heavy-rim); }
+/* Small pieces wear less (and stay readable). */
+.painted.light::before { -webkit-mask-image: var(--tex-peel-ink); mask-image: var(--tex-peel-ink); }
+.painted.light::after { background: none; }
+/* Painted lettering chips too, but less. */
+.paint-ink {
+  color: var(--ink);
+  -webkit-mask: var(--tex-peel-ink) calc(var(--peel-x, 0px) + 131px) calc(var(--peel-y, 0px) + 57px) / var(--ink-peel-size, 240px);
+          mask: var(--tex-peel-ink) calc(var(--peel-x, 0px) + 131px) calc(var(--peel-y, 0px) + 57px) / var(--ink-peel-size, 240px);
+}
+
+.p-red { --paint: var(--red); --ink: var(--bone); --trim: var(--bone); }
+.p-white { --paint: var(--bone); --ink: var(--red); --trim: var(--red); }
+.p-foam { --paint: var(--foam); --ink: var(--teal-dark); --trim: var(--bone); }
+.p-teal { --paint: var(--teal); --ink: var(--bone); --trim: var(--foam); }
+.p-sun { --paint: var(--sun); --ink: var(--ink); --trim: var(--red); }
+.p-buoy { --paint: var(--buoy); --ink: var(--bone); --trim: var(--bone); }
+.p-bone-teal { --paint: var(--bone); --ink: var(--teal); --trim: var(--teal); }
+
+/* A board: a painted plank with thickness. */
+.board {
+  border-radius: var(--radius-board);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 210, 0.35),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.25),
+    0 var(--thick) 0 var(--wood-dark),
+    0 calc(var(--thick) + 4px) 10px rgba(20, 10, 0, 0.35);
+}
+
+/* ---------- Paddle buttons: wooden, they press in ---------- */
+.lt .paddle {
+  --thick: 5px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-width: var(--tap); min-height: var(--tap);
+  padding: 8px 16px;
+  font-family: var(--f-sign); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  font-size: 17px; line-height: 1;
+  transition: transform 0.09s var(--ease-press), box-shadow 0.09s var(--ease-press), filter 0.2s;
+  position: relative;
+}
+.paddle > * { position: relative; }
+.paddle:hover:not(:disabled) { filter: brightness(1.06); }
+.paddle:active:not(:disabled), .paddle.is-pressed {
+  transform: translateY(calc(var(--thick) - 1px));
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.3),
+    0 1px 0 var(--wood-dark),
+    0 2px 3px rgba(20, 10, 0, 0.3);
+}
+.paddle:disabled { filter: saturate(0.25) brightness(0.92); opacity: 0.72; }
+.paddle .icon { width: 24px; height: 24px; flex: none; }
+.paddle--small { font-size: 14px; padding: 6px 12px; }
+.paddle--big { font-size: 22px; padding: 12px 22px; --thick: 6px; }
+.paddle--icon { padding: 0; width: var(--tap); }
+.paddle--icon .icon { width: 26px; height: 26px; }
+
+/* Round wooden knobs (undo, redo, pause). */
+.knob {
+  --thick: 4px;
+  width: var(--tap); height: var(--tap); border-radius: 50%;
+  display: grid; place-items: center;
+  transition: transform 0.09s var(--ease-press), box-shadow 0.09s;
+}
+.knob .icon { width: 24px; height: 24px; position: relative; }
+.knob:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 2px 3px rgba(0,0,0,.35), 0 1px 0 var(--wood-dark); }
+.knob:disabled { opacity: 0.55; filter: saturate(0.3); }
+
+/* ---------- Rope ---------- */
+.rope {
+  background:
+    linear-gradient(90deg, rgba(0,0,0,.28), transparent 35%, rgba(255,255,255,.22) 50%, transparent 65%, rgba(0,0,0,.3)),
+    repeating-linear-gradient(-58deg, var(--rope) 0 3px, var(--rope-dark) 3px 4px, var(--rope-light) 4px 6px, var(--rope) 6px 7px);
+  border-radius: 3px;
+}
+.rope--h {
+  background:
+    linear-gradient(180deg, rgba(0,0,0,.28), transparent 35%, rgba(255,255,255,.22) 50%, transparent 65%, rgba(0,0,0,.3)),
+    repeating-linear-gradient(-32deg, var(--rope) 0 3px, var(--rope-dark) 3px 4px, var(--rope-light) 4px 6px, var(--rope) 6px 7px);
+}
+/* A rope border round anything. */
+.rope-border {
+  position: relative;
+}
+.rope-border::after {
+  content: ""; position: absolute; inset: -6px; border-radius: inherit; pointer-events: none;
+  border: 6px solid transparent;
+  background: repeating-linear-gradient(-45deg, var(--rope) 0 3px, var(--rope-dark) 3px 4px, var(--rope-light) 4px 6px) border-box;
+  -webkit-mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0) border-box;
+          mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0) border-box;
+  filter: drop-shadow(0 2px 1px rgba(0,0,0,.35));
+}
+
+/* ---------- Brass, iron ---------- */
+.brass {
+  background: radial-gradient(circle at 35% 28%, var(--brass-hi) 0 10%, var(--brass) 30%, var(--brass-mid) 62%, var(--brass-dark) 100%);
+}
+.nail {
+  position: absolute; width: 9px; height: 9px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #d8d2c8 0 18%, #6b645d 45%, #2c2825 100%);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.5);
+}
+.nail--brass { background: radial-gradient(circle at 35% 30%, var(--brass-hi) 0 18%, var(--brass) 45%, var(--brass-dark) 100%); }
+
+/* ---------- Hanging: ropes up to a hook or off the top ---------- */
+.hang { position: relative; transform-origin: 50% 0; }
+.hang__ropes { position: absolute; left: 0; right: 0; bottom: 100%; pointer-events: none; overflow: visible; }
+.hang__ropes path { fill: none; stroke-linecap: round; }
+.hang__ropes .r1 { stroke: var(--rope); stroke-width: 4.5; }
+.hang__ropes .r2 { stroke: var(--rope-dark); stroke-width: 4.5; stroke-dasharray: 1.6 3; }
+.hang__ropes .r3 { stroke: var(--rope-light); stroke-width: 1.4; stroke-dasharray: 1 3.6; stroke-dashoffset: 2; }
+.eye { position: absolute; top: 3px; width: 12px; height: 12px; border-radius: 50%;
+  border: 3px solid var(--brass-mid); box-shadow: inset 0 0 0 1px var(--brass-hi), 0 1px 1px rgba(0,0,0,.4); z-index: 3; }
+
+.hook { position: absolute; left: calc(50% - 9px); width: 18px; height: 18px; border: 3.5px solid var(--brass-mid); border-top-color: transparent; border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--brass-hi); transform: rotate(45deg); }
+
+/* Swing in from the hook, then settle. */
+@keyframes swing-in {
+  0% { transform: translateY(-110vh) rotate(-4deg); }
+  38% { transform: translateY(0) rotate(7deg); }
+  55% { transform: rotate(-4.5deg); }
+  70% { transform: rotate(2.6deg); }
+  83% { transform: rotate(-1.2deg); }
+  93% { transform: rotate(0.5deg); }
+  100% { transform: rotate(0); }
+}
+@keyframes swing-in-small {
+  0% { transform: translateY(-160px) rotate(-6deg); opacity: 0; }
+  30% { transform: translateY(0) rotate(9deg); opacity: 1; }
+  50% { transform: rotate(-6deg); }
+  68% { transform: rotate(3.5deg); }
+  84% { transform: rotate(-1.5deg); }
+  100% { transform: rotate(0); }
+}
+@keyframes swing-out { to { transform: translateY(-120vh) rotate(5deg); } }
+@keyframes sway { 0% { transform: rotate(-1.3deg); } 100% { transform: rotate(1.3deg); } }
+@keyframes nudge { 0%,100% { transform: rotate(0); } 25% { transform: rotate(4deg); } 60% { transform: rotate(-2.5deg); } }
+@keyframes shake { 0%,100% { transform: translateX(0); } 15% { transform: translateX(-7px) rotate(-2deg); } 35% { transform: translateX(6px) rotate(1.5deg); } 55% { transform: translateX(-4px); } 75% { transform: translateX(2px); } }
+.swing-in { animation: swing-in var(--t-swing) var(--ease-drop) both; }
+.swing-in-small { animation: swing-in-small 1.1s ease-out both; }
+.swing-out { animation: swing-out 0.5s cubic-bezier(0.5, 0, 0.9, 0.4) both; }
+.sway { animation: sway 4.2s ease-in-out infinite alternate; }
+.is-denied { animation: shake 0.45s ease-out; }
+
+/* ---------- Chalkboard ---------- */
+.chalkboard {
+  position: relative;
+  padding: 11px;
+  border-radius: 6px;
+}
+.chalkboard__slate {
+  position: relative;
+  border-radius: 3px;
+  background:
+    var(--tex-chalk) 0 0 / 512px,
+    radial-gradient(ellipse at 25% 15%, #415550 0%, var(--slate) 55%, var(--slate-dark) 100%);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.5), inset 0 3px 8px rgba(0,0,0,.45), inset 0 -1px 0 rgba(255,255,255,.08);
+  color: var(--chalk);
+}
+.chalk {
+  font-family: var(--f-chalk);
+  color: var(--chalk);
+  -webkit-mask: var(--tex-chalkdust) 0 0 / 90px;
+          mask: var(--tex-chalkdust) 0 0 / 90px;
+  text-shadow: 0 0 1px rgba(255,255,255,.35);
+}
+.chalk--brush { font-family: var(--f-chalk2); }
+.chalk--y { color: var(--chalk-yellow); }
+.chalk--pink { color: var(--chalk-pink); }
+.chalk--blue { color: var(--chalk-blue); }
+/* Chalk writes itself, line by line. */
+@keyframes chalk-write { from { clip-path: inset(-10% 100% -10% 0); } to { clip-path: inset(-10% -2% -10% 0); } }
+.chalk-write { animation: chalk-write var(--write, 0.55s) steps(14, end) both; animation-delay: var(--delay, 0s); }
+
+/* ---------- Paper, canvas, cork ---------- */
+.paper {
+  background: var(--tex-paper) 0 0 / 256px, linear-gradient(170deg, #fbf5e6, #efe3c8);
+  color: var(--ink);
+  box-shadow: 0 1px 0 rgba(0,0,0,.1), 0 6px 10px -4px rgba(40, 20, 0, 0.45);
+}
+.canvas-cloth {
+  background: var(--tex-weave) 0 0 / 7px, linear-gradient(175deg, #efe5cf, #e0d1b2);
+}
+.cork {
+  background: var(--tex-cork) 0 0 / 256px;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.3), inset 0 4px 14px rgba(0,0,0,.45);
+}
+.pin {
+  position: absolute; width: 16px; height: 16px; border-radius: 50%; z-index: 3;
+  background: radial-gradient(circle at 35% 30%, #fff 0 12%, var(--pin, var(--red)) 38%, color-mix(in srgb, var(--pin, var(--red)) 55%, #000) 100%);
+  box-shadow: 2px 4px 3px rgba(0,0,0,.45);
+}
+
+/* ---------- Enamel plates ---------- */
+.enamel {
+  position: relative;
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 6% 12%, #1a2224 0 4px, rgba(26,34,36,.6) 5px, transparent 7px),
+    radial-gradient(circle at 96% 88%, #1a2224 0 3px, rgba(26,34,36,.6) 4px, transparent 6px),
+    radial-gradient(circle at 93% 8%, #1a2224 0 2px, transparent 4px),
+    linear-gradient(160deg, rgba(255,255,255,.35) 0 18%, rgba(255,255,255,0) 30%),
+    var(--plate, var(--bone));
+  box-shadow:
+    inset 0 0 0 3px var(--plate, var(--bone)),
+    inset 0 0 0 5px var(--plate-ink, var(--teal)),
+    inset 0 -3px 6px rgba(0,0,0,.18),
+    0 3px 0 rgba(0,0,0,.25),
+    0 6px 10px rgba(0,0,0,.25);
+  color: var(--plate-ink, var(--teal));
+}
+
+/* ---------- Tags on string ---------- */
+.tag {
+  position: relative;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 5px 10px 5px 20px;
+  font-family: var(--f-hand); font-size: 18px; line-height: 1;
+  color: var(--ink);
+  background: var(--tex-paper) 0 0 / 200px, #f1e4c4;
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 10px 100%, 0 50%);
+  filter: drop-shadow(0 2px 1px rgba(0,0,0,.3));
+}
+.tag::before {
+  content: ""; position: absolute; left: 7px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(0,0,0,.55) 0 2px, var(--brass) 2.6px 3.6px, var(--brass-dark) 4px);
+}
+.tag--red { background: var(--tex-paper) 0 0 / 200px, var(--red); color: var(--bone); }
+.tag--sun { background: var(--tex-paper) 0 0 / 200px, var(--sun); }
+.tag--foam { background: var(--tex-paper) 0 0 / 200px, var(--foam); }
+
+/* ---------- Ink stamps ---------- */
+.stamp {
+  display: inline-block;
+  font-family: var(--f-sign); font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--stamp, var(--red));
+  border: 3px solid currentColor; border-radius: 6px;
+  padding: 2px 8px;
+  transform: rotate(var(--stamp-rot, -12deg));
+  -webkit-mask: var(--tex-chalkdust) 0 0 / 60px;
+          mask: var(--tex-chalkdust) 0 0 / 60px;
+  opacity: 0.88;
+}
+@keyframes stamp-in {
+  0% { transform: scale(2.4) rotate(var(--stamp-rot, -12deg)); opacity: 0; }
+  60% { transform: scale(0.92) rotate(var(--stamp-rot, -12deg)); opacity: 0.95; }
+  100% { transform: scale(1) rotate(var(--stamp-rot, -12deg)); opacity: 0.88; }
+}
+.stamp-in { animation: stamp-in 0.38s cubic-bezier(0.3, 0, 0.5, 1.4) both; }
+
+/* ---------- Burnt stars ---------- */
+.star { width: 26px; height: 26px; display: inline-block; }
+.star .lit { opacity: 0; }
+.star.is-lit .lit { opacity: 1; }
+.star.is-lit .unlit { opacity: 0; }
+@keyframes burn {
+  0% { filter: drop-shadow(0 0 0 rgba(255,140,30,0)) brightness(2.6) saturate(2); transform: scale(1.35); }
+  35% { filter: drop-shadow(0 0 8px rgba(255,140,30,.95)) brightness(1.8) saturate(1.6); transform: scale(1.1); }
+  100% { filter: drop-shadow(0 0 0 rgba(255,140,30,0)) brightness(1); transform: scale(1); }
+}
+.star.burn-in { animation: burn 1.1s ease-out both; animation-delay: var(--delay, 0s); }
+
+/* ---------- Toggles and sliders ---------- */
+/* A wooden lever switch. */
+.lever {
+  position: relative; flex: none;
+  width: 74px; height: 40px; border-radius: 20px;
+  background: linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,.05)), var(--wood-dark);
+  box-shadow: inset 0 2px 4px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.25);
+}
+.lever__knob {
+  position: absolute; top: 3px; left: 3px; width: 34px; height: 34px; border-radius: 50%;
+  box-shadow: 0 2px 2px rgba(0,0,0,.45);
+  transition: left 0.22s var(--ease-drop), background-color 0.2s;
+}
+.lever__word { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; width: 36px;
+  font-family: var(--f-sign); font-weight: 700; font-size: 11px; color: var(--bone); opacity: .8; }
+.lever__word--on { left: 4px; }
+.lever__word--off { right: 3px; }
+.lever[aria-checked="true"] .lever__knob { left: 37px; }
+.lever[aria-checked="true"] { background: linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,.05)), var(--teal); }
+
+/* A rope slider with a wooden bead. The input is real; the look is painted over it. */
+.rope-slider { position: relative; height: var(--tap); min-width: 120px; display: flex; align-items: center; }
+.rope-slider input {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; pointer-events: auto;
+  touch-action: none;
+}
+.rope-slider__rope { position: absolute; left: 12px; right: 12px; height: 7px; top: 50%; margin-top: -3.5px; }
+.rope-slider__fill { position: absolute; left: 12px; height: 7px; top: 50%; margin-top: -3.5px; border-radius: 3px;
+  background: linear-gradient(180deg, rgba(255,255,255,.3), rgba(0,0,0,.2)), var(--fill, var(--teal)); opacity: .75; }
+.rope-slider__bead {
+  position: absolute; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f3d8a8 0 12%, var(--wood-light) 35%, var(--wood-dark) 100%);
+  box-shadow: 0 3px 3px rgba(0,0,0,.45), inset 0 0 0 2px rgba(0,0,0,.15);
+  pointer-events: none;
+}
+.rope-slider__bead::after { content: ""; position: absolute; inset: 11px; border-radius: 50%; background: rgba(40,20,5,.65); }
+.rope-slider input:focus-visible ~ .rope-slider__bead { outline: 3px solid var(--sun); outline-offset: 2px; }
+
+/* ---------- Icons ---------- */
+.icon { display: block; overflow: visible; }
+.icon .ink { fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.icon .fill { fill: currentColor; stroke: none; }
+.icon .soft { fill: currentColor; opacity: 0.22; stroke: none; }
+
+/* Key hints: desktop only. */
+.key {
+  display: none;
+  font-family: var(--f-plain); font-weight: 800; font-size: 10px; line-height: 1;
+  min-width: 16px; padding: 3px 4px; border-radius: 4px; text-align: center;
+  color: var(--ink); background: var(--bone); box-shadow: 0 2px 0 var(--bone-dark), 0 2px 3px rgba(0,0,0,.3);
+}
+@media (hover: hover) and (pointer: fine) {
+  .key { display: inline-block; }
+}
+
+/* ---------- Reduced motion: things still arrive, but they don't swing ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .lt *, .lt *::before, .lt *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .chalk-write { animation: none !important; }
+}

@@ -1,0 +1,72 @@
+/* Every design value of the hut in one place. */
+:root {
+  /* Paint (DESIGN section 12) */
+  --red: #c8442f;
+  --red-dark: #8e2a1c;
+  --bone: #f4ede0;
+  --bone-dark: #d9ccb4;
+  --foam: #8fcfc0;
+  --foam-dark: #5ea595;
+  --teal: #1f5d66;
+  --teal-dark: #143f46;
+  --rope: #c9a66b;
+  --rope-dark: #8f6d3a;
+  --rope-light: #e4cc98;
+  --slate: #2d3b38;
+  --slate-dark: #1c2725;
+  --buoy: #f28c28;
+  --sun: #f6c445;
+  --sun-dark: #c9972a;
+
+  /* Wood */
+  --wood: #9a7350;
+  --wood-light: #c19b70;
+  --wood-dark: #5b3d26;
+  --wood-darker: #3a2617;
+  --wood-grey: #a49685;
+  --ink: #2b1c12;
+
+  /* Metal */
+  --brass-hi: #fff1b8;
+  --brass: #d1a948;
+  --brass-mid: #a87d2a;
+  --brass-dark: #6b4a14;
+  --iron: #3b3633;
+
+  /* Chalk */
+  --chalk: #f3efe4;
+  --chalk-yellow: #f7dc7a;
+  --chalk-pink: #f2a08f;
+  --chalk-blue: #a6dcd0;
+
+  /* Type */
+  --f-sign: "Stardos Stencil", "Alfa Slab One", Georgia, serif;
+  --f-slab: "Alfa Slab One", Georgia, serif;
+  --f-chalk: "Fredericka the Great", "Caveat Brush", cursive;
+  --f-chalk2: "Caveat Brush", "Patrick Hand", cursive;
+  --f-hand: "Patrick Hand", "Caveat Brush", cursive;
+  --f-plain: "Nunito", system-ui, sans-serif;
+
+  /* Sizes */
+  --tap: 48px;
+  --gap: 10px;
+  --radius-board: 7px 10px 8px 9px / 9px 7px 10px 8px;
+  --thick: 5px;
+  --peel-size: 300px;
+
+  /* Safe areas */
+  --sa-t: env(safe-area-inset-top, 0px);
+  --sa-r: env(safe-area-inset-right, 0px);
+  --sa-b: env(safe-area-inset-bottom, 0px);
+  --sa-l: env(safe-area-inset-left, 0px);
+  --edge: 10px;
+
+  /* Motion */
+  --ease-drop: cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  --ease-press: cubic-bezier(0.3, 0, 0.4, 1);
+  --t-swing: 1.5s;
+}
+
+@media (min-width: 900px) and (min-height: 600px) {
+  :root { --tap: 52px; --edge: 18px; }
+}

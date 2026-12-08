@@ -1,0 +1,166 @@
+// The simulation's grids as textures: ground (and the untouched base), surface normals with
+// moisture and packing, water, and the baked shade (shadows and occlusion).
+// Ground textures update only where the simulation says something changed; water every frame
+// while it moves.
+import * as THREE from "three";
+import { CELL, N } from "../core/constants";
+import type { Sim } from "../core/contracts";
+import type { Shared } from "./uniforms";
+import { shadeFragment, shadeVertex } from "./shaders/shade";
+
+export interface PlotData {
+  heightTex: THREE.DataTexture;
+  surfaceTex: THREE.DataTexture;
+  waterTex: THREE.DataTexture;
+  siltTex: THREE.DataTexture;
+  /** Highest ground anywhere on the plot (m). */
+  readonly maxHeight: number;
+  /** Pull changes from the sim into the textures. full: everything. Returns true if the ground changed. */
+  sync(full: boolean, waterEvery: number): boolean;
+  /** Re-bake shadows and occlusion if the ground or the sun moved. */
+  bakeShade(gl: THREE.WebGLRenderer, sunMoved: boolean): void;
+  setShadeQuality(q: number): void;
+  dispose(): void;
+}
+
+export function createPlotData(sim: Sim, u: Shared): PlotData {
+  const f = sim.fields;
+  const height = new Float32Array(N * N * 2);
+  const surface = new Uint8Array(N * N * 4);
+  const water = new Float32Array(N * N * 4);
+
+  const mk = (data: ArrayBufferView, format: THREE.PixelFormat, type: THREE.TextureDataType, filter: THREE.MagnificationTextureFilter) => {
+    const t = new THREE.DataTexture(data as any, N, N, format, type);
+    t.magFilter = filter;
+    t.minFilter = filter as THREE.MinificationTextureFilter;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    return t;
+  };
+  const heightTex = mk(height, THREE.RGFormat, THREE.FloatType, THREE.NearestFilter);
+  const surfaceTex = mk(surface, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter);
+  const waterTex = mk(water, THREE.RGBAFormat, THREE.FloatType, THREE.NearestFilter);
+  const siltTex = mk(f.silt, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter);
+
+  u.uHeight.value = heightTex;
+  u.uSurface.value = surfaceTex;
+  u.uWater.value = waterTex;
+  u.uSilt.value = siltTex;
+
+  let maxHeight = 0;
+  let shadeDirty = true;
+  let frame = 0;
+  let waterWas = true;
+
+  /** Returns true if the ground itself changed (not only moisture or packing). */
+  function updateRect(i0: number, j0: number, i1: number, j1: number): boolean {
+    const g = f.ground, b = f.base, m = f.moist, p = f.pack;
+    let moved = false;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const k = j * N + i;
+        if (height[k * 2] !== g[k] || height[k * 2 + 1] !== b[k]) moved = true;
+        height[k * 2] = g[k];
+        height[k * 2 + 1] = b[k];
+      }
+    }
+    // Normals by central differences (one-sided at the edge), with moisture and packing.
+    const inv = 1 / (2 * CELL);
+    for (let j = Math.max(0, j0 - 1); j <= Math.min(N - 1, j1 + 1); j++) {
+      for (let i = Math.max(0, i0 - 1); i <= Math.min(N - 1, i1 + 1); i++) {
+        const k = j * N + i;
+        const l = i > 0 ? g[k - 1] : g[k], r = i < N - 1 ? g[k + 1] : g[k];
+        const d = j > 0 ? g[k - N] : g[k], uu = j < N - 1 ? g[k + N] : g[k];
+        const sx = (i > 0 && i < N - 1) ? inv : inv * 2, sz = (j > 0 && j < N - 1) ? inv : inv * 2;
+        const nx = -(r - l) * sx, nz = -(uu - d) * sz;
+        const len = Math.sqrt(nx * nx + 1 + nz * nz);
+        const o = k * 4;
+        surface[o] = Math.round((nx / len * 0.5 + 0.5) * 255);
+        surface[o + 1] = Math.round((nz / len * 0.5 + 0.5) * 255);
+        surface[o + 2] = Math.round(Math.min(1, Math.max(0, m[k])) * 255);
+        surface[o + 3] = Math.round(Math.min(1, Math.max(0, p[k])) * 255);
+      }
+    }
+    return moved;
+  }
+
+  function syncWater(): void {
+    const w = f.water, vx = f.vx, vz = f.vz, fo = f.foam;
+    for (let k = 0, o = 0; k < N * N; k++, o += 4) {
+      water[o] = w[k]; water[o + 1] = vx[k]; water[o + 2] = vz[k]; water[o + 3] = fo[k];
+    }
+    waterTex.needsUpdate = true;
+    siltTex.needsUpdate = true;
+  }
+
+  // ---- The shade bake: a full-screen pass into a small texture.
+  let shadeRes = N;
+  let shadeRT = new THREE.WebGLRenderTarget(shadeRes, shadeRes, { type: THREE.UnsignedByteType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
+  const shadeMat = new THREE.ShaderMaterial({
+    vertexShader: shadeVertex,
+    fragmentShader: shadeFragment,
+    uniforms: { ...u, uMaxHeight: { value: 1 }, uSteps: { value: 48 }, uAoDirs: { value: 8 } },
+    depthTest: false, depthWrite: false,
+  });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shadeMat);
+  quad.frustumCulled = false;
+  const qScene = new THREE.Scene(); qScene.add(quad);
+  const qCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  u.uShade.value = shadeRT.texture;
+
+  return {
+    heightTex, surfaceTex, waterTex, siltTex,
+    get maxHeight() { return maxHeight; },
+    sync(full, waterEvery) {
+      frame++;
+      let changed = false;
+      const d = full ? { i0: 0, j0: 0, i1: N - 1, j1: N - 1 } : sim.takeDirty();
+      if (full) sim.takeDirty();
+      if (d) {
+        const i0 = Math.max(0, d.i0 - 1), j0 = Math.max(0, d.j0 - 1);
+        const i1 = Math.min(N - 1, d.i1 + 1), j1 = Math.min(N - 1, d.j1 + 1);
+        const moved = updateRect(i0, j0, i1, j1);
+        surfaceTex.needsUpdate = true;
+        if (moved || full) {
+          heightTex.needsUpdate = true;
+          let mx = -10;
+          const g = f.ground;
+          for (let k = 0; k < N * N; k++) if (g[k] > mx) mx = g[k];
+          maxHeight = mx;
+          shadeDirty = true;
+          changed = true;
+        }
+      }
+      const active = sim.waterActive;
+      if (full || ((active || waterWas) && frame % waterEvery === 0)) syncWater();
+      waterWas = active;
+      return changed;
+    },
+    bakeShade(gl, sunMoved) {
+      if (!shadeDirty && !sunMoved) return;
+      shadeDirty = false;
+      shadeMat.uniforms.uMaxHeight.value = maxHeight + 0.01;
+      const prev = gl.getRenderTarget();
+      gl.setRenderTarget(shadeRT);
+      gl.render(qScene, qCam);
+      gl.setRenderTarget(prev);
+    },
+    setShadeQuality(q) {
+      const res = q === 0 ? 128 : N;
+      shadeMat.uniforms.uSteps.value = q === 0 ? 18 : q === 1 ? 36 : 52;
+      shadeMat.uniforms.uAoDirs.value = q === 0 ? 4 : 8;
+      if (res !== shadeRes) {
+        shadeRes = res;
+        shadeRT.dispose();
+        shadeRT = new THREE.WebGLRenderTarget(res, res, { type: THREE.UnsignedByteType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
+        u.uShade.value = shadeRT.texture;
+      }
+      shadeDirty = true;
+    },
+    dispose() {
+      heightTex.dispose(); surfaceTex.dispose(); waterTex.dispose(); siltTex.dispose();
+      shadeRT.dispose(); shadeMat.dispose(); quad.geometry.dispose();
+    },
+  };
+}

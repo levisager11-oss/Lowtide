@@ -1,0 +1,172 @@
+/* The title: big hanging sign, signpost, plates on a rope. */
+.lt-layer { position: absolute; inset: 0; pointer-events: none; isolation: isolate; }
+.lt-screen { z-index: 1; } .lt-boards { z-index: 2; } .lt-panels { z-index: 3; } .lt-fx { z-index: 4; }
+.title { position: absolute; inset: 0; }
+
+/* ---------- The LOWTIDE sign ---------- */
+.title__sign {
+  position: absolute; left: 50%; top: calc(var(--sa-t) + 26px);
+  width: min(92vw, 600px);
+  transform: translateX(-50%);
+  z-index: 2;
+}
+.title__logo-hang { margin-top: 0 !important; transform-origin: 50% -420px; pointer-events: none; }
+.title__logo-hang > .hang__ropes { height: 420px !important; }
+.title__logo-hang > .eye { top: 6px; }
+.logo-swing { position: relative; transform-origin: 50% -420px; animation: sway 5.5s ease-in-out 1.6s infinite alternate; }
+.logo {
+  --paint-inset: 6px; --trim-gap: 7px; --trim-w: 3px; --thick: 9px;
+  --peel-size: 340px;
+  position: relative; margin: 0;
+  padding: 0.18em 0.4em 0.42em;
+  font-family: var(--f-sign); font-weight: 700;
+  font-size: clamp(48px, 13.6vw, 112px); line-height: 1;
+  text-align: center; letter-spacing: 0.03em;
+  overflow: hidden;
+}
+.logo__word { position: relative; z-index: 2; display: inline-flex; justify-content: center; text-shadow: 0 0 0 transparent; }
+.logo__l { display: inline-block; transform: translateY(var(--y)) rotate(var(--r)); }
+.logo__wave {
+  position: absolute; left: 6px; right: 6px; bottom: 6px; height: 26%; z-index: 1;
+  background:
+    radial-gradient(circle at 50% 120%, var(--foam) 0 58%, transparent 60%) 0 0 / 46px 100%,
+    linear-gradient(transparent 55%, var(--teal) 55%);
+  -webkit-mask: var(--tex-peel-heavy) 40px 10px / 300px; mask: var(--tex-peel-heavy) 40px 10px / 300px;
+  opacity: 0.95;
+  border-radius: 0 0 6px 8px;
+}
+.logo__sun {
+  position: absolute; z-index: 0; right: 9%; bottom: 2%; width: 0.62em; height: 0.62em; border-radius: 50%;
+  background: var(--sun); opacity: 0.9;
+  -webkit-mask: var(--tex-peel) 10px 70px / 200px; mask: var(--tex-peel) 10px 70px / 200px;
+  box-shadow: 0 0 0 0.06em var(--sun-dark);
+}
+.logo-sub-hang { width: fit-content; max-width: 70%; margin-left: 5%; z-index: 1; }
+.logo-sub-hang .eye { display: none; }
+.logo-sub {
+  --thick: 4px; --peel-size: 260px;
+  margin: 0; padding: 7px 10px 6px;
+  font-family: var(--f-sign); font-weight: 700; font-size: clamp(11px, 3vw, 17px); letter-spacing: 0.05em; text-transform: uppercase;
+  text-align: center; white-space: nowrap;
+}
+
+/* ---------- Shells on a tag ---------- */
+.title__shells { position: absolute; top: calc(100% - 14px); right: 7%; z-index: 3; }
+.title__shells .hang { transform-origin: 50% -40px; }
+.price-tag {
+  position: relative;
+  padding: 16px 12px 9px;
+  background: var(--tex-paper) 0 0 / 200px, linear-gradient(175deg, #f6e9c8, #e8d3a6);
+  clip-path: polygon(22% 0, 78% 0, 100% 16%, 100% 100%, 0 100%, 0 16%);
+  filter: drop-shadow(0 3px 2px rgba(0,0,0,.35));
+  font-family: var(--f-hand); font-size: 22px; color: var(--ink);
+}
+.price-tag::before {
+  content: ""; position: absolute; left: calc(50% - 5px); top: 4px; width: 10px; height: 10px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(0,0,0,.6) 0 2.5px, var(--brass) 3px 4px, var(--brass-dark) 5px);
+}
+.shells { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.shells__icon { width: 1.05em; height: 1.05em; color: var(--red); }
+
+/* ---------- Signpost ---------- */
+.signpost {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  top: clamp(250px, 37vh, 360px); bottom: 0;
+  width: min(86vw, 360px);
+  display: flex; flex-direction: column; align-items: center; gap: clamp(8px, 1.6vh, 16px);
+  z-index: 1;
+}
+.signpost__post {
+  position: absolute; left: calc(50% - 14px); top: -22px; bottom: 0; width: 28px;
+  border-radius: 4px 4px 0 0;
+  background-size: 85px 340px;
+  box-shadow: inset -6px 0 8px rgba(0,0,0,.35), inset 4px 0 4px rgba(255,240,200,.15), 4px 0 10px rgba(0,0,0,.25);
+}
+.signpost__cap { position: absolute; left: -5px; right: -5px; top: -10px; height: 14px; border-radius: 6px 6px 2px 2px;
+  box-shadow: inset 0 -3px 3px rgba(0,0,0,.35), 0 2px 3px rgba(0,0,0,.3); }
+.signpost__wrap { position: absolute; left: -2px; right: -2px; bottom: 26%; height: 34px; border-radius: 3px; box-shadow: 0 2px 3px rgba(0,0,0,.35); }
+
+.arrow {
+  position: relative; display: block; width: 100%;
+  height: clamp(58px, 8.2vh, 74px);
+  filter: drop-shadow(0 6px 0 var(--wood-dark)) drop-shadow(0 9px 7px rgba(20,10,0,.35));
+  transition: filter 0.1s;
+}
+.arrow--r { transform: translateX(16px) rotate(-1.6deg); }
+.arrow--l { transform: translateX(-16px) rotate(1.4deg); }
+.arrow:nth-of-type(3) { transform: translateX(10px) rotate(0.8deg); }
+.arrow__board {
+  --paint-inset: 3px; --peel-size: 280px;
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; justify-content: center;
+  padding: 0 52px 0 30px;
+  border-radius: 6px;
+  transition: transform 0.09s var(--ease-press);
+}
+.arrow--r .arrow__board { clip-path: polygon(0 4%, 86% 0, 100% 50%, 86% 100%, 0 96%); }
+.arrow--l .arrow__board { clip-path: polygon(14% 0, 100% 4%, 100% 96%, 14% 100%, 0 50%); padding: 0 26px 0 56px; text-align: right; }
+.arrow:active .arrow__board { transform: translateY(5px); }
+.arrow:active { filter: drop-shadow(0 1px 0 var(--wood-dark)) drop-shadow(0 3px 3px rgba(20,10,0,.3)); }
+.arrow:focus-visible { outline: none; box-shadow: none; }
+.arrow:focus-visible .arrow__board { outline: 3px solid var(--sun); outline-offset: -6px; }
+.arrow__label {
+  font-family: var(--f-sign); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  font-size: clamp(20px, 6vw, 28px); line-height: 1;
+}
+.arrow__sub {
+  font-family: var(--f-hand); font-size: clamp(14px, 3.8vw, 17px); line-height: 1.1; margin-top: 3px;
+  color: var(--ink); opacity: 0.85;
+}
+.p-red .arrow__sub, .p-teal .arrow__sub { color: var(--bone); opacity: 0.92; }
+.arrow .nail { z-index: 2; }
+
+/* ---------- Plates on a rope ---------- */
+.hutrow {
+  position: absolute; left: calc(var(--sa-l) + 6px); right: calc(var(--sa-r) + 6px);
+  bottom: calc(var(--sa-b) + 10px);
+  display: flex; justify-content: space-evenly; align-items: flex-start;
+  padding-top: 0;
+  z-index: 2;
+}
+.hutrow__rope { position: absolute; left: -10px; right: -10px; top: 0; height: 7px; box-shadow: 0 2px 2px rgba(0,0,0,.3); }
+.plate-hang .hang { transform-origin: 50% -22px; animation: swing-in-small 1.2s ease-out both; animation-delay: calc(0.5s + var(--i) * 0.09s); }
+.plate {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  width: clamp(64px, 17vw, 92px); height: clamp(66px, 17.5vw, 92px);
+  padding: 6px 4px;
+  transition: transform 0.12s var(--ease-press);
+}
+.plate:active { transform: translateY(3px) rotate(-2deg); }
+.plate__icon { width: 30px; height: 30px; }
+.plate__label { font-family: var(--f-plain); font-weight: 800; font-size: 11px; line-height: 1.05; text-transform: uppercase; letter-spacing: 0.03em; text-align: center; padding: 0 6px; }
+
+/* ---------- Phone landscape: sign left, signpost right ---------- */
+@media (orientation: landscape) and (max-height: 520px) {
+  .title__sign { left: calc(var(--sa-l) + 18px); top: 16px; transform: none; width: min(50vw, 440px); }
+  .logo { font-size: clamp(44px, 9.5vw, 82px); }
+  .signpost { left: auto; right: calc(var(--sa-r) + 30px); transform: none; top: 18px; width: min(40vw, 330px); gap: 8px; }
+  .arrow { height: 62px; }
+  .arrow__label { font-size: 21px; }
+  .arrow__sub { font-size: 14px; }
+  .hutrow { right: auto; width: min(54vw, 470px); left: calc(var(--sa-l) + 8px); }
+  .plate { width: 76px; height: 70px; }
+}
+
+/* ---------- Desktop and big tablets ---------- */
+@media (min-width: 900px) and (min-height: 600px) {
+  .title__sign { width: min(56vw, 700px); top: calc(var(--sa-t) + 30px); }
+  .logo { font-size: clamp(80px, 8.6vw, 128px); }
+  .signpost { width: 420px; top: max(330px, 38vh); gap: 16px; }
+  .arrow { height: 76px; }
+  .arrow__label { font-size: 30px; }
+  .arrow__sub { font-size: 18px; }
+  .hutrow { left: 50%; right: auto; transform: translateX(-50%); width: min(820px, 90vw); bottom: calc(var(--sa-b) + 16px); }
+  .plate { width: 108px; height: 98px; }
+  .plate__icon { width: 36px; height: 36px; }
+  .plate__label { font-size: 13px; }
+  .price-tag { font-size: 28px; }
+}
+@media (min-width: 1200px) and (min-height: 700px) {
+  .signpost { left: auto; right: max(8vw, calc(50% - 560px)); transform: none; top: 34vh; }
+  .hutrow { left: max(4vw, calc(50% - 620px)); transform: none; width: 640px; bottom: 26px; }
+}

@@ -1,0 +1,244 @@
+// GLSL shared by every Lowtide material. Chunks are plain strings joined in each shader:
+//   GLOBALS   the uniforms every material shares (one set of uniform objects for the whole scene)
+//   NOISE     hashes and value noise
+//   SKY       the procedural sky (also used for reflections and fog colour)
+//   FOG       distance haze that fades into the sky's horizon colour
+//   PLOT      sampling the simulation's grids (ground, water) with manual bilinear filtering
+//   SEA       the sea surface height: swell, incoming wave fronts, run-up, and the plot's own water
+//   SAND      the sand material (shared by the plot and the beach around it)
+// GLSL ES 3.00 through three's ShaderMaterial (texture(), texelFetch(), gl_FragColor all work).
+import { HALF, N, CELL } from "../../core/constants";
+
+const f = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
+
+export const GLOBALS = /* glsl */ `
+#define PLOT_N ${f(N)}
+#define PLOT_HALF ${f(HALF)}
+#define PLOT_CELL ${f(CELL)}
+uniform float uTime;
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform vec3 uZenith;
+uniform vec3 uHorizon;
+uniform vec3 uGlow;
+uniform vec3 uAmbient;
+uniform vec3 uBounce;
+uniform vec3 uCloudLit;
+uniform vec3 uCloudShade;
+uniform float uCloudCover;
+uniform float uCloudSharp;
+uniform float uDiscCos;
+uniform float uDiscIntensity;
+uniform float uNight;
+uniform float uStars;
+uniform float uBiolum;
+uniform float uFogDensity;
+uniform vec2 uWind;
+uniform vec3 uWaterScatter;
+uniform vec3 uAbsorb;
+uniform vec3 uFoamColor;
+uniform vec3 uSiltColor;
+uniform float uSeaLevel;
+uniform float uSwell;
+uniform vec4 uFronts[8];
+uniform vec4 uLanded[4];
+uniform float uWetLine;
+uniform sampler2D uHeight;   // RG32F: ground, base (nearest; filtered by hand)
+uniform sampler2D uWater;    // RGBA32F: depth, vx, vz, foam (nearest; filtered by hand)
+`;
+
+export const NOISE = /* glsl */ `
+// Hashes without sine (Dave Hoskins): stable on every GPU.
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float hash13(vec3 p3) { p3 = fract(p3 * 0.1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
+vec2 hash22(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
+vec3 hash33(vec3 p3) { p3 = fract(p3 * vec3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yxz + 33.33); return fract((p3.xxy + p3.yxx) * p3.zyx); }
+
+float vnoise2(vec2 p) {
+  vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float vnoise3(vec3 p) {
+  vec3 i = floor(p); vec3 f = fract(p); vec3 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x), mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x), u.y),
+    mix(mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x), mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x), u.y),
+    u.z);
+}
+float fbm2(vec2 p, int oct) {
+  float s = 0.0, a = 0.5, n = 0.0;
+  for (int o = 0; o < 6; o++) { if (o >= oct) break; s += a * vnoise2(p); n += a; p = p * 2.03 + vec2(17.1, 3.7); a *= 0.5; }
+  return s / n;
+}
+// Value noise with its gradient (for cheap normals of ripples).
+vec3 vnoise2d(vec2 p) {
+  vec2 i = floor(p); vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f); vec2 du = 6.0 * f * (1.0 - f);
+  float a = hash12(i), b = hash12(i + vec2(1.0, 0.0)), c = hash12(i + vec2(0.0, 1.0)), d = hash12(i + vec2(1.0, 1.0));
+  float v = a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y;
+  vec2 g = du * vec2(b - a + (a - b - c + d) * u.y, c - a + (a - b - c + d) * u.x);
+  return vec3(v, g);
+}
+`;
+
+export const SKY = /* glsl */ `
+// The sky without clouds, sun disc or stars: gradient, horizon haze and the glow around the sun.
+// Cheap enough for reflections and fog.
+vec3 skyBase(vec3 d) {
+  float y = d.y;
+  float yp = max(y, 0.0);
+  vec3 c = mix(uHorizon, uZenith, pow(yp, 0.42));
+  float sd = max(dot(d, uSunDir), 0.0);
+  float hz = pow(1.0 - yp, 5.0);
+  c += uGlow * (0.6 * pow(sd, 5.0) * hz + 0.32 * pow(sd, 28.0) + 0.5 * pow(sd, 300.0)) * (1.0 - 0.55 * uNight);
+  // Below the horizon (only seen where nothing covers it): a slightly darker haze.
+  c = mix(c, uHorizon * 0.82, smoothstep(0.0, -0.1, y));
+  return c;
+}
+
+// Soft clouds on a plane high above. rgb: colour, a: coverage.
+vec4 skyClouds(vec3 d, int oct) {
+  if (d.y <= 0.0 || uCloudCover <= 0.001) return vec4(0.0);
+  vec2 p = d.xz / (d.y + 0.1) * 0.9;
+  p.x *= mix(0.55, 1.0, uCloudSharp);   // streaky (low sharpness) or puffy
+  p += uWind * uTime * 0.0025;
+  float n = fbm2(p, oct);
+  float n2 = fbm2(p + uSunDir.xz * 0.16, max(oct - 1, 2));
+  float soft = mix(0.55, 0.16, uCloudSharp);
+  float cov = smoothstep(1.0 - uCloudCover * 0.95 - 0.08, 1.0 - uCloudCover * 0.95 - 0.08 + soft, n);
+  float lit = clamp(0.55 + (n - n2) * 5.0, 0.0, 1.0);
+  float sd = max(dot(d, uSunDir), 0.0);
+  vec3 col = mix(uCloudShade, uCloudLit, lit);
+  col += uGlow * (pow(sd, 6.0) * 0.9 + pow(sd, 40.0) * 1.5) * (1.0 - cov * 0.6);   // silver linings near the sun
+  float fade = smoothstep(0.0, 0.14, d.y);
+  return vec4(col, cov * fade);
+}
+
+float skyStars(vec3 d) {
+  if (d.y <= 0.0) return 0.0;
+  vec3 q = d * 260.0; vec3 c = floor(q); vec3 fr = fract(q) - 0.5;
+  float h = hash13(c);
+  if (h < 0.9955) return 0.0;
+  float b = (h - 0.9955) / 0.0045;
+  float tw = 0.65 + 0.35 * sin(uTime * (1.5 + b * 4.0) + h * 400.0);
+  return smoothstep(0.24, 0.0, length(fr)) * b * b * tw * smoothstep(0.0, 0.2, d.y);
+}
+`;
+
+export const FOG = /* glsl */ `
+// Haze that thickens with distance and takes the colour of the sky's horizon in that direction.
+vec3 applyFog(vec3 col, vec3 wpos) {
+  vec3 v = wpos - cameraPosition;
+  float dist = length(v);
+  vec3 d = v / max(dist, 1e-4);
+  float fo = 1.0 - exp(-dist * uFogDensity);
+  fo *= mix(1.0, 0.6, smoothstep(0.0, 60.0, wpos.y));   // haze lies low
+  vec3 fd = normalize(vec3(d.x, max(d.y, 0.0) * 0.12 + 0.008, d.z));
+  return mix(col, skyBase(fd), fo);
+}
+// The same haze as an amount and a colour, for see-through surfaces drawn with premultiplied alpha.
+float fogAmount(vec3 wpos, out vec3 fcol) {
+  vec3 v = wpos - cameraPosition;
+  float dist = length(v);
+  vec3 d = v / max(dist, 1e-4);
+  float fo = 1.0 - exp(-dist * uFogDensity);
+  fo *= mix(1.0, 0.6, smoothstep(0.0, 60.0, wpos.y));
+  fcol = skyBase(normalize(vec3(d.x, max(d.y, 0.0) * 0.12 + 0.008, d.z)));
+  return fo;
+}
+`;
+
+export const PLOT = /* glsl */ `
+// Plot texture coordinates of a world point (texel centres at cell centres).
+vec2 plotCell(vec2 xz) { return (xz + PLOT_HALF) / PLOT_CELL - 0.5; }
+bool inPlot(vec2 xz) { return abs(xz.x) < PLOT_HALF && abs(xz.y) < PLOT_HALF; }
+
+// Bilinear filtering by hand (float textures aren't filterable everywhere), clamped at the edge.
+vec4 plotSample(sampler2D tex, vec2 xz) {
+  vec2 c = clamp(plotCell(xz), 0.0, PLOT_N - 1.0);
+  vec2 i = floor(c); vec2 fr = c - i;
+  ivec2 a = ivec2(i); ivec2 b = min(a + 1, ivec2(int(PLOT_N) - 1));
+  vec4 v00 = texelFetch(tex, a, 0), v10 = texelFetch(tex, ivec2(b.x, a.y), 0);
+  vec4 v01 = texelFetch(tex, ivec2(a.x, b.y), 0), v11 = texelFetch(tex, b, 0);
+  return mix(mix(v00, v10, fr.x), mix(v01, v11, fr.x), fr.y);
+}
+float plotGround(vec2 xz) { return plotSample(uHeight, xz).r; }
+`;
+
+export const SEA = /* glsl */ `
+// The background swell: a few long-crested waves running in towards the shore (-z).
+// sin(k.p - w t) with w = sqrt(g k): deep-water dispersion so the swell feels right.
+float swellH(vec2 p, float t) {
+  float h = 0.0;
+  h += sin(dot(p, vec2(0.06, -0.62)) - 2.47 * t) * 0.5;
+  h += sin(dot(p, vec2(-0.22, -0.95)) - 3.08 * t + 1.3) * 0.28;
+  h += sin(dot(p, vec2(0.38, -1.40)) - 3.77 * t + 4.0) * 0.16;
+  h += sin(dot(p, vec2(-0.55, -2.30)) - 4.83 * t + 2.0) * 0.09;
+  return h;
+}
+
+// Incoming wave fronts (from sim.sea.fronts): a crest with a steep face towards the shore,
+// growing as it reaches shallow water, whitening when it breaks. foam is added to.
+float frontsH(vec2 p, inout float foam) {
+  float h = 0.0;
+  for (int i = 0; i < 8; i++) {
+    vec4 fr = uFronts[i];
+    if (fr.y <= 0.0) continue;
+    float zc = fr.x + sin(p.x * 0.045 + fr.w) * 0.9 + sin(p.x * 0.13 + fr.w * 2.3) * 0.35;
+    float dz = p.y - zc;                            // > 0: behind the crest, out at sea
+    float near = 1.0 - smoothstep(PLOT_HALF + 1.0, PLOT_HALF + 16.0, zc);   // 1 close to the shore
+    float w = dz < 0.0 ? mix(1.6, 0.55, near) : mix(3.6, 2.6, near);
+    float prof = exp(-dz * dz / (w * w));
+    float amp = fr.y * (0.16 + 0.22 * near);
+    h += amp * prof;
+    float brk = smoothstep(0.25, 0.9, near * (0.5 + fr.y));
+    foam += brk * fr.y * (smoothstep(0.35, 0.95, prof) * (dz < 0.6 ? 1.0 : 0.6) + (dz > 0.0 ? exp(-dz / 3.5) * 0.45 : 0.0));
+  }
+  return h;
+}
+
+// Run-up of waves that already landed, along the shore beyond the plot (the plot runs its own).
+float runupH(vec2 p, inout float foam) {
+  float h = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec4 l = uLanded[i];
+    if (l.y <= 0.0) continue;
+    float t = uTime - l.x - (sin(p.x * 0.045 + l.z) * 0.9 + sin(p.x * 0.13 + l.z * 2.3) * 0.35) / 3.0;
+    if (t < 0.0) continue;
+    float up = t < 1.4 ? sin(t / 1.4 * 1.5708) : exp(-(t - 1.4) * 0.55);
+    float lvl = l.y * 0.32 * up;
+    h = max(h, lvl);
+    foam += l.y * up * (t < 1.6 ? 1.0 : 0.5);
+  }
+  return h;
+}
+
+// Height of the open sea surface at p over a bed at height bed (no plot water). foam is added to.
+float seaOpen(vec2 p, float bed, float swellAmp, inout float foam) {
+  float depth = uSeaLevel - bed;
+  float shoal = smoothstep(0.0, 1.8, depth);            // waves calm down in very shallow water
+  float h = uSeaLevel + swellH(p, uTime) * swellAmp * mix(0.35, 1.0, shoal);
+  float ff = 0.0;
+  h += frontsH(p, ff);
+  float shore = smoothstep(PLOT_HALF + 7.0, PLOT_HALF + 0.5, p.y);
+  float rf = 0.0;
+  h += runupH(p, rf) * shore;
+  foam += ff + rf * shore * 0.6;
+  return h;
+}
+
+// The sea surface outside the plot, joined to the plot's own water along its edges:
+// the nearest edge cell's water level carries on outwards and fades into the open sea.
+float seaSurface(vec2 p, float bed, out float foam, out float plotW) {
+  foam = 0.0;
+  float open = seaOpen(p, bed, uSwell, foam);
+  vec2 q = clamp(p, vec2(-PLOT_HALF + 0.5 * PLOT_CELL), vec2(PLOT_HALF - 0.5 * PLOT_CELL));
+  float dist = length(p - q);
+  vec4 w = plotSample(uWater, q);
+  float g = plotGround(q);
+  float edgeY = w.r > 0.002 ? g + w.r : min(g, uSeaLevel) - 0.06;
+  plotW = exp(-dist / 2.2);
+  foam = mix(foam, w.a, plotW);
+  return mix(open, edgeY, plotW);
+}
+`;

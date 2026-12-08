@@ -1,0 +1,48 @@
+// The emitter: small helpers that turn "spray some sand here" into particles, coloured and lit
+// to belong to the beach (sand grains use the beach's own sand colours).
+import * as THREE from "three";
+import type { RenderCtx } from "../../core/contracts";
+import { ParticlePool, PType, landingTime, type Spawn } from "./particles";
+
+export interface Emitter {
+  /** Particles born so far may use this much of the budget (low quality spawns fewer). */
+  readonly density: number;
+  now: number;
+  spawn(s: Spawn): void;
+  /** Sand colour for a moisture, with a little variation from grain to grain. */
+  sand(moist: number, out?: number[]): number[];
+  water(): number[];
+  floor(x: number, z: number): number;
+}
+
+export function createEmitter(ctx: RenderCtx, normal: ParticlePool, glow: ParticlePool, density: number): Emitter {
+  const c = new THREE.Color();
+  const floor = (x: number, z: number) => ctx.sim.groundAt(x, z) + ctx.sim.waterAt(x, z);
+  const em: Emitter = {
+    density,
+    now: 0,
+    spawn(s) {
+      const pool = s.type === PType.Sparkle || s.type === PType.Mote ? glow : normal;
+      let landT = 1e6;
+      if (s.land !== undefined) {
+        landT = landingTime(s, floor);
+        if (!isFinite(landT)) landT = 1e6;
+        else s.life = Math.min(s.life, landT + s.land);
+      }
+      pool.spawn(s, em.now, landT);
+    },
+    sand(moist, out = [0, 0, 0]) {
+      c.copy(ctx.env.sandDry).lerp(ctx.env.sandWet, Math.min(1, Math.max(0, moist)));
+      const k = 0.82 + Math.random() * 0.32;
+      out[0] = c.r * k; out[1] = c.g * k; out[2] = c.b * k;
+      return out;
+    },
+    water() {
+      // Water drops pick up the sky.
+      c.copy(ctx.env.skyColor).lerp(new THREE.Color(0.75, 0.85, 0.9), 0.5);
+      return [c.r, c.g, c.b];
+    },
+    floor,
+  };
+  return em;
+}

@@ -1,0 +1,259 @@
+{
+  "title": "Lowtide",
+  "slug": "lowtide",
+  "description": "Build sandcastles with real-feeling sand at low tide, then watch the sea come in. Scoop, pour, pat and press towers, dig moats, plant your flag and ring the bell: the tide rises higher every time. Find buried treasure, earn new tools and beaches, try the challenges and the tide of the day, or build in peace and share your castle in the gallery.",
+  "description_de": "Bau Sandburgen aus Sand, der sich echt anfühlt, bei Ebbe, und schau zu, wie das Meer kommt. Schaufeln, schütten, festklopfen und Türme formen, Gräben ziehen, die Fahne aufstellen und die Glocke läuten: Jede Flut steigt höher. Finde vergrabene Schätze, verdien neue Werkzeuge und Strände, versuch die Herausforderungen und die Flut des Tages, oder bau in Ruhe und teil deine Burg in der Galerie.",
+  "controls": "Drag on the sand to use a tool (hold still to keep working one spot). Tap to press a mold, put down a thing or pick up a treasure. Two fingers or right-drag to turn and move the camera, pinch or scroll to zoom. Ring the bell when you are ready for the sea.",
+  "controls_de": "Zieh über den Sand, um ein Werkzeug zu benutzen (still halten arbeitet an einer Stelle weiter). Tippen drückt eine Form, stellt ein Ding hin oder hebt einen Schatz auf. Mit zwei Fingern oder rechter Maustaste drehst und verschiebst du die Kamera, mit Zusammenziehen oder dem Mausrad zoomst du. Läute die Glocke, wenn du bereit für das Meer bist.",
+  "category": "other",
+  "engine": "Three.js",
+  "score_order": "high",
+  "score_format": "points",
+  "achievements": [
+    {
+      "id": "first_mold",
+      "name": "First tower",
+      "name_de": "Erster Turm",
+      "description": "Press your first mold.",
+      "description_de": "Drück deine erste Form.",
+      "icon": "🏰"
+    },
+    {
+      "id": "first_flag",
+      "name": "Colours up",
+      "name_de": "Flagge zeigen",
+      "description": "Plant your first flag.",
+      "description_de": "Stell deine erste Fahne auf.",
+      "icon": "🚩"
+    },
+    {
+      "id": "first_tide",
+      "name": "Still standing",
+      "name_de": "Steht noch",
+      "description": "Survive your first tide.",
+      "description_de": "Übersteh deine erste Flut.",
+      "icon": "🌊"
+    },
+    {
+      "id": "digger",
+      "name": "Digger",
+      "name_de": "Buddler",
+      "description": "Dig 250 litres of sand.",
+      "description_de": "Grab 250 Liter Sand.",
+      "icon": "⛏️"
+    },
+    {
+      "id": "three_tides",
+      "name": "Three tides",
+      "name_de": "Drei Fluten",
+      "description": "Survive three tides in one run.",
+      "description_de": "Übersteh drei Fluten in einer Runde.",
+      "icon": "🧱"
+    },
+    {
+      "id": "mold_maker",
+      "name": "Mold maker",
+      "name_de": "Formenbauer",
+      "description": "Press 30 molds.",
+      "description_de": "Drück 30 Formen.",
+      "icon": "🪣"
+    },
+    {
+      "id": "tall_30",
+      "name": "Thirty centimetres",
+      "name_de": "Dreissig Zentimeter",
+      "description": "Keep a castle 30 cm tall through a tide.",
+      "description_de": "Bring eine 30 cm hohe Burg durch eine Flut.",
+      "icon": "📏"
+    },
+    {
+      "id": "moat_keeper",
+      "name": "Moat keeper",
+      "name_de": "Grabenwart",
+      "description": "Hold 40 litres of water in a moat after a tide.",
+      "description_de": "Halt nach einer Flut 40 Liter Wasser in einem Burggraben.",
+      "icon": "💧"
+    },
+    {
+      "id": "first_find",
+      "name": "Finders keepers",
+      "name_de": "Wer findet, behält",
+      "description": "Find your first treasure.",
+      "description_de": "Finde deinen ersten Schatz.",
+      "icon": "🐚"
+    },
+    {
+      "id": "early_bird",
+      "name": "Early bird",
+      "name_de": "Frühaufsteher",
+      "description": "Ring the bell with more than half the clock left, three times.",
+      "description_de": "Läute dreimal die Glocke, wenn noch mehr als die halbe Zeit übrig ist.",
+      "icon": "🔔"
+    },
+    {
+      "id": "tides_10",
+      "name": "Ten tides",
+      "name_de": "Zehn Fluten",
+      "description": "Survive ten tides in all.",
+      "description_de": "Übersteh insgesamt zehn Fluten.",
+      "icon": "🌀"
+    },
+    {
+      "id": "star_pupil",
+      "name": "Star pupil",
+      "name_de": "Musterschüler",
+      "description": "Earn 6 stars in challenges.",
+      "description_de": "Hol 6 Sterne in Herausforderungen.",
+      "icon": "⭐"
+    },
+    {
+      "id": "five_tides",
+      "name": "Five tides",
+      "name_de": "Fünf Fluten",
+      "description": "Survive five tides in one run.",
+      "description_de": "Übersteh fünf Fluten in einer Runde.",
+      "icon": "🌉"
+    },
+    {
+      "id": "tall_60",
+      "name": "Sixty centimetres",
+      "name_de": "Sechzig Zentimeter",
+      "description": "Keep a castle 60 cm tall through a tide.",
+      "description_de": "Bring eine 60 cm hohe Burg durch eine Flut.",
+      "icon": "🗼"
+    },
+    {
+      "id": "first_bottle",
+      "name": "Message received",
+      "name_de": "Post angekommen",
+      "description": "Find a message in a bottle.",
+      "description_de": "Finde eine Flaschenpost.",
+      "icon": "🍾"
+    },
+    {
+      "id": "collector",
+      "name": "Collector",
+      "name_de": "Sammler",
+      "description": "Find 10 different treasures.",
+      "description_de": "Finde 10 verschiedene Schätze.",
+      "icon": "🧭"
+    },
+    {
+      "id": "score_1000",
+      "name": "A thousand points",
+      "name_de": "Tausend Punkte",
+      "description": "Score 1000 points in one run.",
+      "description_de": "Hol 1000 Punkte in einer Runde.",
+      "icon": "☀️"
+    },
+    {
+      "id": "eight_tides",
+      "name": "Eight tides",
+      "name_de": "Acht Fluten",
+      "description": "Survive eight tides in one run.",
+      "description_de": "Übersteh acht Fluten in einer Runde.",
+      "icon": "🛟"
+    },
+    {
+      "id": "daily_first",
+      "name": "Tide of the day",
+      "name_de": "Flut des Tages",
+      "description": "Play the tide of the day.",
+      "description_de": "Spiel die Flut des Tages.",
+      "icon": "📅"
+    },
+    {
+      "id": "daily_7",
+      "name": "Regular",
+      "name_de": "Stammgast",
+      "description": "Play the tide of the day on seven different days.",
+      "description_de": "Spiel die Flut des Tages an sieben verschiedenen Tagen.",
+      "icon": "☕"
+    },
+    {
+      "id": "stars_20",
+      "name": "Twenty stars",
+      "name_de": "Zwanzig Sterne",
+      "description": "Earn 20 stars in challenges.",
+      "description_de": "Hol 20 Sterne in Herausforderungen.",
+      "icon": "🏯"
+    },
+    {
+      "id": "stars_all",
+      "name": "All the stars",
+      "name_de": "Alle Sterne",
+      "description": "Earn every star in every challenge.",
+      "description_de": "Hol jeden Stern in jeder Herausforderung.",
+      "icon": "👑"
+    },
+    {
+      "id": "sharer",
+      "name": "Show and tell",
+      "name_de": "Herzeigen",
+      "description": "Share a castle in the gallery.",
+      "description_de": "Teil eine Burg in der Galerie.",
+      "icon": "🌈"
+    },
+    {
+      "id": "legend",
+      "name": "Legend",
+      "name_de": "Legende",
+      "description": "Find a legendary treasure.",
+      "description_de": "Finde einen legendären Schatz.",
+      "icon": "✨"
+    },
+    {
+      "id": "all_bottles",
+      "name": "The whole story",
+      "name_de": "Die ganze Geschichte",
+      "description": "Find all ten messages in bottles.",
+      "description_de": "Finde alle zehn Flaschenposten.",
+      "icon": "📜"
+    },
+    {
+      "id": "twelve_tides",
+      "name": "Twelve tides",
+      "name_de": "Zwölf Fluten",
+      "description": "Survive twelve tides in one run.",
+      "description_de": "Übersteh zwölf Fluten in einer Runde.",
+      "icon": "🏆"
+    },
+    {
+      "id": "explorer",
+      "name": "Every beach",
+      "name_de": "Jeder Strand",
+      "description": "Own all five beaches.",
+      "description_de": "Besitz alle fünf Strände.",
+      "icon": "🗺️"
+    }
+  ],
+  "boards": [
+    {
+      "id": "",
+      "name": "Best run",
+      "name_de": "Beste Runde"
+    },
+    {
+      "id": "tides",
+      "name": "Most tides survived",
+      "name_de": "Meiste überstandene Fluten",
+      "score_order": "high",
+      "score_format": "points"
+    },
+    {
+      "id": "tallest",
+      "name": "Tallest castle (cm)",
+      "name_de": "Höchste Burg (cm)",
+      "score_order": "high",
+      "score_format": "points"
+    },
+    {
+      "id": "daily",
+      "name": "Tide of the day",
+      "name_de": "Flut des Tages",
+      "score_order": "high",
+      "score_format": "points",
+      "day_list": true
+    }
+  ]
+}

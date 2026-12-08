@@ -1,6 +1,339 @@
-// Placeholder until the props are built. Keep this export and its signature.
-import type { PropSystem, RenderCtx } from "../../core/contracts";
+// The props: models of every thing on the beach, kept in step with the simulation, and the
+// hermit crab. Models are shared prototypes (see models.ts); each thing on the beach is a cheap
+// clone. Animated bits are found by name: "vane" (turns downwind), "spin" (pinwheel), "swing"
+// (lantern), "flame", "glint" (the twinkle on legendary finds).
+import * as THREE from "three";
+import type { PropSystem, RenderCtx, Thing } from "../../core/contracts";
+import { type CrabShellId, type ThingKind, thingDef } from "../../core/catalog";
+import { instance, clearProtos } from "./models";
+import { createEnvMapper } from "./envmap";
+import { disposeKit, glintSprite, setEnvMap } from "./kit";
+import { flagUniforms } from "./flags";
+import { flameMaterial, lanternGlass } from "./stakes";
+import { ownPieceMaterials, sandUniforms } from "./sandPieces";
+import { createCrab } from "./crab";
 
-export function createProps(_ctx: RenderCtx): PropSystem {
-  throw new Error("props: not built yet");
+/** One thing's model on the beach and the bits of it that move. */
+interface Live {
+  thing: Thing;
+  obj: THREE.Object3D;
+  /** Holds the model; tilt and bobbing go here so the model can keep its own transforms. */
+  holder: THREE.Group;
+  vane: THREE.Object3D | null;
+  spin: THREE.Object3D | null;
+  swing: THREE.Object3D | null;
+  flame: THREE.Object3D | null;
+  glint: THREE.Sprite | null;
+  glintBase: number;
+  integrity: { value: number } | null;
+  lantern: boolean;
+  sway: boolean;
+  seed: number;
+  /** For buried treasures: when the next faint glint shows. */
+  nextGlint: number;
+  seen: boolean;
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+
+export function createProps(ctx: RenderCtx): PropSystem {
+  const group = new THREE.Group();
+  group.name = "props";
+  const live = new Map<number, Live>();
+  const envMapper = createEnvMapper(ctx.gl);
+  const crab = createCrab(ctx);
+  group.add(crab.group);
+  let time = 0;
+
+  // Lantern lights: a few real lights shared by the lanterns nearest the camera, only at night.
+  const maxLights = ctx.env.quality === "high" ? 3 : ctx.env.quality === "medium" ? 2 : 0;
+  const lights: THREE.PointLight[] = [];
+  function ensureLights() {
+    if (lights.length || !maxLights) return;
+    for (let i = 0; i < maxLights; i++) {
+      const l = new THREE.PointLight(0xffb35a, 0, 2.2, 2);
+      l.castShadow = false;
+      lights.push(l);
+      group.add(l);
+    }
+  }
+
+  // Faint glints over buried treasures: a small pool of sprites.
+  const buriedGlints: { s: THREE.Sprite; t: number; on: boolean }[] = [];
+  for (let i = 0; i < 6; i++) {
+    const s = glintSprite("buriedGlint", 0xfff4dc);
+    s.visible = false;
+    group.add(s);
+    buriedGlints.push({ s, t: 0, on: false });
+  }
+
+  function make(t: Thing): Live {
+    const obj = instance(t.kind, t.variant);
+    const holder = new THREE.Group();
+    holder.name = "thing:" + t.id;
+    holder.userData.thingId = t.id;
+    holder.add(obj);
+    const find = (n: string) => obj.getObjectByName(n) ?? null;
+    const glint = find("glint") as THREE.Sprite | null;
+    const L: Live = {
+      thing: t, obj, holder,
+      vane: find("vane"), spin: find("spin"), swing: find("swing"), flame: find("flame"),
+      glint, glintBase: obj.userData.legendary ? 1 : (obj.userData.glint ?? 0),
+      integrity: obj.userData.piece ? ownPieceMaterials(obj, t.kind, t.id * 7 + 3) : null,
+      lantern: !!obj.userData.lantern, sway: !!obj.userData.sway,
+      seed: (t.id * 0.6180339) % 1,
+      nextGlint: time + 1 + Math.random() * 5,
+      seen: true,
+    };
+    group.add(holder);
+    return L;
+  }
+
+  function drop(L: Live) {
+    group.remove(L.holder);
+    if (L.integrity) {
+      // Pieces own their materials.
+      L.obj.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) { (m.material as THREE.Material).dispose(); m.customDepthMaterial?.dispose(); }
+      });
+    }
+  }
+
+  const qYaw = new THREE.Quaternion(), qTilt = new THREE.Quaternion(), axis = new THREE.Vector3();
+
+  function place(L: Live) {
+    const t = L.thing;
+    const def = thingDef(t.kind);
+    const h = L.holder;
+    let y = t.y;
+    let tilt = t.tilt;
+    let tiltDir = t.tiltDir;
+    let yaw = t.rot;
+    if (t.state === "fallen" && def.cls === "stake") tilt = Math.max(tilt, 1);
+    if (t.state === "floating") {
+      // Bob and roll on the little waves, turning slowly with the water.
+      const ph = time * 1.7 + L.seed * 20;
+      y += 0.006 + Math.sin(ph) * 0.006;
+      tilt = Math.max(tilt, 0.05 + 0.04 * Math.sin(ph * 0.8));
+      tiltDir += Math.sin(ph * 0.3) * 2;
+      yaw += Math.sin(time * 0.21 + L.seed * 9) * 0.6;
+    }
+    if (t.state === "fallen" && def.cls === "piece") y -= 0.03 * (1 - t.integrity);
+    // Lying down: lift it so it rests on its side, not half in the sand.
+    if (tilt > 0.6 && def.cls === "stake") y += 0.012 * t.scale;
+    h.position.set(t.x, y, t.z);
+    qYaw.setFromAxisAngle(UP, yaw);
+    if (tilt > 0.001) {
+      // Lean towards tiltDir (0 points to +z, the sea).
+      axis.set(Math.cos(tiltDir), 0, -Math.sin(tiltDir));
+      qTilt.setFromAxisAngle(axis, tilt * Math.PI * 0.5);
+      h.quaternion.copy(qTilt).multiply(qYaw);
+    } else {
+      h.quaternion.copy(qYaw);
+    }
+    h.scale.setScalar(t.scale);
+  }
+
+  function animate(L: Live, dt: number) {
+    const env = ctx.env;
+    const wind = Math.hypot(env.windX, env.windZ);
+    const windYaw = Math.atan2(env.windX, env.windZ);
+    const t = L.thing;
+    if (L.vane) {
+      // Turn the cloth or the pinwheel to the wind (in the thing's own frame), with a little lag.
+      const isFlag = t.kind === "flag";
+      const want = (isFlag ? windYaw - Math.PI / 2 : windYaw + Math.PI) - t.rot;
+      let d = want - L.vane.rotation.y;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      L.vane.rotation.y += d * Math.min(1, dt * 2) + Math.sin(time * 1.3 + L.seed * 30) * 0.002 * wind;
+    }
+    if (L.spin) L.spin.rotation.z -= dt * (1.5 + wind * 3.2) * (t.state === "ok" ? 1 : 0.2);
+    if (L.swing) {
+      L.swing.rotation.z = Math.sin(time * 1.9 + L.seed * 10) * 0.04 * (0.4 + wind * 0.15);
+      L.swing.rotation.x = Math.sin(time * 1.4 + L.seed * 7) * 0.03 * (0.4 + wind * 0.15);
+    }
+    if (L.flame) {
+      const f = 0.85 + 0.15 * Math.sin(time * 17 + L.seed * 50) + 0.08 * Math.sin(time * 31);
+      L.flame.scale.set(1, f, 1);
+      L.flame.visible = env.night > 0.05;
+    }
+    if (L.sway) {
+      L.obj.rotation.z = Math.sin(time * 1.1 + L.seed * 4) * 0.015 * (0.5 + wind * 0.2);
+    }
+    if (L.glint) {
+      // A twinkle every few seconds: legendary finds glint more often.
+      const ph = (time * (0.35 + L.glintBase * 0.25) + L.seed * 7) % 1;
+      const k = ph < 0.18 ? Math.sin((ph / 0.18) * Math.PI) : 0;
+      const s = (0.03 + 0.035 * k) * (L.glintBase || 0.5) * (0.35 + 0.65 * k);
+      L.glint.scale.set(s, s, 1);
+      L.glint.material.rotation = time * 0.5;
+      L.glint.visible = s > 0.002;
+    }
+    if (L.integrity) L.integrity.value = t.integrity;
+  }
+
+  /** Faint glints at the sand over buried treasures, now and then. */
+  function buried(L: Live) {
+    const t = L.thing;
+    if (time < L.nextGlint) return;
+    L.nextGlint = time + 4 + Math.random() * 7;
+    if (ctx.sim.waterAt(t.x, t.z) > 0.01) return;
+    const free = buriedGlints.find((g) => !g.on);
+    if (!free) return;
+    free.on = true;
+    free.t = 0;
+    free.s.position.set(t.x + (Math.random() - 0.5) * 0.04, ctx.sim.groundAt(t.x, t.z) + 0.012, t.z + (Math.random() - 0.5) * 0.04);
+  }
+
+  function updateLights() {
+    const night = ctx.env.night;
+    lanternGlass().emissiveIntensity = 0.15 + night * 2.4;
+    lanternGlass().opacity = 0.5 + night * 0.35;
+    flameMaterial().color.setRGB(1, 0.75 + 0.1 * Math.sin(time * 13), 0.4);
+    if (!maxLights) return;
+    if (night < 0.12 && !lights.length) return;
+    ensureLights();
+    // The lanterns closest to the camera get the real lights.
+    const cam = ctx.camera.position;
+    const lit: Live[] = [];
+    for (const L of live.values()) if (L.lantern && L.holder.visible && L.thing.state === "ok") lit.push(L);
+    lit.sort((a, b) => a.holder.position.distanceToSquared(cam) - b.holder.position.distanceToSquared(cam));
+    lights.forEach((l, i) => {
+      const L = lit[i];
+      if (!L || night < 0.12) { l.intensity = 0; return; }
+      const flame = L.flame ?? L.holder;
+      flame.getWorldPosition(l.position);
+      l.intensity = night * 0.6 * (0.9 + 0.1 * Math.sin(time * 15 + i));
+    });
+  }
+
+  function update(dt: number) {
+    time += dt;
+    const env = ctx.env;
+    flagUniforms.uTime.value = time;
+    flagUniforms.uWind.value = Math.hypot(env.windX, env.windZ);
+    sandUniforms.uSandDry.value.copy(env.sandDry);
+    sandUniforms.uSandWet.value.copy(env.sandWet);
+    if (envMapper.update(env)) setEnvMap(envMapper.texture);
+
+    // Follow the simulation's things.
+    for (const L of live.values()) L.seen = false;
+    for (const t of ctx.sim.things) {
+      if (t.state === "gone") continue;
+      let L = live.get(t.id);
+      if (!L || L.thing !== t || L.thing.kind !== t.kind) {
+        if (L) drop(L);
+        L = make(t);
+        live.set(t.id, L);
+      }
+      L.seen = true;
+      const vis = t.state !== "buried";
+      L.holder.visible = vis;
+      if (vis) {
+        place(L);
+        animate(L, dt);
+      } else if (thingDef(t.kind).treasure || t.kind === "bottle") {
+        buried(L);
+      }
+    }
+    for (const [id, L] of live) if (!L.seen) { drop(L); live.delete(id); }
+
+    for (const g of buriedGlints) {
+      if (!g.on) continue;
+      g.t += dt;
+      const k = Math.sin(Math.min(1, g.t / 0.9) * Math.PI);
+      const s = 0.05 * k * k;
+      g.s.scale.set(s, s, 1);
+      g.s.visible = true;
+      if (g.t > 0.9) { g.on = false; g.s.visible = false; }
+    }
+    updateLights();
+    crab.update(dt);
+  }
+
+  // Picking: a sphere round each thing, a bit bigger than the thing so fingers can hit it.
+  const centre = new THREE.Vector3(), hitP = new THREE.Vector3();
+  function pick(ray: THREE.Ray): number | null {
+    let best: number | null = null, bestT = Infinity;
+    for (const L of live.values()) {
+      const t = L.thing;
+      if (t.state === "buried" || t.state === "gone" || !L.holder.visible) continue;
+      const def = thingDef(t.kind);
+      const lying = t.tilt > 0.5 || t.state === "fallen";
+      const h = lying ? Math.min(def.height, 0.08) : def.height;
+      const r = (Math.max(def.radius, h * 0.5) + 0.05) * t.scale;
+      centre.set(t.x, t.y + h * 0.5 * t.scale, t.z);
+      if (lying && def.cls === "stake") {
+        // A fallen stake lies along its lean direction.
+        centre.x += Math.sin(t.tiltDir) * def.height * 0.4 * t.scale;
+        centre.z += Math.cos(t.tiltDir) * def.height * 0.4 * t.scale;
+      }
+      if (ray.distanceSqToPoint(centre) > r * r) continue;
+      const hit = ray.intersectSphere(new THREE.Sphere(centre, r), hitP);
+      const d = hit ? hit.distanceTo(ray.origin) : ray.origin.distanceTo(centre);
+      if (d < bestT) { bestT = d; best = t.id; }
+    }
+    return best;
+  }
+
+  // Ghosts: the same model in see-through materials.
+  const ghostMats = new Map<THREE.Material, THREE.Material>();
+  function ghostOf(m: THREE.Material): THREE.Material {
+    let g = ghostMats.get(m);
+    if (!g) {
+      g = m.clone();
+      g.transparent = true;
+      g.opacity = 0.45 * ((m as THREE.MeshStandardMaterial).transparent ? (m as THREE.MeshStandardMaterial).opacity : 1);
+      g.depthWrite = false;
+      if ((g as THREE.MeshStandardMaterial).emissive) {
+        (g as THREE.MeshStandardMaterial).emissive.add(new THREE.Color(0.08, 0.08, 0.06));
+      }
+      ghostMats.set(m, g);
+    }
+    return g;
+  }
+
+  return {
+    group,
+    update,
+    build(kind: ThingKind, variant: number) {
+      const o = instance(kind, variant);
+      if (o.userData.piece) ownPieceMaterials(o, kind, 1);
+      return o;
+    },
+    ghost(kind: ThingKind, variant: number) {
+      const o = instance(kind, variant);
+      o.traverse((c) => {
+        const m = c as THREE.Mesh;
+        if (m.isMesh) {
+          m.material = Array.isArray(m.material) ? m.material.map(ghostOf) : ghostOf(m.material);
+          m.castShadow = false;
+          m.receiveShadow = false;
+          m.renderOrder = 3;
+        }
+        if ((c as THREE.Sprite).isSprite) c.visible = false;
+      });
+      o.userData.ghost = true;
+      return o;
+    },
+    pick,
+    setCrab(on: boolean, shell: CrabShellId) {
+      crab.set(on, shell);
+    },
+    crabPosition() {
+      return crab.position();
+    },
+    dispose() {
+      for (const L of live.values()) drop(L);
+      live.clear();
+      crab.dispose();
+      envMapper.dispose();
+      for (const g of ghostMats.values()) g.dispose();
+      ghostMats.clear();
+      clearProtos();
+      disposeKit();
+      group.clear();
+    },
+  };
 }

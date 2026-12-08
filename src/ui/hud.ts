@@ -1,0 +1,182 @@
+// The play HUD: kept to the edges so the beach stays the star. Tool rack on the thumb side,
+// bucket and bell on the other, the tide clock and score up top.
+import type { GameState } from "../core/contracts";
+import { t } from "../core/i18n";
+import { clear, h, setText, toggle } from "./dom";
+import { burntStar, icon } from "./icons";
+import { chalkboard, knob, paddle, peel } from "./kit";
+import { createRack } from "./rack";
+import { createBell, createBucket, createClock, createForecastMini, createScore, createWaveGauge } from "./pieces";
+import type { Ctx } from "./ctx";
+
+export function createHud(ctx: Ctx) {
+  const { game } = ctx;
+  const act = game.act;
+
+  const rack = createRack(ctx);
+  const bucket = createBucket(ctx);
+  const clock = createClock();
+  const bell = createBell(ctx);
+  const score = createScore();
+  const wave = createWaveGauge();
+  const fmini = createForecastMini(() => { ctx.sound("chalk"); ctx.bus.emit("ui:sound", { kind: "open" }); forecastOpen?.(); });
+  let forecastOpen: (() => void) | null = null;
+
+  const undo = knob("undo", t("ui.undo"), () => { ctx.sound("tap"); act.undo(); }, { hint: "Z" });
+  const redo = knob("redo", t("ui.redo"), () => { ctx.sound("tap"); act.redo(); }, { hint: "⇧Z" });
+  const pause = knob("pause", t("ui.pause"), () => { ctx.sound("open"); act.pause(true); }, { paint: "teal", hint: "Esc" });
+  const boardBtn = knob("sun", t("ui.free.open"), () => { ctx.sound("open"); ctx.open("free"); }, { paint: "sun" });
+  const photoBtn = knob("camera", t("ui.photo"), () => { ctx.sound("tap"); ctx.photo(true); }, { paint: "white", hint: "P" });
+
+  // ---- Challenge goals on a slate ----
+  const goals = createGoals(ctx);
+  // ---- Visiting someone's castle ----
+  const visit = createVisitHud(ctx);
+  // ---- Free build: which beach ----
+  const freeSign = peel(h("div.free-sign.painted.board.p-white", h("span.paint-ink.free-sign__name")), "freesign");
+
+  const tl = h("div.hud__tl", h("div.hud__clockrow", clock.el, score.el), goals.el, freeSign);
+  const tc = h("div.hud__tc", wave.el, visit.top);
+  const tr = h("div.hud__tr", h("div.hud__knobs", photoBtn, boardBtn, pause), fmini.el);
+  const side = h("div.hud__side", h("div.hud__undo", undo, redo), rack.rack);
+  const corner = h("div.hud__corner", bell.el, bucket.el);
+  const el = h("div.hud", tl, tc, tr, side, corner, rack.options, rack.tray, visit.bottom);
+
+  ctx.bus.on("game:bell", () => bell.ring());
+
+  let key = "";
+  return {
+    el,
+    rack,
+    setForecastOpener(fn: () => void) { forecastOpen = fn; },
+    bell,
+    update(s: GameState) {
+      const mode = s.mode ?? "free";
+      const k = `${mode}|${s.phase}|${!!s.tide}|${!!s.challenge}`;
+      if (k !== key) {
+        key = k;
+        el.dataset.mode = mode;
+        el.dataset.phase = s.phase;
+        const tideMode = !!s.tide && mode !== "free";
+        toggle(el, "has-tide", tideMode);
+        toggle(el, "is-visit", mode === "visit");
+        toggle(el, "is-free", mode === "free");
+        toggle(el, "has-goals", !!s.challenge);
+        toggle(el, "is-surging", s.phase === "surge" || s.phase === "ebb");
+        toggle(el, "is-build", s.phase === "build");
+      }
+      if (mode === "free") setText(freeSign.firstElementChild!, t(`beach.${s.beach}.name`));
+      undo.disabled = !s.canUndo;
+      redo.disabled = !s.canRedo;
+      if (mode !== "visit") {
+        rack.update(s);
+        bucket.update(s);
+      }
+      if (s.tide && mode !== "free") {
+        clock.update(s);
+        score.update(s);
+        bell.update(s);
+        fmini.update(s);
+      }
+      if (s.phase === "surge" || s.phase === "ebb") wave.update(s);
+      goals.update(s);
+      visit.update(s);
+    },
+    frame(_dt: number) {},
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+function createGoals(ctx: Ctx) {
+  const stars = h("span.goals__stars");
+  const count = h("span.goals__count.chalk.chalk--brush");
+  const list = h("ul.goals__list");
+  const next = h("p.goals__next.chalk.chalk--brush.chalk--y");
+  const head = h<HTMLButtonElement>("button.goals__head", { type: "button", "aria-expanded": "true", onclick: () => {
+    const open = head.getAttribute("aria-expanded") !== "true";
+    head.setAttribute("aria-expanded", String(open));
+    toggle(board.el, "is-collapsed", !open);
+    ctx.sound("tap");
+  } }, stars, count);
+  const board = chalkboard([head, h("div.goals__body", list, next)], "goals pe");
+  let key = "";
+  let lastStars = -1;
+  if (matchMedia("(max-width: 500px)").matches) { head.setAttribute("aria-expanded", "false"); board.el.classList.add("is-collapsed"); }
+
+  return {
+    el: board.el,
+    update(s: GameState) {
+      const c = s.challenge;
+      if (!c) return;
+      const k = JSON.stringify([c.goals, c.nextStar, c.stars]);
+      if (k === key) return;
+      key = k;
+      if (c.stars !== lastStars) {
+        const fresh = lastStars >= 0 && c.stars > lastStars;
+        clear(stars);
+        for (let i = 0; i < 3; i++) stars.appendChild(burntStar(i < c.stars, fresh && i === c.stars - 1 ? "burn-in" : ""));
+        if (fresh) ctx.sound("star");
+        lastStars = c.stars;
+      }
+      setText(count, t("ui.goals.count", { done: c.goals.filter((g) => g.done).length, n: c.goals.length }));
+      head.setAttribute("aria-label", t("ui.goals.aria", { stars: c.stars, done: c.goals.filter((g) => g.done).length, n: c.goals.length }));
+      clear(list);
+      c.goals.forEach((g) => {
+        list.appendChild(h(`li.goal${g.done ? ".is-done" : ""}`,
+          h("span.goal__box", { "aria-hidden": "true" }, g.done ? icon("check") : null),
+          h("span.goal__text.chalk.chalk--brush", t(g.key, g.vars)),
+          g.afterTide ? h("span.goal__after.chalk.chalk--brush.chalk--blue", icon("wave"), t("ui.goals.after")) : null,
+          !g.done && g.progress > 0 ? h("span.goal__bar", { style: { "--p": String(g.progress) } }) : null,
+          h("span.sr-only", g.done ? t("ui.goals.done") : t("ui.goals.progress", { n: Math.round(g.progress * 100) }))));
+      });
+      setText(next, c.nextStar ? t("ui.goals.next", { what: t(c.nextStar.key, c.nextStar.vars) }) : t("ui.goals.allstars"));
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+function createVisitHud(ctx: Ctx) {
+  const { game } = ctx;
+  const name = h("span.visit__name.paint-ink");
+  const by = h("span.visit__by");
+  const from = h("span.visit__from");
+  const top = h("div.visit-top", h("div.visit__sign.painted.board.p-white", name, by, from));
+  peel(top.firstElementChild as HTMLElement, "visit");
+  const backBtn = paddle(t("ui.back"), { icon: "back", paint: "bone-teal", onClick: () => { ctx.sound("close"); game.act.toTitle(); ctx.open("gallery"); } });
+  const remix = paddle(t("ui.visit.remix"), { icon: "remix", paint: "sun", onClick: () => { ctx.sound("tap"); void game.act.remix(); } });
+  const report = paddle(t("ui.visit.report"), { icon: "report", paint: "white", size: "small", onClick: async () => {
+    const c = game.state.visit; if (!c) return;
+    ctx.sound("tap");
+    try { await game.act.report(c.id); ctx.toast(t("ui.visit.reported"), { tone: "white" }); }
+    catch (e) { ctx.toast(t(`gallery.error.${(e as { code?: string }).code ?? "error"}`), { tone: "red" }); }
+  } });
+  const remove = paddle(t("ui.visit.remove"), { icon: "trash", paint: "red", size: "small", onClick: () => {
+    ctx.sound("open");
+    ctx.open("confirm", {
+      title: t("ui.visit.remove.q"), text: t("ui.visit.remove.text"), yes: t("ui.visit.remove.yes"), no: t("ui.keep"),
+      onYes: async () => {
+        const c = game.state.visit; if (!c) return;
+        try { await game.act.unshare(c.id); ctx.toast(t("ui.visit.removed"), { tone: "white" }); game.act.toTitle(); ctx.open("gallery", "mine"); }
+        catch (e) { ctx.toast(t(`gallery.error.${(e as { code?: string }).code ?? "error"}`), { tone: "red" }); }
+      },
+    });
+  } });
+  const bottom = h("div.visit-bottom", backBtn, remix, report, remove);
+  let key = "";
+  return {
+    top, bottom,
+    update(s: GameState) {
+      const c = s.visit;
+      if (!c) return;
+      const k = c.id;
+      if (k === key) return;
+      key = k;
+      setText(name, c.name);
+      setText(by, t("ui.visit.by", { name: c.by }));
+      setText(from, c.remixOf ? t("ui.visit.remixed") : "");
+      const pick = ctx.picks.has(c.id);
+      report.hidden = c.mine || pick;
+      remove.hidden = !c.mine;
+    },
+  };
+}

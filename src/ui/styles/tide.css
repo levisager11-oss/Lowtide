@@ -1,0 +1,112 @@
+/* Tide boards: forecast, result, end card. They hang from the top on rope. */
+.boards-layer { position: absolute; inset: 0; pointer-events: none; }
+.tboard-wrap { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; justify-content: center; align-items: flex-start; pointer-events: none; }
+.tboard-wrap.is-leaving { pointer-events: none; }
+.tboard-wrap--forecast { top: calc(var(--sa-t) + 100px); }
+.tboard-wrap--result, .tboard-wrap--end { padding-top: calc(var(--sa-t) + 14px); background: radial-gradient(ellipse at 50% 40%, rgba(31, 93, 102, 0.18), rgba(20, 35, 38, 0.45)); pointer-events: auto; animation: dim-in 0.6s ease-out both; }
+@keyframes dim-in { from { background-color: transparent; opacity: 0.6; } to { opacity: 1; } }
+.tboard-hang { margin-top: 0 !important; transform-origin: 50% -400px; }
+.tboard-hang > .hang__ropes { height: 400px !important; }
+.tboard { pointer-events: auto; }
+.tboard .chalkboard__slate { padding: 14px 18px 16px; }
+
+/* Things that pop in after the chalk is done. */
+.reveal { animation: reveal 0.5s var(--ease-drop) both; animation-delay: var(--delay, 0s); }
+@keyframes reveal { from { opacity: 0; transform: translateY(-14px) rotate(-2deg); } to { opacity: 1; transform: none; } }
+.is-hurried .chalk-write, .is-hurried .reveal { animation-delay: 0s !important; animation-duration: 0.15s !important; }
+
+/* ---------- Forecast ---------- */
+.fc { width: min(92vw, 400px); }
+.fc .chalkboard__slate { display: flex; flex-direction: column; gap: 8px; }
+.fc__title { font-size: 28px; text-align: center; }
+.fc__grid { display: flex; align-items: center; gap: 12px; }
+.fc__rows { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.fc__row { display: grid; grid-template-columns: 100px 1fr; align-items: center; gap: 8px; min-height: 32px; }
+.fc__label { font-size: 19px; }
+.fc__marks { display: flex; align-items: flex-end; gap: 6px; height: 30px; }
+.fc__marks--bars .fc__mark { width: 11px; height: calc(8px + var(--i) * 5px); border: 2px solid rgba(243, 239, 228, 0.45); border-radius: 2px 3px 1px 2px; }
+.fc__marks--bars .fc__mark.is-on { background: var(--chalk); border-color: var(--chalk); }
+.fc__marks--waves .fc__mark { width: 18px; height: 12px; border-top: 3px solid rgba(243, 239, 228, 0.3); border-radius: 50% 50% 0 0; transform: translateY(calc(var(--i) * -2px)); }
+.fc__marks--waves .fc__mark.is-on { border-top-color: var(--chalk-blue); }
+.fc__markswrap { -webkit-mask: var(--tex-chalkdust) 0 0 / 90px; mask: var(--tex-chalkdust) 0 0 / 90px; }
+.fc__tally { display: flex; gap: 10px; color: var(--chalk); }
+.tally { position: relative; display: inline-flex; gap: 4px; height: 26px; align-items: stretch; padding: 0 2px; }
+.tally__bar { width: 3px; background: currentColor; border-radius: 2px; transform: rotate(3deg); }
+.tally__bar:nth-child(2) { transform: rotate(-2deg); }
+.tally__cross { position: absolute; left: -3px; right: -3px; top: 50%; height: 3px; background: currentColor; transform: rotate(-24deg); border-radius: 2px; }
+.fc__flag { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 92px; }
+.fc__flag .warnflag { width: 66px; height: 80px; filter: drop-shadow(0 3px 2px rgba(0,0,0,.4)); }
+.fc__level { font-size: 21px; text-align: center; }
+.fc__special { font-size: 21px; text-align: center; border: 2px dashed rgba(242, 160, 143, 0.6); border-radius: 6px; padding: 3px 8px; }
+.fc__foot { display: flex; justify-content: flex-end; margin-top: 2px; }
+
+/* ---------- Result ---------- */
+.res { width: min(94vw, 470px); }
+.res .chalkboard__slate { max-height: calc(100vh - var(--sa-t) - var(--sa-b) - 60px); overflow-y: auto; scrollbar-width: none; }
+.res__title { font-size: clamp(24px, 6.6vw, 32px); text-align: center; margin-bottom: 8px; }
+.res__lines { display: flex; flex-direction: column; gap: 4px; }
+.res__line { display: flex; align-items: baseline; gap: 6px; }
+.res__what { font-size: clamp(18px, 5vw, 22px); white-space: nowrap; }
+.res__dots { flex: 1; border-bottom: 2px dotted rgba(243, 239, 228, 0.4); transform: translateY(-4px); min-width: 12px; }
+.res__pts { font-size: clamp(20px, 5.4vw, 24px); font-family: var(--f-chalk2); min-width: 52px; text-align: right; }
+.res__rule { height: 3px; margin: 10px 0 6px; background: var(--chalk); border-radius: 2px; opacity: 0.8; transform: rotate(-0.6deg); -webkit-mask: var(--tex-chalkdust) 0 0 / 90px; mask: var(--tex-chalkdust) 0 0 / 90px; }
+.res__total { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.res__total-label { font-size: 24px; }
+.res__total-n { font-size: clamp(40px, 11vw, 54px); line-height: 1; }
+.res__total-plus { font-size: 22px; opacity: 0.85; }
+.res__shells { display: flex; align-items: center; gap: 8px; font-family: var(--f-chalk2); font-size: 22px; color: var(--chalk); margin-top: 6px; }
+.res__shellcount { font-size: 26px; color: var(--chalk-yellow); }
+.res__shellcount .shells__icon { color: var(--chalk-pink); }
+.res__lost { font-size: 18px; margin-top: 4px; }
+.res__fell { font-size: clamp(24px, 7vw, 30px); text-align: center; margin-top: 8px; }
+.res__foot { display: flex; justify-content: center; margin-top: 14px; }
+
+/* ---------- End card ---------- */
+.end {
+  --plank: 52px; --thick: 7px;
+  width: min(94vw, 480px);
+  padding: 20px 18px 20px;
+  border-radius: 10px;
+  display: flex; flex-direction: column; align-items: center; gap: 16px;
+  max-height: calc(100vh - var(--sa-t) - var(--sa-b) - 30px); overflow-y: auto; scrollbar-width: none;
+}
+.end__head { --thick: 5px; --trim-gap: 5px; --trim-w: 2px; margin: 0; padding: 10px 26px 11px; font-family: var(--f-sign); font-weight: 700; font-size: clamp(24px, 7vw, 34px); text-transform: uppercase; letter-spacing: 0.05em; transform: rotate(-1.5deg); text-align: center; }
+.end__page { position: relative; width: 100%; padding: 22px 22px 18px; transform: rotate(1deg); border-radius: 2px; display: flex; flex-direction: column; gap: 6px;
+  background-image: var(--tex-paper), repeating-linear-gradient(180deg, transparent 0 33px, rgba(31, 93, 102, 0.18) 33px 34px), linear-gradient(170deg, #fbf5e6, #efe3c8);
+  background-size: 256px, 100% 100%, 100% 100%; }
+.end__stars { display: flex; justify-content: center; gap: 8px; margin-bottom: 4px; }
+.end__stars .star { width: 54px; height: 54px; }
+.end__stat { display: flex; align-items: baseline; gap: 8px; font-family: var(--f-hand); font-size: 23px; line-height: 1.3; }
+.end__label { white-space: nowrap; }
+.end__dots { flex: 1; border-bottom: 2px dotted rgba(43, 28, 18, 0.35); transform: translateY(-5px); }
+.end__value { font-family: var(--f-slab); font-size: 22px; color: var(--teal-dark); }
+.end__value .shells__icon { color: var(--red); }
+.end__best { position: absolute; right: -10px; bottom: -18px; z-index: 2; pointer-events: none; }
+.end__stamp { font-size: 26px; padding: 4px 12px; --stamp-rot: -14deg; animation-delay: 2s; }
+.end__buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 10px; }
+.end__buttons .paddle--big { width: 100%; }
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .tboard-wrap--forecast { top: calc(var(--sa-t) + 8px); }
+  .fc { width: 380px; }
+  .fc .chalkboard__slate { gap: 4px; padding: 8px 14px 10px; }
+  .fc__title { font-size: 23px; }
+  .end { width: min(92vw, 700px); display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; align-items: start; gap: 12px 16px; padding: 14px; }
+  .end__head { grid-column: 1 / -1; justify-self: center; font-size: 24px; padding: 7px 20px; }
+  .end__page { padding: 16px 16px 12px; }
+  .end__stat { font-size: 20px; }
+  .end__buttons { flex-direction: column; align-self: center; }
+  .end__buttons .paddle { width: 100%; }
+  .res { width: min(92vw, 640px); }
+  .res .chalkboard__slate { display: grid; grid-template-columns: 1.3fr 1fr; column-gap: 20px; }
+  .res__title, .res__lines { grid-column: 1; }
+  .res__title { grid-column: 1 / -1; margin-bottom: 2px; }
+  .res__lines { grid-row: 2 / span 5; }
+  .res__rule { display: none; }
+  .res__foot { grid-column: 2; }
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  .tboard-wrap--forecast { top: calc(var(--sa-t) + 60px); }
+  .fc { width: 440px; }
+  .tboard-wrap--result, .tboard-wrap--end { padding-top: 40px; }
+}
