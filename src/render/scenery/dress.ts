@@ -53,7 +53,12 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   const holes: Hole[] = [];
   const segs: Seg[] = [];
   const blobs: number[] = [];
-  const blob = (x: number, z: number, rad: number, k = 0.55, sq = 1) => { blobs.push(x, G(x, z) + 0.012, z, rad, k, sq); };
+  // Soft contact shadows, only where the renderer's shadow maps don't reach: everywhere on low,
+  // beyond its wide cascade (about x -23..21, z -21..11) on medium and high.
+  const blob = (x: number, z: number, rad: number, k = 0.55, sq = 1) => {
+    if (q > 0 && x > -HALF - 17 && x < HALF + 15 && z > -HALF - 15 && z < HALF + 5) return;
+    blobs.push(x, G(x, z) + 0.012, z, rad, k, sq);
+  };
   const free = (x: number, z: number, pad = 0) => {
     for (const h of holes) if (Math.hypot(x - h.x, z - h.z) < h.r + pad) return false;
     for (const s of segs) if (distSeg(x, z, s) < s.w + pad) return false;
@@ -77,7 +82,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
       const w0 = w * (1 - i / n), w1 = w * (1 - (i + 1) / n) + 0.004;
       const sx = -Math.sin(dir), sz = Math.cos(dir);
       const y0 = G(px, pz) + 0.04, y1 = G(qx, qz) + 0.04;
-      const hot: RGB = [0.95, 0.32, 0.05], warm: RGB = [0.55, 0.1, 0.02];
+      const hot: RGB = [0.5, 0.13, 0.02], warm: RGB = [0.3, 0.045, 0.01];
       glow.tris([px - sx * w0, y0, pz - sz * w0, qx - sx * w1, y1, qz - sz * w1, qx + sx * w1, y1, qz + sz * w1,
         px - sx * w0, y0, pz - sz * w0, qx + sx * w1, y1, qz + sz * w1, px + sx * w0, y0, pz + sz * w0],
       [warm, warm, warm, warm, warm, warm].map((c, k) => (k % 3 === 0 ? hot : c)), [0, 0, 0, 1], [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]);

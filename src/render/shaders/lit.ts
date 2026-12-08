@@ -49,7 +49,7 @@ vec3 sceneryShade(vec3 albedo, vec3 N, vec3 V, vec3 wp, float ao, float trans) {
   vec3 col = albedo * (uSunColor * diff * aoS + sky * (0.35 + 0.65 * ao));
   // Back-lit leaves and petals glow.
   float bl = pow(max(dot(-V, L), 0.0), 3.0) * trans * smoothstep(-0.02, 0.08, L.y);
-  col += albedo * uSunColor * (bl * 0.9 + trans * 0.12 * max(-ndl, 0.0));
+  col += albedo * uSunColor * (bl * 0.55 + trans * 0.12 * max(-ndl, 0.0));
   // A breath of sky on edges turned away from the eye.
   float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 4.0);
   col += uHorizon * albedo * rim * 0.25 * ao;

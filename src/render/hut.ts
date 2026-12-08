@@ -32,8 +32,8 @@ const STYLES: Record<BeachId, HutStyle> = {
   dunes: { wall: C(0xc8442f), upper: C(0xf4ede0), trim: C(0x8fcfc0), roof: C(0xc8442f), bench: C(0x1f5d66), flag: [C(0xd8342a), C(0xf6c445)], lean: "surf", board: [C(0xf6c445), C(0xc8442f)], pots: [C(0xf28cb4), C(0xf6c445), null, C(0xe8453a)] },
   lagoon: { wall: C(0x1f9a9a), upper: C(0xfaf4e6), trim: C(0xf6c445), roof: C(0xf28c28), bench: C(0xff7a62), flag: [C(0xd8342a), C(0xf6c445)], lean: "surf", board: [C(0x5ad0d8), C(0xff7a62)], pots: [C(0xff5a80), C(0xf28c28), C(0xd060c0), C(0xe8453a)] },
   nordic: { wall: C(0x8e2a22), upper: C(0x8e2a22), trim: C(0xf4f0e8), roof: C(0x3a4450), bench: C(0x2a5a7a), flag: [C(0x2a5aa0), C(0xf4f0e8)], lean: "oars", board: [C(0xf4f0e8), C(0x2a5aa0)], pots: [C(0xb05ab0), null, C(0xf8f4ee), C(0xe8402a)] },
-  moonlit: { wall: C(0x2e3f72), upper: C(0xdcdcf2), trim: C(0xa8c0e8), roof: C(0x34356a), bench: C(0xdcdcf2), flag: [C(0x3a4a9a), C(0xf0e8b0)], lean: "surf", board: [C(0xc8d0f0), C(0x3a4a9a)], pots: [C(0xf8f8ff), C(0xd8d0ff), null, C(0xffd8f0)] },
-  volcanic: { wall: C(0x3a3034), upper: C(0xe8c890), trim: C(0xf28c28), roof: C(0x8a3a2a), bench: C(0xd86a3a), flag: [C(0x1a1418), C(0xff6a30)], lean: "paddle", board: [C(0xd86a3a), C(0x1a1418)], pots: [C(0xff6a40), C(0xffb040), null, C(0xff8a30)] },
+  moonlit: { wall: C(0x2e3f72), upper: C(0xdcdcf2), trim: C(0xa8c0e8), roof: C(0x34356a), bench: C(0xdcdcf2), flag: [C(0x3a4a9a), C(0xdcdcf2)], lean: "surf", board: [C(0xc8d0f0), C(0x3a4a9a)], pots: [C(0xf8f8ff), C(0xd8d0ff), null, C(0xffd8f0)] },
+  volcanic: { wall: C(0x3a3034), upper: C(0xe8c890), trim: C(0xf28c28), roof: C(0x8a3a2a), bench: C(0xd86a3a), flag: [C(0xff6a30), C(0xf4ede0)], lean: "paddle", board: [C(0xd86a3a), C(0x1a1418)], pots: [C(0xff6a40), C(0xffb040), null, C(0xff8a30)] },
 };
 
 function signCanvas(): HTMLCanvasElement {

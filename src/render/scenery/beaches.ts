@@ -223,7 +223,7 @@ export const DRESSINGS: Record<BeachId, Dressing> = {
     species: [
       { kind: "fern", leaf: C(0x5a9a3a), tints: [C(0xffffff)], weight: 1.2, size: [0.65, 1.05] },
       { kind: "fern", leaf: C(0xa0622a), tints: [C(0xffffff)], weight: 0.7, size: [0.55, 0.9] },                                 // bronze fern
-      { kind: "shrub", leaf: C(0xa83a2a), tints: [C(0xff8a30), C(0xffc040)], weight: 1.0, size: [0.50, 0.90] },                   // red-leaved
+      { kind: "shrub", leaf: C(0x8a3a26), tints: [C(0xff8a30), C(0xffc040)], weight: 0.6, size: [0.45, 0.80] },                   // red-leaved
       { kind: "broadleaf", leaf: C(0x8a3a3a), tints: [C(0xffffff)], weight: 0.6, size: [0.8, 1.2] },                               // bronze taro
       { kind: "rosette", leaf: C(0x6a9a90), tints: [C(0xff6a40), C(0xffb040)], weight: 0.9, size: [0.30, 0.50] },                 // succulents
       { kind: "creeper", leaf: C(0x7a9a40), tints: [C(0xff5a3a), C(0xffa030), C(0xffd040)], weight: 0.8, size: [1.12, 1.68] },

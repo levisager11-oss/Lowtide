@@ -98,7 +98,8 @@ export const TIDE = {
   clockFirst: 300,
   clockStep: 15,
   clockMin: 150,
-  /** Highest still-water level for forecast height 0 and 1 (m); DESIGN: +0.1 at tide 1, ~0.75 at the top. */
+  /** Highest still-water level for forecast height 0 and 1 (m). Tuned with the real sim at toy scale: tide 1
+   *  reaches about +0.15 (the berm's seaward edge), tide 4 about +0.4 (a castle's moat), tide 5-6 about +0.5. */
   peakLow: 0.15,
   peakHigh: 1.05,
   /** Forecast height: start, rise per tide, random wobble. Reaches 1 around tide 12. */

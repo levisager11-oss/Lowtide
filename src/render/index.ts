@@ -271,6 +271,8 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   const landed: { t0: number; power: number; phase: number }[] = [];
   let runupMem = 0;
   let perfAvg = 1 / 60, perfLast = 0, perfSlow = 0, perfGrace = 4;
+  // Last step of auto quality: low and still slow drops the pixel ratio to 1.
+  let lowDpr = false;
   let width = 0, height = 0;
 
   function applyLookStatics(): void {
@@ -352,7 +354,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
 
   function dprCap(): number {
     const dpr = window.devicePixelRatio || 1;
-    return q === 0 ? Math.min(Math.max(dpr, 1), 1.5) : q === 1 ? Math.min(dpr, 1.75) : Math.min(dpr, 2);
+    return q === 0 ? (lowDpr ? 1 : Math.min(Math.max(dpr, 1), 1.5)) : q === 1 ? Math.min(dpr, 1.75) : Math.min(dpr, 2);
   }
 
   function resize(): void {
@@ -535,6 +537,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     get quality() { return quality; },
     setQuality(qq) {
       auto = qq === "auto";
+      if (lowDpr) { lowDpr = false; resize(); }
       const next = qq === "auto" ? guessQuality(gl) : qq;
       if (next !== quality || first) setQualityLevel(next);
     },
@@ -612,6 +615,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       else if (auto && !document.hidden) {
         if (perfAvg > 1 / 42) perfSlow += dt; else perfSlow = Math.max(0, perfSlow - dt * 0.5);
         if (perfSlow > 4 && q > 0) { setQualityLevel(q === 2 ? "medium" : "low"); console.info("[render] quality stepped down to", quality); }
+        else if (perfSlow > 6 && q === 0 && !lowDpr && (window.devicePixelRatio || 1) > 1) { lowDpr = true; perfSlow = 0; perfGrace = 4; resize(); console.info("[render] pixel ratio lowered to 1"); }
       }
     },
     resize,

@@ -155,7 +155,12 @@ export function createWorld(u: Shared): World {
       if (d.lava) mesh(d.lava, lavaMat, "volcano-lava");
       for (const k of d.kits) {
         const m = kitMesh(k.base, k.inst, k.sea ? mats.sea : mats.plants, k.name);
-        if (m) dyn.add(m);
+        if (m) {
+          dyn.add(m);
+          // the big leafy plants cast real shadows (the shadow map draws them with their own
+          // instanced material); grass, flowers and the reef don't need to
+          if (q > 0 && /shrub|broadleaf|fern|reed/.test(k.name)) casters.push(m);
+        }
         k.base.dispose();
       }
       // Soft contact shadows on the beach.
