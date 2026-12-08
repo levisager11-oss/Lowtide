@@ -296,7 +296,11 @@ export class World {
       const dampness = clamp(1 - Math.abs(m - 0.57) / 0.35, 0, 1);
       for (let pq = 0; pq < REPOSE_PQ; pq++) {
         const p = pq / (REPOSE_PQ - 1);
-        let deg = loose + (packed - loose) * p + bp.angleAdd + bp.dampAdd * dampness;
+        // A beach's softer sand shows in loose heaps; what is pressed damp and hard stands as
+        // steeply on every beach (a mold's shape must come out whole everywhere).
+        let add = bp.angleAdd + bp.dampAdd * dampness;
+        if (add < 0) add *= 1 - p * dampness;
+        let deg = loose + (packed - loose) * p + add;
         deg = clamp(deg, 10, 88.5);
         this.tanTable[mq * REPOSE_PQ + pq] = Math.tan((deg * Math.PI) / 180);
       }

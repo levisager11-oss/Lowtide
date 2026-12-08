@@ -121,39 +121,39 @@ export const PICKS: Pick[] = [
     build(b) {
       const u = unit(b);
       const cx = 0.2, cz = -2.0;
-      b.dab("pour", cx, cz, 2.3 * u, 2.2);
-      b.dab("water", cx, cz, 2.3 * u, 0.6);
-      b.dab("pat", cx, cz, 2.3 * u, 0.8);
-      // The middle: a keep with a tall spire.
-      b.mold("keep", cx, cz, 1.1);
-      b.mold("bucket", cx, cz, 0.95);
-      b.mold("spire", cx, cz, 1.0);
-      // An inner ring of six towers and an outer ring of eight smaller ones, each with a spire.
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * TAU + 0.26;
-        const x = cx + Math.cos(a) * 1.25 * u, z = cz + Math.sin(a) * 1.1 * u;
-        b.mold("bucket", x, z, 0.95);
+      // The middle: a keep with a round tower in its court and a tall spire.
+      b.mold("keep", cx, cz, 1);
+      b.mold("bucket", cx, cz, 0.8);
+      b.mold("spire", cx, cz, 0.8);
+      // Four square towers on the compass points and four round ones between them, each with a
+      // spire, and an outer ring of eight small round ones.
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * TAU;
+        tower(b, cx + Math.cos(a) * 1.36 * u, cz + Math.sin(a) * 1.36 * u, 1, "spire");
+        const d = a + TAU / 8;
+        const x = cx + Math.cos(d) * 1.5 * u, z = cz + Math.sin(d) * 1.5 * u;
+        b.mold("bucket", x, z, 1);
         b.mold("spire", x, z, 0.8);
       }
       for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * TAU;
-        const x = cx + Math.cos(a) * 2.15 * u, z = cz + Math.sin(a) * 1.85 * u;
+        const a = (k / 8) * TAU + TAU / 16;
+        const x = cx + Math.cos(a) * 2.3 * u, z = cz + Math.sin(a) * 2.05 * u;
         b.mold("bucket", x, z, 0.7);
-        b.mold("spire", x, z, 0.62);
+        b.mold("spire", x, z, 0.6);
       }
       // Drips: a golden-angle spray of little spires between them, taller near the middle.
-      for (let k = 3; k < 34; k++) {
-        const a = k * 2.39996, r = 0.3 * Math.sqrt(k) * u;
-        b.dab("drip", cx + Math.cos(a) * r, cz + Math.sin(a) * r * 0.88, 0.08 * u, 3 - k * 0.06);
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * TAU, r = (k % 2 ? 2.75 : 1.95) * u;
+        b.dab("drip", cx + Math.cos(a) * r, cz + Math.sin(a) * r * 0.9, 0.08 * u, k % 2 ? 1.4 : 2);
       }
-      b.path("finger", b.ring(cx, cz, 2.7 * u, 2.4 * u, 64), 0.035, 1);
+      b.path("finger", b.ring(cx, cz, 3.05 * u, 2.75 * u, 64), 0.035, 1);
       for (let k = 0; k < 22; k++) {
         const a = (k / 22) * TAU;
-        b.thing(k % 3 === 0 ? "cowrie" : "shell_small", cx + Math.cos(a) * 2.95 * u, cz + Math.sin(a) * 2.6 * u, k % 4, a);
+        b.thing(k % 3 === 0 ? "cowrie" : "shell_small", cx + Math.cos(a) * 3.25 * u, cz + Math.sin(a) * 2.95 * u, k % 4, a);
       }
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * TAU + 0.2;
-        b.thing(k % 2 ? "thrift" : "sea_lavender", cx + Math.cos(a) * 3.4 * u, cz + Math.sin(a) * 2.75 * u, k % 2 ? 0 : 2, a);
+        b.thing(k % 2 ? "thrift" : "sea_lavender", cx + Math.cos(a) * 3.65 * u, cz + Math.sin(a) * 3.2 * u, k % 2 ? 0 : 2, a);
       }
       b.thing("flag", cx, cz, 4);
       b.thing("parasol", cx - 4.1, cz - 1.9, 2);
@@ -236,38 +236,33 @@ export const PICKS: Pick[] = [
     id: "lantern_fort", beach: "moonlit", timeOfDay: null,
     build(b) {
       const u = unit(b);
-      const cx = 0, cz = -2.0, r = 1.4 * u;
-      b.dab("pour", cx, cz, r, 1.2);
-      b.dab("pat", cx, cz, r, 0.8);
-      b.path("trench", b.ring(cx, cz, r + 0.75 * u, r + 0.7 * u, 64), 0.2 * u, 3);
-      b.path("wall", b.ring(cx, cz, r, r, 56), 0.15 * u, 4);
-      b.path("pat", b.ring(cx, cz, r, r, 56), 0.17 * u, 1);
-      // Battlements round the wall, between the towers.
-      for (let k = 0; k < 12; k++) {
-        if (k % 3 === 0) continue;
-        const a = TAU * (k / 12) + Math.PI / 4;
-        b.mold("wallblock", cx + Math.cos(a) * r, cz + Math.sin(a) * r, 0.72, -a - Math.PI / 2);
-      }
-      for (let k = 0; k < 4; k++) {
-        const a = TAU * (k / 4) + Math.PI / 4;
-        tower(b, cx + Math.cos(a) * r, cz + Math.sin(a) * r, 1.0, "spire");
-      }
-      b.mold("keep", cx, cz, 1.0);
-      b.mold("dome", cx, cz, 0.85);
-      b.mold("door", cx, cz - r, 1.2, Math.PI);
+      const cx = 0, cz = -1.9, hx = 1.64 * u, hz = 1.2 * u;
+      b.path("trench", b.ring(cx, cz, hx + 1.1 * u, hz + 1.0 * u, 64), 0.2 * u, 3);
+      const c: [number, number][] = [[cx - hx, cz - hz], [cx + hx, cz - hz], [cx + hx, cz + hz], [cx - hx, cz + hz]];
+      // Battlemented walls all round; the land side leaves the middle block out for the gate.
+      wall(b, c[1], c[2], u);
+      wall(b, c[2], c[3], u);
+      wall(b, c[3], c[0], u);
+      for (const sd of [-1, 1]) b.mold("wallblock", cx + sd * 0.87 * u, cz - hz, 1);
+      for (let k = 0; k < 4; k++) tower(b, c[k][0], c[k][1], 1, "dome");
+      // A domed keep in the court.
+      b.mold("keep", cx, cz + 0.1 * u, 1);
+      b.mold("bucket", cx, cz + 0.1 * u, 0.8);
+      b.mold("dome", cx, cz + 0.1 * u, 0.7);
       for (let k = 0; k < 12; k++) {
         const a = (k / 12) * TAU;
         if (Math.abs(a - Math.PI * 1.5) < 0.2) continue;
-        b.thing("lantern", cx + Math.cos(a) * (r + 1.2 * u), cz + Math.sin(a) * (r + 1.15 * u), k % 3);
+        b.thing("lantern", cx + Math.cos(a) * (hx + 1.75 * u), cz + Math.sin(a) * (hz + 1.6 * u), k % 3);
       }
-      b.thing("flag", cx, cz, 5);
+      const r = hz;
+      b.thing("flag", cx, cz + 0.1 * u, 5);
       b.thing("moon_snail", cx + 2.6, cz + 1.9, 0);
       b.thing("seaglass_blue", cx - 2.5, cz + 2.0, 0);
       b.thing("torch", cx - 0.45 * u, cz - r - 0.5 * u, 0);
       b.thing("torch", cx + 0.45 * u, cz - r - 0.5 * u, 0);
       for (let k = 0; k < 10; k++) {
         const a = (k / 10) * TAU + 0.2;
-        b.thing(k % 2 ? "sea_lavender" : "marram", cx + Math.cos(a) * (r + 1.75 * u), cz + Math.sin(a) * (r + 1.6 * u), 2, a);
+        b.thing(k % 2 ? "sea_lavender" : "marram", cx + Math.cos(a) * (hx + 2.3 * u), cz + Math.sin(a) * (hz + 1.85 * u), 2, a);
       }
       b.thing("little_pine", cx - 3.6, cz - 1.2, 2, 0.4);
       b.thing("little_pine", cx + 3.7, cz - 0.9, 1, 2.6);

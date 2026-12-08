@@ -541,7 +541,7 @@ export function stampImpl(W: World, op: StampOp): StampResult {
       if (stored > g + 1e-4) {
         // Molded sand: damp and packed hard.
         W.moist[k] = clamp(Math.max(W.moist[k], 0.6), 0, 0.8);
-        W.pack[k] = 0.92;
+        W.pack[k] = 1;
       } else if (def.dent) {
         W.pack[k] = Math.max(W.pack[k], 0.8);
       }
