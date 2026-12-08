@@ -1,0 +1,65 @@
+/* Feedback over everything: toasts on strings, the treasure card, denied words, floating shells,
+   the photo-mode hint. Only the pieces themselves take taps. */
+.feedback { position: absolute; inset: 0; pointer-events: none; }
+
+/* ---------- Toasts: small signs that swing in from the top ---------- */
+.toasts { position: absolute; top: calc(var(--sa-t) + 64px); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 22px; width: max-content; max-width: calc(100vw - 32px); }
+.toast { --thick: 4px; --peel-size: 200px; position: relative; display: flex; align-items: center; gap: 8px; padding: 7px 14px 7px 10px;
+  font-family: var(--f-sign); font-weight: 700; font-size: 16px; letter-spacing: .03em; text-transform: uppercase; line-height: 1.05;
+  transform-origin: 50% -30px; animation: swing-in-small 1s ease-out both; }
+.toast.is-leaving { animation: swing-out .45s cubic-bezier(.5,0,.9,.4) both; }
+.toast__string { position: absolute; left: 50%; top: -22px; width: 40px; height: 22px; margin-left: -20px; border: 2px solid var(--rope); border-bottom: 0; border-radius: 50% 50% 0 0 / 100% 100% 0 0; }
+.toast__icon { width: 24px; height: 24px; flex: none; }
+.toast__img, .toast .item__img { width: 34px; height: 34px; object-fit: contain; flex: none; filter: drop-shadow(0 2px 1px rgba(0,0,0,.35)); }
+.toast .item__img--beach { width: 44px; height: 28px; border-width: 2px; }
+.toast .item__img--tool { color: currentColor; }
+.is-photo .toasts { display: none; }
+
+/* ---------- The treasure card ---------- */
+.found-slot { position: absolute; left: 0; right: 0; bottom: calc(var(--sa-b) + 120px); display: flex; justify-content: center; }
+.found { position: relative; pointer-events: auto; width: min(360px, calc(100vw - 32px)); display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; padding: 14px 16px 12px; color: var(--ink);
+  box-shadow: 0 16px 28px rgba(0,0,0,.45); transform: rotate(-1.5deg); animation: found-in .7s var(--ease-drop) both; }
+.found.is-leaving { animation: found-out .4s ease-in both; }
+@keyframes found-in { from { transform: translateY(60px) rotate(8deg) scale(.6); opacity: 0; } }
+@keyframes found-out { to { transform: translateY(40px) rotate(-6deg) scale(.8); opacity: 0; } }
+.found__pic { width: 96px; height: 96px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle, rgba(246,196,69,.55), rgba(246,196,69,0) 70%); }
+.found__img { width: 88px; height: 88px; object-fit: contain; animation: found-glint 1.4s ease-out both .2s; }
+@keyframes found-glint { 0% { transform: scale(.4) rotate(-30deg); filter: brightness(2.2); } 60% { transform: scale(1.12) rotate(6deg); } 100% { transform: none; filter: none; } }
+.found__text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; justify-content: center; min-width: 0; }
+.found__kicker { font-family: var(--f-plain); font-weight: 800; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--teal); }
+.found__name { margin: 0; font-family: var(--f-slab); font-weight: 400; font-size: 22px; line-height: 1.05; }
+.found__shells { font-family: var(--f-hand); font-size: 20px; }
+.found__actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+.found__ribbon { position: absolute; top: 12px; right: -8px; padding: 3px 14px 3px 12px; font-family: var(--f-sign); font-weight: 700; font-size: 14px; text-transform: uppercase; letter-spacing: .08em;
+  background: var(--red); color: var(--bone); box-shadow: 0 2px 3px rgba(0,0,0,.35); transform: rotate(6deg); clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 8px 50%); }
+@media (orientation: landscape) and (max-height: 520px) { .found-slot { bottom: calc(var(--sa-b) + 16px); } }
+
+/* ---------- Denied: a chalk word that wobbles and fades ---------- */
+.denied { position: absolute; transform: translateX(-50%); white-space: nowrap; font-size: 24px; color: var(--chalk);
+  padding: 4px 12px; border-radius: 6px; background: rgba(45, 59, 56, .82); box-shadow: 0 4px 10px rgba(0,0,0,.35);
+  animation: denied 1.3s ease-out both; }
+@keyframes denied {
+  0% { opacity: 0; transform: translateX(-50%) scale(.6); }
+  12% { opacity: 1; transform: translateX(-50%) scale(1.08) rotate(-3deg); }
+  22% { transform: translateX(calc(-50% - 6px)) rotate(2deg); }
+  32% { transform: translateX(calc(-50% + 5px)) rotate(-1deg); }
+  42% { transform: translateX(-50%); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -16px); }
+}
+.is-shaking { animation: shake .42s ease-out; }
+
+/* ---------- Floating shells ---------- */
+.float { position: absolute; transform: translate(-50%, -50%); font-family: var(--f-slab); font-size: 24px; color: var(--bone); text-shadow: 0 2px 0 rgba(0,0,0,.35), 0 0 10px rgba(0,0,0,.25);
+  animation: float-up 1.5s cubic-bezier(.2,.7,.3,1) both; }
+.float .shells__icon { color: var(--sun); }
+.float.is-minus { color: var(--chalk-pink); }
+@keyframes float-up { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 15% { opacity: 1; transform: translate(-50%, -60%) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -260%) scale(1); } }
+
+/* ---------- Photo mode ---------- */
+.photo-hint { position: absolute; left: 50%; bottom: calc(var(--sa-b) + 24px); transform: translateX(-50%); padding: 6px 14px; border-radius: 6px; background: rgba(45,59,56,.75); font-size: 20px; opacity: 0; white-space: nowrap; }
+.photo-hint.is-on { animation: photo-hint 3.4s ease-out both; }
+@keyframes photo-hint { 0% { opacity: 0; } 10%, 75% { opacity: 1; } 100% { opacity: 0; } }
+.is-photo .lt-screen, .is-photo .lt-boards, .is-photo .lt-panels { opacity: 0; pointer-events: none !important; transition: opacity .3s; }
+.is-photo .lt-screen * , .is-photo .lt-boards * { pointer-events: none !important; }
+.lt-screen, .lt-boards { transition: opacity .3s; }

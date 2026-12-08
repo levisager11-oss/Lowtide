@@ -21,7 +21,11 @@ float marchSun(vec2 xz, float h0, int steps, float maxDist, bool fromInside) {
     float t = max(maxDist * fi * fi, PLOT_CELL * 0.9 * (float(i) - jit + 0.3));
     vec2 p = xz + dir * t;
     if (!inPlot(p)) { if (fromInside) break; else continue; }
-    float above = plotGround(p) - h0 - sunSlope * t;
+    // Four bilinear taps half a cell apart: a rounder reconstruction of the height grid, so
+    // the shadow of a diagonal edge is a clean line instead of following the cells.
+    const float o = PLOT_CELL * 0.5;
+    float hs = 0.25 * (plotGround(p + vec2(o, o)) + plotGround(p - vec2(o, o)) + plotGround(p + vec2(o, -o)) + plotGround(p - vec2(o, -o)));
+    float above = hs - h0 - sunSlope * t;
     // The penumbra widens with distance from the caster: crisp at the foot, soft far out.
     block = max(block, clamp(0.5 + above / (0.05 * t + 0.05), 0.0, 1.0));
   }
