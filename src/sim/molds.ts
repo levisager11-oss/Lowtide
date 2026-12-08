@@ -479,7 +479,7 @@ export function stampImpl(W: World, op: StampOp): StampResult {
               if (di === 0 && dj === 0) continue;
               const ii = i + di, jj = j + dj;
               const wv = ii >= 0 && jj >= 0 && ii < w && jj < hgt ? work[jj * w + ii] : NaN;
-              const nh = (Number.isNaN(wv) ? W.ground[k + dj * N + di] : wv) - (di !== 0 && dj !== 0 ? STAND_STEP * 0.41 : 0);
+              const nh = (Number.isNaN(wv) ? W.ground[k + dj * N + di] : wv) + (di !== 0 && dj !== 0 ? STAND_STEP * 0.41 : 0);
               if (nh < low) low = nh;
             }
           }
