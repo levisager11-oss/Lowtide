@@ -24,6 +24,11 @@ reef, and after dark torches and lanterns throw warm pools of light on the sand.
 their own castles with **the garden**: plants, coral, torches, fences and a beach ball
 (`src/core/catalog.ts`). All objects and scenery are Lowtide's own designs.
 
+**Toy scale**: the plot is 10.24 m of 4 cm cells, and everything the player handles (molds,
+brushes, things, the crab) and the scenery around it is `TOY = 2` times life size in those
+metres (`src/core/constants.ts`). A bucket tower is about 0.64 m wide (16 cells), so battlements
+stay crisp and a castle fills the plot.
+
 ## 1. The world
 
 - One square **plot** of sand, `N = 256` cells of `CELL = 0.04 m` (10.24 m). World space is

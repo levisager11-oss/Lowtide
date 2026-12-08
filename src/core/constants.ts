@@ -40,3 +40,12 @@ export const smoothstep = (a: number, b: number, v: number): number => {
   const t = clamp((v - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 };
+
+/**
+ * Toy scale. Lowtide is a miniature: everything the player handles (molds, brushes, things, the
+ * crab) and the scenery around the plot is TOY times life size measured in the plot's metres, so
+ * a bucket tower spans enough cells of sand to keep crisp battlements and a castle fills the
+ * plot. Sizes in the catalog and the mold shapes already include it; models built at life size
+ * are scaled by it.
+ */
+export const TOY = 2;
