@@ -15,13 +15,14 @@ const DEG = Math.PI / 180;
 export const PITCH_MIN = 5 * DEG, PITCH_MAX = 88 * DEG;
 /** Zoom limits (m from the focus), at toy scale: close enough to pat a battlement, far enough to
  *  see the whole plot with the shore and the garden. */
-export const DIST_MIN = 3.2, DIST_MAX = 34;
+export const DIST_MIN = 2.4, DIST_MAX = 34;
 /** The lens is longer than it used to be (30 instead of 42 degrees): distances given from outside
  *  in the old lens's terms are multiplied by this to keep the same framing. */
 export const LENS = Math.tan(21 * DEG) / Math.tan(15 * DEG);
-/** The default play view: a three-quarter look down at a castle of 4-6 m, with room around it, the
- *  waterline beyond and a strip of the dune garden at the near edge. */
-export const PLAY_PITCH = 40 * DEG, PLAY_DIST = 21;
+/** The default play view: a three-quarter look down at a castle of 4-6 m filling about half the
+ *  screen's width, the waterline beyond. Zoom runs from one tower filling the screen (DIST_MIN) to
+ *  the whole plot with the shore and the garden (DIST_MAX). */
+export const PLAY_PITCH = 38 * DEG, PLAY_DIST = 13.5;
 const PLAY_FOCUS_Z = 0.2;
 /** How far the focus may leave the plot (m): enough to look along the shore and into the garden. */
 const FOCUS_OUT = 1.6;
@@ -34,7 +35,7 @@ function titleFraming(aspect: number): { x: number; y: number; fill: number } {
   // along the bottom left: the castle goes centre-left, a little below the middle.
   // Portrait: the sign on top and the menu filling the lower half: the castle in the band between.
   const t = smoothstep(0.75, 1.25, aspect);
-  return { x: -0.34 * t, y: 0.47 * (1 - t) - 0.1 * t, fill: 0.56 * (1 - t) + 0.36 * t };
+  return { x: -0.34 * t, y: 0.53 * (1 - t) - 0.1 * t, fill: 0.52 * (1 - t) + 0.36 * t };
 }
 
 const _seg = new THREE.Ray();
@@ -68,6 +69,7 @@ export class CameraRig {
   private snapNext = true;
   private lift = 0;
   private pull = 1e9;
+  private visitPending = false;
 
   setMode(m: CameraMode): void {
     if (m === "title" && this.mode !== "title") { this.titleT = 0; this.titleScan = -1; }
@@ -77,6 +79,8 @@ export class CameraRig {
     }
     // The very first title starts in place instead of flying in from the play view.
     if (m !== "title") this.snapNext = false;
+    // A visited castle is framed like the title (lower, closer, the castle large), on the next update.
+    this.visitPending = m === "visit";
     this.mode = m;
   }
   /** Jump to where the camera is heading (no easing) on the next update. */
@@ -195,6 +199,17 @@ export class CameraRig {
       const want = (this.titleRadius * 1.05) / (fr.fill * tanH);
       this.tDist = clamp(want * (1 + 0.04 * Math.sin(this.titleT * 0.05 + 2)), 5, 40) / this.distScale;
       this.tFocus.set(this.titleC.x, 0, this.titleC.z);
+    }
+    if (this.visitPending && this.mode === "visit") {
+      this.visitPending = false;
+      this.titleScan = -1;
+      this.scanCastle(sim);
+      const tanH = Math.tan((cam.fov * DEG) / 2) * Math.max(cam.aspect, 0.5);
+      this.tYaw = this.titleYaw;
+      this.tPitch = 20 * DEG;
+      this.tDist = clamp((this.titleRadius * 1.05) / (0.62 * tanH) / this.distScale, DIST_MIN, DIST_MAX);
+      this.tFocus.set(this.titleC.x, 0, this.titleC.z);
+      this.clampFocus();
     }
     let k = 1 - Math.exp(-dt * (this.mode === "title" ? 1.2 : 7.5));
     if (this.snapNext && this.mode === "title" && this.titleScan >= 0) { k = 1; this.snapNext = false; }

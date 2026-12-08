@@ -65,8 +65,9 @@ const TORCH = new THREE.Color(1.0, 0.48, 0.16);
 
 /** Height of the flame above a thing's foot, per kind (times the thing's scale), at toy scale: the
  *  props' life-size models (props/stakes.ts, props/garden.ts) times TOY. Lantern (0.6 m tall): the
- *  candle in its glass; torch (1.1 m): the flame on its head. */
-const FLAME_Y: Record<string, number> = { lantern: 0.24 * TOY, torch: 0.54 * TOY };
+ *  candle in its glass (0.25 m); torch: the flame's centre (base 0.505, tip 0.58 m). Heights from the
+ *  props' models, life size. */
+const FLAME_Y: Record<string, number> = { lantern: 0.25 * TOY, torch: 0.54 * TOY };
 
 interface Cand { x: number; y: number; z: number; r: number; g: number; b: number; radius: number; score: number; }
 

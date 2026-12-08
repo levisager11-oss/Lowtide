@@ -383,8 +383,8 @@ function median(a: Float64Array): number {
   return a[n >> 1];
 }
 
-/** Most a pressed face rises over one cell (m): damp packed sand stands to about 86°, which is 0.57 m per 4 cm cell. */
-const STAND_STEP = 0.48;
+/** Most a pressed face rises over one cell (m), 1.41 times that over a diagonal: damp packed sand stands to about 86°, 0.57 m per 4 cm cell, less a margin for drying and the angle's jitter. */
+const STAND_STEP = 0.42;
 
 export function stampImpl(W: World, op: StampOp): StampResult {
   const fail = (reason: "sand" | "edge" | "water"): StampResult => ({ ok: false, used: 0, reason });
@@ -474,12 +474,14 @@ export function stampImpl(W: World, op: StampOp): StampResult {
           if (Number.isNaN(ng)) continue;
           const k = (j0 + j) * N + i0 + i;
           let low = Infinity;
-          for (let d = 0; d < 4; d++) {
-            const ii = i + (d === 0 ? -1 : d === 1 ? 1 : 0), jj = j + (d === 2 ? -1 : d === 3 ? 1 : 0);
-            const kk = k + (d === 0 ? -1 : d === 1 ? 1 : d === 2 ? -N : N);
-            const wv = ii >= 0 && jj >= 0 && ii < w && jj < hgt ? work[jj * w + ii] : NaN;
-            const nh = Number.isNaN(wv) ? W.ground[kk] : wv;
-            if (nh < low) low = nh;
+          for (let dj = -1; dj <= 1; dj++) {
+            for (let di = -1; di <= 1; di++) {
+              if (di === 0 && dj === 0) continue;
+              const ii = i + di, jj = j + dj;
+              const wv = ii >= 0 && jj >= 0 && ii < w && jj < hgt ? work[jj * w + ii] : NaN;
+              const nh = (Number.isNaN(wv) ? W.ground[k + dj * N + di] : wv) - (di !== 0 && dj !== 0 ? STAND_STEP * 0.41 : 0);
+              if (nh < low) low = nh;
+            }
           }
           const cap = Math.max(W.ground[k], low + STAND_STEP);
           if (ng > cap + 1e-9) { need -= ng - cap; work[j * w + i] = cap; changed = true; }

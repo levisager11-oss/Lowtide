@@ -267,6 +267,14 @@ export class World {
     const K = ((k >> 9) * WM) + ((k & (N - 1)) >> 1);
     const before = this.hv[K];
     let hv = before + dh * 0.25;
+    // Water taken away (a thing pressed into it, soaking away) leaves its share of the sand behind.
+    if (dh < 0 && before > 0 && hv > 1e-7 && this.sed[K] > 0) {
+      const left = this.sed[K] * Math.min(1, (-dh * 0.25) / before);
+      this.sed[K] -= left;
+      if (this.history.rec) this.history.touch(k, 2);
+      this.ground[k] += left * 4;
+      this.markDirtyCell(k);
+    }
     if (!(hv > 1e-7)) {
       hv = 0;
       // The sand it carried stays behind.

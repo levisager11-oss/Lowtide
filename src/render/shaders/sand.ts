@@ -131,7 +131,10 @@ vec3 bumpNormal(vec3 N, vec3 pos, float h) {
   vec3 r1 = cross(dpy, N), r2 = cross(N, dpx);
   float det = dot(dpx, r1);
   vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
-  return normalize(abs(det) * N - grad);
+  // Where the shading normal stands across the triangle (cut faces, seen edge-on) the bump is
+  // ill-defined and would break into 2x2-pixel blocks: fade it out.
+  float q = abs(det) / (length(dpx) * length(dpy) + 1e-12);
+  return normalize(abs(det) * N - grad * smoothstep(0.12, 0.35, q));
 }
 
 float ggx(vec3 N, vec3 V, vec3 L, float rough) {
@@ -448,10 +451,52 @@ const TONE = /* glsl */ `
 export const plotVertex = /* glsl */ `
 ${GLOBALS}
 ${PLOT}
+uniform sampler2D uSurface;
 varying vec3 vWorld;
 void main() {
   vec3 p = position;
-  p.y = plotGroundS(p.xz);
+  float h = plotGroundS(p.xz);
+#if QUALITY > 0
+  // Cut sand: the smoothed ground puts a step between two cells into a narrow band (shade.ts). A
+  // grid of one or two vertices per cell would still draw that as a slope a cell wide, so vertices
+  // next to such a step move onto it along the slope: the low ones up to its foot, the high ones
+  // out to its edge (only if they sit on the edge already: the plateau keeps its vertices). The
+  // face between them is then upright, and the plan follows the contour (round towers stay round).
+  // Ramps and loose sand are left alone.
+  const float C = PLOT_CELL;
+  const float D = (QUALITY == 1 ? 1.0 : 0.5) * C;   // the mesh's spacing
+  float pack = texture(uSurface, smoothUV(p.xz)).a;
+  if (pack > 0.3 && max(abs(p.x), abs(p.z)) < PLOT_HALF - 2.5 * C) {
+    float hc = plotGround(p.xz);
+    float hx1 = plotGround(p.xz + vec2(C, 0.0)), hx0 = plotGround(p.xz - vec2(C, 0.0));
+    float hz1 = plotGround(p.xz + vec2(0.0, C)), hz0 = plotGround(p.xz - vec2(0.0, C));
+    vec2 gr = vec2(hx1 - hx0, hz1 - hz0);
+    float T = max(max(max(hx1, hx0), max(hz1, hz0)), hc), B = min(min(min(hx1, hx0), min(hz1, hz0)), hc);
+    float range = T - B;
+    if (range > 0.03 && dot(gr, gr) > 1e-8) {
+      float m = 0.5 * (T + B);
+      bool top = h >= m - 0.05 * range;
+      vec2 dir = normalize(gr) * (top ? -1.0 : 1.0);
+      float lim = top ? 0.55 * D : 1.02 * D;
+      float s0 = top ? 1.0 : -1.0;
+      if ((plotGroundS(p.xz + dir * lim) - m) * s0 < 0.0) {
+        float a = 0.0, b = lim;
+        for (int k = 0; k < 5; k++) {
+          float c = 0.5 * (a + b);
+          if ((plotGroundS(p.xz + dir * c) - m) * s0 > 0.0) a = c; else b = c;
+        }
+        float t = 0.5 * (a + b);
+        float hin = plotGroundS(p.xz + dir * (t - 0.35 * C));
+        float hout = plotGroundS(p.xz + dir * (t + 0.35 * C));
+        float w = smoothstep(0.3, 0.7, pack) * smoothstep(0.03, 0.07, range)
+                * smoothstep(0.5, 0.8, abs(hin - hout) / range);
+        p.xz += dir * max(t - 0.06 * C, 0.0) * w;
+        h = mix(h, hin, w);
+      }
+    }
+  }
+#endif
+  p.y = h;
   vWorld = p;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }
@@ -486,10 +531,21 @@ void main() {
   // Steep molded faces: average the slope over about a cell, so a round tower built of 4 cm cells
   // shades as one smooth face instead of a row of flutes.
   if (dot(sg, sg) > 1.5) {
-    const float o = PLOT_CELL * 0.75;
+    float cut = smoothstep(0.3, 0.7, sf.a);
+    float o = PLOT_CELL * mix(0.75, 1.4, cut);
     vec2 a = plotSmooth(vWorld.xz + vec2(o, 0.0)).gb + plotSmooth(vWorld.xz - vec2(o, 0.0)).gb
            + plotSmooth(vWorld.xz + vec2(0.0, o)).gb + plotSmooth(vWorld.xz - vec2(0.0, o)).gb;
-    sg = mix(sg, a * 0.25, 0.7);
+    // Cut (packed) faces keep their full steepness: only the direction is averaged.
+    vec2 av = mix(sg, a * 0.25, 0.7);
+    sg = mix(av, normalize(av + 1e-6) * max(length(sg), length(av)), cut);
+  }
+  {
+    // Cut faces: the direction from the smoothed ground (round in plan), the steepness from the
+    // triangle itself (the snapped mesh is upright there), so a face shades evenly from foot to top.
+    vec3 ng = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    float ny = max(abs(ng.y), 0.05);
+    float cutF = smoothstep(0.3, 0.7, sf.a) * smoothstep(0.75, 0.45, ny);
+    if (cutF > 0.0 && dot(sg, sg) > 1e-6) sg = mix(sg, normalize(sg) * (sqrt(1.0 - ny * ny) / ny), cutF);
   }
 #endif
   vec3 Ns = slopeNormal(sg);
@@ -500,6 +556,21 @@ void main() {
   vec2 st = vec2(0.6) / vec2(textureSize(uShade, 0));
   vec4 sh = 0.25 * (texture(uShade, uv + vec2(st.x, st.y)) + texture(uShade, uv - vec2(st.x, st.y))
                   + texture(uShade, uv + vec2(st.x, -st.y)) + texture(uShade, uv - vec2(st.x, -st.y)));
+  // Upright cut faces stand on a sliver of the baked texture (a few texels, steep in the bake's
+  // shadow and occlusion), which would show as blotches and streaks. Read it just off the face
+  // instead: sun where either its foot or the top beside it is lit (a face turned from the sun is
+  // dark by N.L anyway), occlusion from its foot, opening up towards the top.
+  float faceK = smoothstep(1.5, 4.0, length(sm.gb));
+  if (faceK > 0.0) {
+    vec2 nh = -normalize(sm.gb);   // outward, downhill
+    vec2 xf = vWorld.xz + nh * 0.8 * PLOT_CELL, xt = vWorld.xz - nh * 0.8 * PLOT_CELL;
+    vec4 shF = texture(uShade, (xf + PLOT_HALF) / (2.0 * PLOT_HALF));
+    vec4 shT = texture(uShade, (xt + PLOT_HALF) / (2.0 * PLOT_HALF));
+    float hF = plotGroundS(xf), hT = plotGroundS(xt);
+    float fr = clamp((vWorld.y - hF) / max(hT - hF, 1e-3), 0.0, 1.0);
+    vec4 shFace = vec4(max(shF.r, shT.r), mix(shF.g, 1.0, 0.6 * fr), shF.b, shF.a);
+    sh = mix(sh, shFace, faceK);
+  }
 #endif
   vec4 w = plotSample(uWater, vWorld.xz);
   Sand s;

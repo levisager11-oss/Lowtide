@@ -48,10 +48,17 @@ uniform sampler2D tSrc;
 uniform sampler2D tDepth;
 ${COC}
 varying vec2 vUv;
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 void main() {
-  vec3 c = texture(tSrc, vUv).rgb;
   ivec2 p = ivec2(gl_FragCoord.xy) * 2;
   ivec2 mx = textureSize(tDepth, 0) - 1;
+  // Karis average of the four pixels (each weighted by 1 / (1 + luma)): a single very bright pixel
+  // (sky through an alpha-tested leaf's edge, a sun glint) can't sparkle once blurred into a disc.
+  ivec2 ms = textureSize(tSrc, 0) - 1;
+  vec3 c0 = texelFetch(tSrc, min(p, ms), 0).rgb, c1 = texelFetch(tSrc, min(p + ivec2(1, 0), ms), 0).rgb;
+  vec3 c2 = texelFetch(tSrc, min(p + ivec2(0, 1), ms), 0).rgb, c3 = texelFetch(tSrc, min(p + ivec2(1, 1), ms), 0).rgb;
+  float w0 = 1.0 / (1.0 + luma(c0)), w1 = 1.0 / (1.0 + luma(c1)), w2 = 1.0 / (1.0 + luma(c2)), w3 = 1.0 / (1.0 + luma(c3));
+  vec3 c = (c0 * w0 + c1 * w1 + c2 * w2 + c3 * w3) / (w0 + w1 + w2 + w3);
   float d = min(min(texelFetch(tDepth, min(p, mx), 0).r, texelFetch(tDepth, min(p + ivec2(1, 0), mx), 0).r),
                 min(texelFetch(tDepth, min(p + ivec2(0, 1), mx), 0).r, texelFetch(tDepth, min(p + ivec2(1, 1), mx), 0).r));
   gl_FragColor = vec4(min(c, vec3(64.0)), cocOf(linDepth(d)));
@@ -70,7 +77,9 @@ varying vec2 vUv;
 void main() {
   vec4 c = texture(tSrc, vUv);
   float cc = c.a, cr = abs(cc);
-  vec3 acc = c.rgb; float tot = 1.0;
+  // Samples weighted by 1 / (1 + luma / 2), so bright specks spread as soft light, not as sparkles.
+  float w = 1.0 / (1.0 + 0.5 * dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)));
+  vec3 acc = c.rgb * w; float tot = w;
   float fg = max(-cc, 0.0);
   for (int i = 0; i < TAPS; i++) {
     float t = (float(i) + 0.5) / float(TAPS);
@@ -80,8 +89,9 @@ void main() {
     float sr = abs(s.a);
     if (s.a > cc) sr = min(sr, cr * 2.0);
     float m = smoothstep(r - 0.75, r + 0.75, sr);
-    acc += mix(acc / tot, s.rgb, m);
-    tot += 1.0;
+    float ws = 1.0 / (1.0 + 0.5 * dot(s.rgb, vec3(0.2126, 0.7152, 0.0722)));
+    acc += mix(acc / tot, s.rgb, m) * ws;
+    tot += ws;
     fg = max(fg, -s.a * smoothstep(r - 0.75, r + 0.75, -s.a));
   }
   gl_FragColor = vec4(acc / tot, fg);

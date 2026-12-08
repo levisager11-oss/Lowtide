@@ -191,7 +191,7 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
         u.uSmooth.value = smoothRT.texture;
       }
       smoothDirty = { i0: 0, j0: 0, i1: N - 1, j1: N - 1 };
-      const res = q === 0 ? 192 : q === 1 ? N : N * 2;
+      const res = q === 0 ? 192 : N * 2;
       shadeMat.uniforms.uSteps.value = q === 0 ? 18 : q === 1 ? 36 : 52;
       shadeMat.uniforms.uAoDirs.value = q === 0 ? 4 : 8;
       if (res !== shadeRes) {

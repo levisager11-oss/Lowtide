@@ -81,6 +81,9 @@ export function raycastW(W: World, ox: number, oy: number, oz: number, dx: numbe
   return null;
 }
 
+/** Changes to the beach thinner than this (m) don't count as built or dug in measure(). */
+const MEASURE_MIN = 0.01;
+
 export function measureW(W: World): Metrics {
   const { ground, base, water } = W;
   let built = 0, dug = 0, tallest = 0, ti = N >> 1, tj = N >> 1, moat = 0, wet = 0;
@@ -89,10 +92,11 @@ export function measureW(W: World): Metrics {
     for (let i = 0; i < N; i++) {
       const k = j * N + i;
       const d = ground[k] - base[k];
-      if (d > 0) {
+      // A film of silt the waves left, or sand smoothed a few millimetres, is not building or digging.
+      if (d > MEASURE_MIN) {
         built += d;
         if (d > tallest) { tallest = d; ti = i; tj = j; }
-      } else dug -= d;
+      } else if (d < -MEASURE_MIN) dug -= d;
       const h = water[k];
       if (h > 0.003) {
         wet++;

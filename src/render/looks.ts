@@ -241,7 +241,7 @@ const moonlit: Look = {
 // the horizon, a low sun from the side throwing warm rim light along every wall, cool blue sky
 // fill so the black sand still shows its form, clear water going to a deep blue-purple.
 const volcanic: Look = {
-  sunElev: 14, sunAzim: 64,
+  sunElev: 16, sunAzim: 118,
   own: {
     zenith: 0x23306e, horizon: 0xff8448, glow: 0xff5a1c,
     sun: 0xffa060, sunIntensity: 2.3,

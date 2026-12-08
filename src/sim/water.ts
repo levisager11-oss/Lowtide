@@ -28,7 +28,7 @@
 import { CELL, N, cellX, cellZ } from "../core/constants";
 import { WM, type World } from "./world";
 import {
-  ERODE_PACK_RESIST, ERODE_RATE, ERODE_SPEED, FACE_MIN, FACE_PACK_LOSS, FACE_SOAK, FILM_FRICTION, FOAM_BREAK, FOAM_FRONT, FOAM_LIFE, FOAM_LIFE_DRY,
+  ERODE_LOOSE, ERODE_PACK_RESIST, ERODE_RATE, ERODE_SPEED, FACE_MIN, FACE_PACK_LOSS, FACE_SOAK, FILM_FRICTION, FOAM_BREAK, FOAM_FRONT, FOAM_LIFE, FOAM_LIFE_DRY,
   FRICTION, GRAVITY, H_CAP, H_DRY, H_SOAK, PACK_FLOW_LOSS, PACK_SOAK_LOSS, SETTLE_SPEED, SILT_MAX, SILT_VISIBLE,
   SIM_DT, SOAK_RATE, U_MAX, UNDERCUT_FLOW, UNDERCUT_PACK, UNDERCUT_SOAK, WATER_CELL,
 } from "./params";
@@ -442,6 +442,12 @@ function updatePass(W: World, dt: number): void {
       if (!(sn > 0)) sn = 0;
       const foamMass = foamC[c] * h0 + k * (ol - OR + OU - OD);
 
+      // Water can only hold so much sand (more arrives where the flow piles it up against
+      // something): the rest drops out at once.
+      if (hn > H_DRY && sn > SED_HOLD * hn) {
+        dropOut(W, c, rowF + 2 * I, sn - SED_HOLD * hn, recEdits);
+        sn = SED_HOLD * hn;
+      }
       if (hn > H_DRY) {
         if (I < wl) wl = I;
         wh = I;
@@ -463,22 +469,7 @@ function updatePass(W: World, dt: number): void {
         foam[c] = fo > 1 ? 1 : fo;
       } else {
         // The water left (or is a film too thin to move): its sand stays behind, spread over the cell.
-        if (sn > 0) {
-          const k0 = rowF + 2 * I;
-          // (Under a heavy thing all over, it goes under the thing.)
-          const open = cs[c] === 4 ? 4 : 4 - cs[c];
-          {
-            const add = (sn * 4) / open;
-            for (let q = 0; q < 4; q++) {
-              const kk = k0 + (q & 1) + (q >> 1) * N;
-              if (cs[c] !== 0 && cs[c] !== 4 && solid[kk]) continue;
-              if (recEdits) H.touch(kk, 2);
-              g[kk] += add;
-              W.markDirtyCell(kk);
-            }
-          }
-          sn = 0;
-        }
+        if (sn > 0) { dropOut(W, c, rowF + 2 * I, sn, recEdits); sn = 0; }
         if (hn > 0) {
           if (hn < H_SOAK && hn - h0 < 1e-7 && hn - h0 > -1e-7 && eta[c] >= table) hn = 0;
           else { if (I < wl) wl = I; wh = I; }
@@ -583,6 +574,23 @@ function drawPass(W: World, dt: number): void {
   }
 }
 
+/** Most sand water carries, as a fraction of its depth (far above what erosion lifts: a safety net). */
+const SED_HOLD = 0.3;
+
+/** Sand carried in water cell c (amount per water-cell area) settles at once, spread over its open sand cells (k0 the first). */
+function dropOut(W: World, c: number, k0: number, amount: number, rec: boolean): void {
+  const cs = W.csolid[c], g = W.ground;
+  // (Under a heavy thing all over, it goes under the thing.)
+  const add = (amount * 4) / (cs === 4 ? 4 : 4 - cs);
+  for (let q = 0; q < 4; q++) {
+    const kk = k0 + (q & 1) + (q >> 1) * N;
+    if (cs !== 0 && cs !== 4 && W.solid[kk]) continue;
+    if (rec) W.history.touch(kk, 2);
+    g[kk] += add;
+    W.markDirtyCell(kk);
+  }
+}
+
 /** What water of depth hn and speed² sp2 does in one step of dt to sand cell c under water cell K. */
 function sandWork(W: World, c: number, K: number, hn: number, hK: number, sp2: number, dt: number): void {
   const g = W.ground, moist = W.moist, pack = W.pack, sed = W.sed;
@@ -596,7 +604,7 @@ function sandWork(W: World, c: number, K: number, hn: number, hK: number, sp2: n
   let lift = 0;
   const sk = sed[K];
   if (sp2 > UC2 && sk < SILT_MAX * hK) {
-    lift = ERODE_RATE * bp.erode * dt * (sp2 - UC2) * (1 - ERODE_PACK_RESIST * p) * W.fade[c];
+    lift = ERODE_RATE * bp.erode * dt * (sp2 - UC2) * (p < 0.08 && gc > W.base[c] + 0.01 ? ERODE_LOOSE : 1 - ERODE_PACK_RESIST * p) * W.fade[c];
     if (hn < 0.01) lift *= hn * 100;
     const avail = gc - W.bed[c];
     if (lift > avail) lift = avail > 0 ? avail : 0;

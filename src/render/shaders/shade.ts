@@ -83,7 +83,7 @@ void main() {
   vec2 b2 = (-3.0 * f3 + 3.0 * f2 + 3.0 * f + 1.0) / 6.0;
   vec2 b3 = f3 / 6.0;
   float h = 0.0; vec2 g = vec2(0.0);
-  float lo = 1e9, hi = -1e9;
+  float lo = 1e9, hi = -1e9, lo4 = 1e9, hi4 = -1e9;
   for (int y = 0; y < 4; y++) {
     float wy = y == 0 ? w0.y : y == 1 ? w1.y : y == 2 ? w2.y : w3.y;
     float dy = y == 0 ? d0.y : y == 1 ? d1.y : y == 2 ? d2.y : d3.y;
@@ -96,6 +96,7 @@ void main() {
       h += wx * wy * v;
       g += vec2(dx * by, bx * dy) * v;
       if (x > 0 && x < 3 && y > 0 && y < 3) { lo = min(lo, v); hi = max(hi, v); }
+      lo4 = min(lo4, v); hi4 = max(hi4, v);
     }
   }
   g /= PLOT_CELL;
@@ -108,6 +109,24 @@ void main() {
   float pack = texture(uSurface, vUv).a;
   float gl = length(g);
   g *= 1.0 + pack * 0.35 * smoothstep(0.4, 2.0, gl);
+  // Cut sand (molded, patted, wall-brushed): keep the plateaus flat and put the whole change between
+  // two cells into a narrow band at the cells' boundary, so a stamped tower has upright faces and
+  // block-shaped merlons with crisp top edges. Only for steps (flat on both sides: the 4x4 range is
+  // about the 2x2 one), not for packed ramps, and blended by the packing. The band follows the
+  // bicubic's contour, so round towers stay round in plan. The plot's mesh snaps its vertices onto
+  // that contour (sand.ts plotVertex), and the slope here matches: zero on the plateaus.
+  float range = hi - lo;
+  float stepK = smoothstep(0.03, 0.07, range) * smoothstep(2.0, 1.3, (hi4 - lo4) / max(range, 1e-4))
+              * smoothstep(0.3, 0.7, pack);
+  if (stepK > 0.0) {
+    const float K = 0.2;
+    float t = clamp((h - lo) / max(range, 1e-5), 0.0, 1.0);
+    float u = clamp((t - 0.5 + K) / (2.0 * K), 0.0, 1.0);
+    float ts = u * u * (3.0 - 2.0 * u);
+    float dts = 6.0 * u * (1.0 - u) / (2.0 * K);
+    h = mix(h, lo + range * ts, stepK);
+    g = mix(g, g * dts, stepK);
+  }
   float base = plotSample(uHeight, xz).g;
   gl_FragColor = vec4(h, g, h - base);
 }

@@ -98,9 +98,15 @@ export const SWELL_POWER = 0.45;
 // ---- Erosion ------------------------------------------------------------------------------
 
 /** Speed below which flowing water lifts no sand (m/s). */
-export const ERODE_SPEED = 0.35;
+export const ERODE_SPEED = 0.45;
 /** How much sand fast water lifts (m of sand per second per (m/s)² above the threshold). */
-export const ERODE_RATE = 0.04;
+export const ERODE_RATE = 0.006;
+/**
+ * Loose sand piled above the untouched beach (fallen lumps, poured heaps, a berm the waves threw
+ * up: packing under 0.08) is lifted this many times as fast as the beach itself, so the sea clears
+ * the rubble from a tower's foot and keeps working at it, while the open beach changes slowly.
+ */
+export const ERODE_LOOSE = 16;
 /** Packed sand resists lifting: at pack 1, this fraction less is lifted. */
 export const ERODE_PACK_RESIST = 0.82;
 /** Most sand the water can carry, as a fraction of its depth. */
@@ -122,7 +128,7 @@ export const UNDERCUT_SOAK = 0.25;
 /** Damage per second per metre of wetted face per (m/s)² of flow past it. */
 export const UNDERCUT_FLOW = 140;
 /** Packed sand resists: damage is divided by 1 + this × pack. */
-export const UNDERCUT_PACK = 2.5;
+export const UNDERCUT_PACK = 1.8;
 /** Damage per second to a face standing in soaked sand the water just left (half as much again when soaked on several sides). */
 export const UNDERCUT_SEEP = 0.02;
 /** Damage healing per second once the water has gone. */

@@ -152,16 +152,16 @@ describe("sand", { timeout: 120_000 }, () => {
     const r = rig();
     expect(r.sim.stamp({ mold: "bucket", x: 0, z: -3, rot: 0, scale: 1, carried: Infinity }).ok).toBe(true);
     run(r.sim, 30);
-    // Round the parapet: merlons stand about 14 cm over the gaps, each spanning two or three cells.
+    // Round the crown: merlons stand 14 cm over the gaps, each four or five cells wide.
     const rim: number[] = [];
     for (let a = 0; a < 96; a++) rim.push(r.sim.groundAt(Math.cos((a / 96) * 2 * Math.PI) * 0.2, -3 + Math.sin((a / 96) * 2 * Math.PI) * 0.2));
     expect(Math.max(...rim) - Math.min(...rim)).toBeGreaterThan(0.1);
     let ups = 0;
     const mid = (Math.max(...rim) + Math.min(...rim)) / 2;
     for (let a = 0; a < 96; a++) if (rim[a] > mid && rim[(a + 95) % 96] <= mid) ups++;
-    expect(ups).toBe(6); // six merlons
+    expect(ups).toBe(4); // four big merlons
     // The side: near vertical, from the foot to the ledge within a cell or two.
-    const ledge = r.sim.groundAt(0.27, -3), foot = r.sim.groundAt(0.36, -3);
+    const ledge = r.sim.groundAt(0.28, -3), foot = r.sim.groundAt(0.37, -3);
     expect(ledge - foot).toBeGreaterThan(0.25);
     expect(r.sim.groundAt(0.31, -3) - foot).toBeGreaterThan(0.5 * (ledge - foot));
   });
