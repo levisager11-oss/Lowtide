@@ -82,7 +82,8 @@ void main() {
   if (depth > 0.0015) p.y = here;
   else {
     float nb = min(min(hx0, hx1), min(hz0, hz1));
-    p.y = min(g - 0.02, nb < here ? nb - 0.002 : g - 0.02);
+    float gs = min(plotGroundS(p.xz), g);
+    p.y = min(gs - 0.02, nb < here ? nb - 0.002 : gs - 0.02);
   }
   vN = normalize(vec3(hx0 - hx1, 2.0 * e, hz0 - hz1));
   vWorld = p;
@@ -107,7 +108,7 @@ void main() {
   float depth = max(w.r, 0.0);
   // Fade out both where the water gets thin and where the surface meets the sand, so the
   // shoreline is soft instead of following the triangles.
-  float edge = smoothstep(0.0006, 0.006, depth) * smoothstep(0.0, 0.006, vWorld.y - plotGround(vWorld.xz));
+  float edge = smoothstep(0.0006, 0.006, depth) * smoothstep(0.0, 0.004, vWorld.y - plotGroundS(vWorld.xz));
   if (edge <= 0.002) discard;
   vec2 vel = w.gb;
   float speed = length(vel);
