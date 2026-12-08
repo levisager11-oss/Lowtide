@@ -115,13 +115,13 @@ const MOLDS: Record<MoldId, MoldDef> = {
     },
   },
 
-  // A length of wall: 0.88 m long, 0.28 m thick at the foot, 0.46 m to the merlon tops.
+  // A length of wall: 0.88 m long, 0.32 m thick at the foot, 0.46 m to the merlon tops.
   // A step one cell wide on both faces with slits two cells wide, a solid crown with three
   // merlons 16 cm long and 12 cm gaps.
   wallblock: {
     size: 0.92, dent: false, snap: true,
     h(u, v) {
-      const L = 0.44, foot = 0.14, top = 0.1, body = 0.26, upper = 0.1, parapet = 0.32, merlon = 0.14;
+      const L = 0.44, foot = 0.16, top = 0.12, body = 0.26, upper = 0.12, parapet = 0.32, merlon = 0.14;
       const au = Math.abs(u), av = Math.abs(v);
       if (au >= L || av >= foot) return 0;
       const ends = draft(au, L - 0.04, L, 1);
@@ -221,7 +221,7 @@ const MOLDS: Record<MoldId, MoldDef> = {
     },
   },
 
-  // A scallop: a fan plinth from the hinge (at -v) with two ears, five broad ribs standing up as
+  // A scallop: a fan plinth from the hinge (at -v) with two ears, four broad ribs standing up as
   // steps, and a hinge band.
   shell: {
     size: 0.84, dent: false, snap: false,
@@ -232,14 +232,15 @@ const MOLDS: Record<MoldId, MoldDef> = {
       const ears = lvl(hv > -0.02 && hv < 0.1 && Math.abs(u) < 0.16, 0.14);
       if (Math.abs(ang) > 1.05 || hv < 0) return ears;
       // A scalloped rim: one scallop per rib.
-      const ribs = 5;
+      const ribs = 4;
       const phase = (ang / 2.1 + 0.5) * ribs; // 0..5 across the fan
       const within = phase - Math.floor(phase);
       const edge = 0.42 + 0.03 * Math.cos((within - 0.5) * Math.PI);
       if (r >= edge) return ears;
       if (r < 0.1) return 0.2; // the hinge band
+      if (r < 0.18) return 0.27; // where the ribs meet
       // Each rib stands a level higher than the grooves between them.
-      return Math.abs(within - 0.5) < 0.33 ? 0.27 : 0.15;
+      return Math.abs(within - 0.5) < 0.3 ? 0.27 : 0.15;
     },
   },
 
