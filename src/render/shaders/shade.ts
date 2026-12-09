@@ -19,13 +19,13 @@ uniform int uSteps;
 uniform int uAoDirs;
 varying vec2 vUv;
 void main() {
-  vec2 xz = vUv * 2.0 * PLOT_HALF - PLOT_HALF;
+  vec2 xz = plotXZ(vUv);
   vec4 hb = plotSample(uHeight, xz);
   // (Full float heights here: the half-float smoothed ground would show its steps as contour bands.)
   float h0 = hb.r;
   // Shadow: only as far as the highest sand could still reach.
   float lh = max(length(uSunDir.xz), 1e-3);
-  float reach = clamp((uMaxHeight - h0) / max(uSunDir.y / lh, 0.02), 0.0, 2.0 * PLOT_HALF * 1.42);
+  float reach = clamp((uMaxHeight - h0) / max(uSunDir.y / lh, 0.02), 0.0, length(PLOT_SIZE));
   float vis = reach < PLOT_CELL ? 1.0 : marchSun(xz, h0 + 0.003, uSteps, reach, true);
 
   // Ambient occlusion: how much of the sky the neighbourhood hides.
@@ -59,10 +59,10 @@ ${GLOBALS}
 ${PLOT}
 uniform sampler2D uSurface;
 varying vec2 vUv;
-float hAt(ivec2 c) { return texelFetch(uHeight, clamp(c, ivec2(0), ivec2(int(PLOT_N) - 1)), 0).r; }
+float hAt(ivec2 c) { return texelFetch(uHeight, clamp(c, ivec2(0), PLOT_LAST), 0).r; }
 void main() {
-  vec2 xz = vUv * 2.0 * PLOT_HALF - PLOT_HALF;
-  vec2 c = clamp(plotCell(xz), 0.0, PLOT_N - 1.0);
+  vec2 xz = plotXZ(vUv);
+  vec2 c = clamp(plotCell(xz), vec2(0.0), PLOT_DIM - 1.0);
   vec2 i = floor(c); vec2 f = c - i;
   ivec2 b = ivec2(i);
   // Catmull-Rom weights and their derivatives.

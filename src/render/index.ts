@@ -13,7 +13,7 @@
 //   shaders/      GLSL, one file per material family
 import * as THREE from "three";
 import type { Bus } from "../core/bus";
-import { HALF, MAX_HEIGHT } from "../core/constants";
+import { HALF, MAX_HEIGHT, Z_MAX, Z_MIN } from "../core/constants";
 import { thingDef, type BeachId, type CrabShellId, type MoldId, type ThingKind } from "../core/catalog";
 import { createPacer, SCALES } from "./pacer";
 import type { CameraMode, CursorSpec, FxSystem, PropSystem, Quality, RenderCtx, RenderEnv, Renderer, Sim } from "../core/contracts";
@@ -122,8 +122,10 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     cam.layers.set(SHADOW_LAYER);
     return { size: 0, rt: null, cam, box };
   };
-  const nearC = mkCascade(new THREE.Box3(new THREE.Vector3(-HALF - 1.4, -0.8, -HALF - 1.4), new THREE.Vector3(HALF + 1.4, MAX_HEIGHT + 2.6, HALF + 1.4)));
-  const wideC = mkCascade(new THREE.Box3(new THREE.Vector3(-HALF - 18, -1, -HALF - 16), new THREE.Vector3(HALF + 16, 12, HALF + 6)));
+  // (The near one ends a metre beyond the plot's seaward edge: out there everything stands in water,
+  // where shadows are soft anyway.)
+  const nearC = mkCascade(new THREE.Box3(new THREE.Vector3(-HALF - 1.4, -1.2, Z_MIN - 1.4), new THREE.Vector3(HALF + 1.4, MAX_HEIGHT + 2.6, Z_MAX + 1.0)));
+  const wideC = mkCascade(new THREE.Box3(new THREE.Vector3(-HALF - 18, -1.2, Z_MIN - 16), new THREE.Vector3(HALF + 16, 12, Z_MAX + 4)));
   let wideDirty = true;
   const depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
   const cutMats = new WeakMap<THREE.Material, THREE.Material>();
@@ -586,7 +588,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
 
       if (first && sim.beach && sim.beach !== beach) setBeach(sim.beach);
       const first0 = first;
-      plotData.sync(first, q === 0 ? 2 : 1);
+      plotData.sync(gl, first, q === 0 ? 2 : 1);
       terrain.setTiles(plotData.tiles, plotData.tilesVersion);
       u.uPlotTop.value = plotData.maxHeight + 0.02;
       first = false;

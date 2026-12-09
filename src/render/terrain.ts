@@ -3,7 +3,7 @@
 // the far sea. Geometry only depends on the beach and the quality; everything that moves lives
 // in textures and uniforms.
 import * as THREE from "three";
-import { HALF, N, SIZE } from "../core/constants";
+import { HALF, LENGTH, N, NZ, SIZE, Z_MAX, Z_MID, Z_MIN } from "../core/constants";
 import { beachProfile } from "../core/beachProfile";
 import type { BeachId } from "../core/catalog";
 import type { Shared } from "./uniforms";
@@ -17,10 +17,17 @@ export const BEACH_X = 64;
 export const BEACH_BACK = -44;
 export const BEACH_FRONT = HALF + 72;
 
-/** Vertex coordinates along one side of the plot: M segments from -HALF to +HALF. */
+/** Vertex coordinates across the plot (x): M segments from -HALF to +HALF. */
 export function plotCoords(M: number): number[] {
   const out: number[] = [];
   for (let k = 0; k <= M; k++) out.push(k === M ? HALF : -HALF + (k * SIZE) / M);
+  return out;
+}
+/** Vertex coordinates along the plot (z), at the spacing M segments give across it: from Z_MIN to Z_MAX. */
+export function plotCoordsZ(M: number): number[] {
+  const MZ = (M * NZ) / N;
+  const out: number[] = [];
+  for (let k = 0; k <= MZ; k++) out.push(k === MZ ? Z_MAX : Z_MIN + (k * LENGTH) / MZ);
   return out;
 }
 
@@ -51,34 +58,35 @@ function gridIndex(nx: number, nz: number, skip?: (i: number, j: number) => bool
   return new THREE.BufferAttribute(arr, 1);
 }
 
+/** A flat grid over the plot, M segments across (and as many along as keep its quads square). */
 export function plotGeometry(M: number): THREE.BufferGeometry {
-  const c = plotCoords(M);
-  const n = c.length;
-  const pos = new Float32Array(n * n * 3);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const o = (j * n + i) * 3;
-    pos[o] = c[i]; pos[o + 1] = 0; pos[o + 2] = c[j];
+  const cx = plotCoords(M), cz = plotCoordsZ(M);
+  const nx = cx.length, nz = cz.length;
+  const pos = new Float32Array(nx * nz * 3);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const o = (j * nx + i) * 3;
+    pos[o] = cx[i]; pos[o + 1] = 0; pos[o + 2] = cz[j];
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  g.setIndex(gridIndex(n, n));
-  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), HALF * 1.6);
+  g.setIndex(gridIndex(nx, nz));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, Z_MID), Math.hypot(HALF, LENGTH / 2) * 1.15);
   return g;
 }
 
 /** The beach around the plot, with a hole exactly where the plot is. */
 export function beachGeometry(beach: BeachId, M: number, coarse: boolean): THREE.BufferGeometry {
-  const inner = plotCoords(M);
+  const innerX = plotCoords(M), innerZ = plotCoordsZ(M);
   const step = SIZE / M, gr = coarse ? 1.16 : 1.1;
   const left = grow(-HALF, -BEACH_X, step, gr).reverse();
   const right = grow(HALF, BEACH_X, step, gr);
-  const back = grow(-HALF, BEACH_BACK, step, gr).reverse();
-  const front = grow(HALF, BEACH_FRONT, step, gr);
-  const xs = [...left, ...inner, ...right];
-  const zs = [...back, ...inner, ...front];
+  const back = grow(Z_MIN, BEACH_BACK, step, gr).reverse();
+  const front = grow(Z_MAX, BEACH_FRONT, step, gr);
+  const xs = [...left, ...innerX, ...right];
+  const zs = [...back, ...innerZ, ...front];
   const nx = xs.length, nz = zs.length;
-  const i0 = left.length, i1 = left.length + inner.length - 1;
-  const j0 = back.length, j1 = back.length + inner.length - 1;
+  const i0 = left.length, i1 = left.length + innerX.length - 1;
+  const j0 = back.length, j1 = back.length + innerZ.length - 1;
   const inside = (i: number, j: number) => i > i0 && i < i1 && j > j0 && j < j1;
   const pos = new Float32Array(nx * nz * 3);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
@@ -177,7 +185,7 @@ export function createTerrain(u: Shared): Terrain {
   group.add(plot, beach, sea, water);
 
   let built = "";
-  const FINE_M = N * 2;   // fine grid segments a side
+  const FINE_M = N * 2, FINE_MZ = NZ * 2;   // fine grid segments across and along
   const TF = TILE_CELLS * 2;   // fine segments per tile
   let fine: THREE.BufferGeometry | null = null;
   let tilesBuilt = -1;
@@ -189,10 +197,10 @@ export function createTerrain(u: Shared): Terrain {
       const idx = fine.index!;
       const arr = idx.array as Uint32Array;
       const V = FINE_M + 1;
-      const T = FINE_M / TF;
+      const TX = FINE_M / TF, TZ = FINE_MZ / TF;
       let n = 0;
-      for (let ty = 0; ty < T; ty++) for (let tx = 0; tx < T; tx++) {
-        const s = Math.max(1, Math.min(TF, tiles[ty * T + tx] | 0));
+      for (let ty = 0; ty < TZ; ty++) for (let tx = 0; tx < TX; tx++) {
+        const s = Math.max(1, Math.min(TF, tiles[ty * TX + tx] | 0));
         for (let j = ty * TF; j < (ty + 1) * TF; j += s) for (let i = tx * TF; i < (tx + 1) * TF; i += s) {
           const a = j * V + i, b = a + s, c = a + s * V, d = c + s;
           arr[n++] = a; arr[n++] = c; arr[n++] = b;
@@ -215,7 +223,7 @@ export function createTerrain(u: Shared): Terrain {
       const t0 = performance.now();
       if (!fine) {
         fine = plotGeometry(FINE_M);
-        fine.setIndex(new THREE.BufferAttribute(new Uint32Array(FINE_M * FINE_M * 6), 1));
+        fine.setIndex(new THREE.BufferAttribute(new Uint32Array(FINE_M * FINE_MZ * 6), 1));
         fine.setDrawRange(0, 0);
         plot.geometry.dispose(); plot.geometry = fine;
         tilesBuilt = -1;

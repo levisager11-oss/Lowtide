@@ -52,7 +52,7 @@ float marchSunOut(vec2 xz, float h0, int steps) {
   dir /= lh;
   float sunSlope = uSunDir.y / lh;
   vec2 d = dir + vec2(1e-5) * (1.0 - step(vec2(1e-5), abs(dir)));
-  vec2 ta = (vec2(-PLOT_HALF) - xz) / d, tb = (vec2(PLOT_HALF) - xz) / d;
+  vec2 ta = (PLOT_MIN - xz) / d, tb = (PLOT_MIN + PLOT_SIZE - xz) / d;
   vec2 lo = min(ta, tb), hi = max(ta, tb);
   float tIn = max(max(lo.x, lo.y), 0.0);
   float tEnd = min(min(hi.x, hi.y), (uPlotTop - h0) / max(sunSlope, 0.02));
@@ -547,7 +547,7 @@ void main() {
   vec3 p = position;
   float h = plotGroundS(p.xz);
   // Which fine vertex this is, and its tile.
-  ivec2 I = ivec2(floor((p.xz + PLOT_HALF) / FINE + 0.5));
+  ivec2 I = ivec2(floor((p.xz - PLOT_MIN) / FINE + 0.5));
   ivec2 T = I / TILE_FINE;
   ivec2 R = I - T * TILE_FINE;
   ivec2 Tc = min(T, ivec2(textureSize(uTiles, 0)) - 1);
@@ -560,7 +560,7 @@ void main() {
     myStep = min(sL, sR);
     int r = I.y - (I.y / S) * S;
     if (r != 0) {
-      float y0 = float(I.y - r) * FINE - PLOT_HALF;
+      float y0 = float(I.y - r) * FINE + PLOT_MIN.y;
       float a = plotGroundS(vec2(p.x, y0)), b = plotGroundS(vec2(p.x, y0 + float(S) * FINE));
       h = mix(a, b, float(r) / float(S));
       onEdge = true;
@@ -571,7 +571,7 @@ void main() {
     myStep = min(sD, sU);
     int r = I.x - (I.x / S) * S;
     if (r != 0) {
-      float x0 = float(I.x - r) * FINE - PLOT_HALF;
+      float x0 = float(I.x - r) * FINE + PLOT_MIN.x;
       float a = plotGroundS(vec2(x0, p.z)), b = plotGroundS(vec2(x0 + float(S) * FINE, p.z));
       h = mix(a, b, float(r) / float(S));
       onEdge = true;
@@ -586,7 +586,7 @@ void main() {
   const float C = PLOT_CELL;
   float D = myStep * FINE;   // the mesh's spacing here
   float pack = texture(uSurface, smoothUV(p.xz)).a;
-  if (!onEdge && myStep < 2.5 && pack > 0.3 && max(abs(p.x), abs(p.z)) < PLOT_HALF - 2.5 * C) {
+  if (!onEdge && myStep < 2.5 && pack > 0.3 && all(lessThan(abs(p.xz - PLOT_MID), PLOT_EXT - 2.5 * C))) {
     float hc = plotGround(p.xz);
     float hx1 = plotGround(p.xz + vec2(C, 0.0)), hx0 = plotGround(p.xz - vec2(C, 0.0));
     float hz1 = plotGround(p.xz + vec2(0.0, C)), hz0 = plotGround(p.xz - vec2(0.0, C));
@@ -651,12 +651,12 @@ ${LIGHTS}
 ${SAND_PARS}
 varying vec3 vWorld;
 void main() {
-  vec2 uv = (vWorld.xz + PLOT_HALF) / (2.0 * PLOT_HALF);
+  vec2 uv = plotUV(vWorld.xz);
   // Moisture and packing a little smoother than bilinear (a tent four cells wide), so the edges of
   // wet and packed sand are round instead of showing the 4 cm cells.
   // The lookup is nudged by a little noise (under a cell) so the contour does not follow the grid.
-  vec2 so = vec2(1.0 / PLOT_N);
-  vec2 wv = (vec2(vnoise2(vWorld.xz * (9.0 / TOY)), vnoise2(vWorld.xz * (9.0 / TOY) + 7.3)) - 0.5) * (1.3 / PLOT_N);
+  vec2 so = 1.0 / PLOT_DIM;
+  vec2 wv = (vec2(vnoise2(vWorld.xz * (9.0 / TOY)), vnoise2(vWorld.xz * (9.0 / TOY) + 7.3)) - 0.5) * (1.3 / PLOT_DIM);
   vec2 uw = uv + wv;
   vec4 sf = 0.25 * (texture(uSurface, uw + vec2(so.x, so.y)) + texture(uSurface, uw - vec2(so.x, so.y))
                   + texture(uSurface, uw + vec2(so.x, -so.y)) + texture(uSurface, uw - vec2(so.x, -so.y)));
@@ -701,8 +701,8 @@ void main() {
   if (faceK > 0.0) {
     vec2 nh = -normalize(sm.gb);   // outward, downhill
     vec2 xf = vWorld.xz + nh * 0.8 * PLOT_CELL, xt = vWorld.xz - nh * 0.8 * PLOT_CELL;
-    vec4 shF = texture(uShade, (xf + PLOT_HALF) / (2.0 * PLOT_HALF));
-    vec4 shT = texture(uShade, (xt + PLOT_HALF) / (2.0 * PLOT_HALF));
+    vec4 shF = texture(uShade, plotUV(xf));
+    vec4 shT = texture(uShade, plotUV(xt));
     float hF = plotGroundS(xf), hT = plotGroundS(xt);
     float fr = clamp((vWorld.y - hF) / max(hT - hF, 1e-3), 0.0, 1.0);
     vec4 shFace = vec4(max(shF.r, shT.r), mix(shF.g, 1.0, 0.6 * fr), shF.b, shF.a);
@@ -741,7 +741,7 @@ varying float vEdge;
 void main() {
   vec3 p = position;
   // Join the plot: at its edge take exactly the plot's own height, then ease into the profile.
-  float dOut = length(max(abs(p.xz) - PLOT_HALF, 0.0));
+  float dOut = plotOut(p.xz);
   float wv = smoothstep(0.0, 1.5, dOut);
   p.y = mix(plotGroundS(p.xz), p.y, wv);
   vWorld = p;
@@ -777,8 +777,8 @@ void main() {
   if (deepK >= 1.0) {
     col = shadeDeepSand(p, normalize(vNormal), depth);
   } else {
-    float dOut = length(max(abs(p.xz) - PLOT_HALF, 0.0));
-    vec2 uv = clamp((p.xz + PLOT_HALF) / (2.0 * PLOT_HALF), 0.0, 1.0);
+    float dOut = plotOut(p.xz);
+    vec2 uv = clamp(plotUV(p.xz), 0.0, 1.0);
     vec4 sf = texture(uSurface, uv);
     vec4 sh = texture(uShade, uv);
     vec3 Nplot = slopeNormal(plotSmooth(p.xz).gb);

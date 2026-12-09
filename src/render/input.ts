@@ -7,7 +7,7 @@
 //         wheel = zoom (towards the pointer). Keys: Q/E turn, arrow keys pan.
 // title:  drifts by itself and takes no input.
 import * as THREE from "three";
-import { HALF, N, cellX, cellZ, clamp, smoothstep } from "../core/constants";
+import { HALF, N, NZ, Z_MAX, Z_MIN, cellX, cellZ, clamp, smoothstep } from "../core/constants";
 import type { Bus } from "../core/bus";
 import type { CameraMode, Sim } from "../core/contracts";
 
@@ -110,7 +110,7 @@ export class CameraRig {
   }
   clampFocus(): void {
     this.tFocus.x = clamp(this.tFocus.x, -HALF - FOCUS_OUT, HALF + FOCUS_OUT);
-    this.tFocus.z = clamp(this.tFocus.z, -HALF - FOCUS_OUT, HALF + FOCUS_OUT);
+    this.tFocus.z = clamp(this.tFocus.z, Z_MIN - FOCUS_OUT, Z_MAX + FOCUS_OUT);
     // Never inside an obstacle.
     for (const b of this.obstacles) {
       _box.copy(b).expandByScalar(CLEAR);
@@ -130,7 +130,7 @@ export class CameraRig {
     try {
       const f = sim.fields;
       const g = f.ground, b = f.base;
-      for (let j = 0; j < N; j += 2) for (let i = 0; i < N; i += 2) {
+      for (let j = 0; j < NZ; j += 2) for (let i = 0; i < N; i += 2) {
         const k = j * N + i;
         const h = g[k] - b[k];
         if (h > 0.1) { const w = h * h; sx += cellX(i) * w; sz += cellZ(j) * w; sw += w; if (h > top) top = h; }
@@ -138,7 +138,7 @@ export class CameraRig {
       if (sw > 0) {
         const cx = sx / sw, cz = sz / sw;
         let r2 = 0, rw = 0;
-        for (let j = 0; j < N; j += 2) for (let i = 0; i < N; i += 2) {
+        for (let j = 0; j < NZ; j += 2) for (let i = 0; i < N; i += 2) {
           const k = j * N + i, h = g[k] - b[k];
           if (h > 0.1) { const w = h; r2 += ((cellX(i) - cx) ** 2 + (cellZ(j) - cz) ** 2) * w; rw += w; }
         }
