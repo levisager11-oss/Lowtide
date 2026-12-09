@@ -276,6 +276,8 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   const lastSun = new THREE.Vector3();
   const tracked: Tracked[] = [];
   const landed: { t0: number; power: number; phase: number }[] = [];
+  /** Fronts the sim has taken over at the plot's seaward edge, still rolling on beside the plot. */
+  const rolling: Tracked[] = [];
   let runupMem = 0;
   let perfLast = 0, wasIdle = false;
   // Last step of auto quality: low and still slow drops the pixel ratio to 1.
@@ -415,20 +417,25 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       if (best >= 0) { used.add(best); now.push({ ...tracked[best], z: f.z, speed: f.speed }); }
       else now.push({ z: f.z, power: f.power, speed: f.speed, phase: Math.random() * 6.28 });
     }
-    tracked.forEach((t, i) => {
-      if (!used.has(i) && t.z < Z_MAX + 4) {
-        // (The sim takes a front over at the plot's seaward edge, out in the water: it reaches the
-        // beach beside the plot, where the run-up starts, a moment later.)
-        landed.push({ t0: time + Math.max(0, t.z - HALF) / Math.max(0.5, t.speed), power: t.power, phase: t.phase });
-        runupMem = Math.max(runupMem, t.power * 0.3);
+    // The sim takes a front over at the plot's seaward edge, out in the water. Beside the plot the
+    // sea is still drawn here: the front rolls on there until it reaches the beach (z = HALF), where
+    // it lands and runs up.
+    tracked.forEach((t, i) => { if (!used.has(i) && t.z < Z_MAX + 4) rolling.push({ ...t }); });
+    for (let i = rolling.length - 1; i >= 0; i--) {
+      const r = rolling[i];
+      r.z -= r.speed * dt;
+      if (r.z <= HALF) {
+        landed.push({ t0: time, power: r.power, phase: r.phase });
+        runupMem = Math.max(runupMem, r.power * 0.3);
+        rolling.splice(i, 1);
       }
-    });
+    }
     tracked.length = 0;
     tracked.push(...now);
     while (landed.length > 4 || (landed.length && time - landed[0].t0 > 12)) landed.shift();
     const fr = u.uFronts.value;
     for (let i = 0; i < 8; i++) {
-      const t = tracked[i];
+      const t = i < tracked.length ? tracked[i] : rolling[i - tracked.length];
       if (t) {
         // Grow in from where the sim spawns them, so they never pop up.
         const grow = THREE.MathUtils.smoothstep(Z_MAX + WAVE_RUNUP + 0.5 - t.z, 0, 5);
