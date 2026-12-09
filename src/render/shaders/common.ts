@@ -320,7 +320,9 @@ float seaSurface(vec2 p, float bed, out float foam, out float plotW) {
   vec4 w = plotSample(uWater, q);
   float g = plotGround(q);
   float edgeY = w.r > 0.002 ? g + w.r : min(g, uSeaLevel) - 0.06;
-  plotW = exp(-dist / 2.2);
+  // Beside and behind the plot its word carries further: how far up the beach the water has come
+  // is the plot's to say, so the sea out there neither runs ahead of it nor lags behind.
+  plotW = exp(-dist / mix(2.2, 7.0, smoothstep(PLOT_HALF, PLOT_HALF - 3.0, p.y)));
   foam = mix(foam, w.a, plotW);
   return mix(open, edgeY, plotW);
 }
