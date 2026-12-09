@@ -42,7 +42,8 @@ export function createTreasures(ctx: Ctx): Treasures {
   const minDistOk = (x: number, z: number, d: number) =>
     sim.things.every((t) => t.state === "gone" || Math.hypot(t.x - x, t.z - z) > d);
 
-  /** A random spot that fits: away from the edges and other things, and passing the test. */
+  /** A random spot that fits: away from the edges and other things, and passing the test.
+   *  Only on the beach part of the plot (z up to HALF): nothing is hidden out under the sea. */
   function spot(test: (x: number, z: number, i: number) => boolean, tries = 220): { x: number; z: number } | null {
     const margin = 0.7;
     for (let k = 0; k < tries; k++) {

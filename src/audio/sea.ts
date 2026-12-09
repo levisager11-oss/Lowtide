@@ -97,6 +97,7 @@ export function createSea(k: Kit, m: Master): Sea {
     const f = sim.fields;
     const water = f.water, vx = f.vx, vz = f.vz, foam = f.foam;
     let n = 0, wet = 0, up = 0, back = 0, fo = 0, ex = 0, et = 0;
+    // The beach part only (the first N rows): the rows beyond lie under the sea and always hold water.
     for (let j = STRIDE >> 1; j < N; j += STRIDE) {
       const row = j * N;
       for (let i = STRIDE >> 1; i < N; i += STRIDE) {
