@@ -290,6 +290,8 @@
   .hud__undo { flex-direction: column; position: absolute; right: calc(100% + 8px); bottom: 0; }
   .is-left .hud__undo { right: auto; left: calc(100% + 8px); }
   .wave { width: min(36vw, 300px); }
+  /* The forecast slate beside the knobs, not under them: the rack hangs there. */
+  .hud__tr { flex-direction: row-reverse; align-items: flex-start; }
 }
 
 /* ---------- Desktop ---------- */

@@ -269,36 +269,79 @@ export const PICKS: Pick[] = [
     },
   },
   {
-    // A lagoon sculpture garden: a great turtle in raked sand with stars, fish and shells round it.
+    // A lagoon sculpture garden: a great turtle on an island in a ring pond, a star at each point
+    // of the compass rose round it, fish and shells on their own plinths, obelisks at the corners,
+    // and flower beds, hedges and lanterns between raked sand.
     id: "turtle_garden", beach: "lagoon", timeOfDay: 0.5,
     build(b) {
       const u = unit(b);
-      const cz = -2.0;
-      b.path("smooth", [[-3.8, cz], [3.8, cz]], 0.9 * u, 2);
-      for (let k = 0; k < 10; k++) b.path("rake", [[-3.8, -4.1 + k * 0.42], [3.8, -4.1 + k * 0.42]], 0.24 * u, 1);
-      // The turtle on a low, packed plinth, so it stands proud of the raked sand.
-      b.dab("pour", 0, cz, 1.1 * u, 1.2);
-      b.dab("pat", 0, cz, 1.2 * u, 1.2);
-      b.dab("smooth", 0, cz, 1.2 * u, 0.6);
+      const cz = -2.1;
+      for (let k = 0; k < 11; k++) b.path("rake", [[-4.3, -4.4 + k * 0.42], [4.3, -4.4 + k * 0.42]], 0.24 * u, 1);
+      // The island: a low, packed plinth, so the turtle stands proud of the garden.
+      b.dab("pour", 0, cz, 1.15 * u, 1.4);
+      b.dab("pat", 0, cz, 1.25 * u, 1.2);
+      b.dab("smooth", 0, cz, 1.25 * u, 0.6);
       b.mold("turtle", 0, cz, 1.6, 0.2);
-      for (let k = 0; k < 5; k++) {
-        const a = (k / 5) * TAU - Math.PI / 2;
-        b.mold("star", Math.cos(a) * 2.5 * u, cz + Math.sin(a) * 1.65 * u, 1.1, a);
+      // The pond round it, and a smooth walk round the pond.
+      const pond = b.ring(0, cz, 1.95 * u, 1.5 * u, 64);
+      b.path("smooth", b.ring(0, cz, 2.6 * u, 2.05 * u, 64), 0.4 * u, 2);
+      b.path("trench", pond, 0.2 * u, 3);
+      b.path("pat", b.ring(0, cz, 2.3 * u, 1.82 * u, 64), 0.12 * u, 1);
+      // Stars round the walk.
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * TAU;
+        b.mold("star", Math.cos(a) * 2.95 * u, cz + Math.sin(a) * 2.2 * u, 1.3, a);
       }
-      b.mold("fish", -3.3, -0.6, 1.2, 0.4);
-      b.mold("fish", 3.2, -3.4, 1.1, 3.5);
-      b.mold("shell", 3.1, -0.7, 1.2, -0.3);
-      b.mold("shell", -3.0, -3.5, 1.1, 2.4);
-      b.path("finger", b.ring(0, cz, 1.6 * u, 1.2 * u, 48), 0.035, 1);
-      b.thing("sand_dollar", 1.2, -0.4, 0);
-      b.thing("conch", -1.4, -0.5, 0, 1.2);
-      b.thing("starfish", 1.9, -3.4, 0, 0.7);
-      b.thing("parasol", -4.0, -4.0, 4);
-      b.thing("driftwood", 3.6, -4.1, 0, 0.5);
-      b.thing("shrub", -3.7, -2.6, 2, 0);
-      b.thing("shrub", 3.8, -1.6, 2, 0);
-      for (let k = 0; k < 9; k++) b.thing((["daisies", "poppies", "thrift"] as ThingKind[])[k % 3], -2.4 + k * 0.6, 0.25, k % 3, k);
-      b.thing("beach_ball", 2.9, 0.4, 3, 0);
+      // Fish and shells, each on its own little plinth.
+      const pieces: ["fish" | "shell", number, number, number][] = [["fish", -3.6, -0.5, 0.5], ["shell", 3.6, -0.5, -0.4], ["shell", -3.6, -3.8, 2.4], ["fish", 3.6, -3.8, 3.6]];
+      for (const [m, x, z, rot] of pieces) {
+        b.dab("pour", x, z, 0.5 * u, 0.5);
+        b.dab("pat", x, z, 0.6 * u, 0.8);
+        b.mold(m, x, z, 1.5, rot);
+      }
+      // Obelisks at the back, urns at the front.
+      for (const x of [-2.0, 2.0]) { b.mold("spire", x, -4.55, 0.8); b.mold("dome", x * 1.05, 0.15, 0.7); }
+      // The way in from the sea side: a small bridge over the pond between two lanterns.
+      b.thing("bridge", 0, cz + 1.72 * u, 0, Math.PI / 2, 0.7);
+      b.thing("lantern", -0.5, cz + 2.3 * u, 1);
+      b.thing("lantern", 0.5, cz + 2.3 * u, 1);
+      b.thing("paper_boat", 1.55 * u, cz + 0.85 * u, 1, 0.9);
+      b.thing("paper_boat", -1.75 * u, cz - 0.55 * u, 2, 2.6);
+      // Flower beds: a bed between every two stars, and a border along the back.
+      const flowers: ThingKind[] = ["daisies", "poppies", "thrift", "sea_lavender"];
+      for (let k = 0; k < 6; k++) {
+        const a = ((k + 0.5) / 6) * TAU;
+        if (Math.sin(a) > 0.95) continue;   // the bridge lands there
+        for (let n = -1; n <= 1; n++) {
+          const an = a + n * 0.13, r = 1 + (n === 0 ? 0.06 : 0);
+          b.thing(flowers[(k + n + 4) % 4], Math.cos(an) * 3.05 * u * r, cz + Math.sin(an) * 2.3 * u * r, (k + n + 3) % 3, k + n);
+        }
+      }
+      for (let k = 0; k < 13; k++) {
+        const x = -4.2 + k * 0.7;
+        if (Math.abs(Math.abs(x) - 2.0) < 0.3) continue;
+        b.thing(k % 3 === 1 ? "shrub" : flowers[k % 4], x, -4.75 + (k % 2) * 0.12, k % 3, k * 1.7);
+      }
+      for (let k = 0; k < 9; k++) b.thing(flowers[(k + 1) % 4], -2.4 + k * 0.6, 0.55, k % 3, k);
+      // Round the edges.
+      b.thing("little_pine", -4.5, -4.4, 1, 0.4);
+      b.thing("little_pine", 4.5, -4.5, 0, 2.2);
+      b.thing("shrub", -4.5, -2.1, 2, 0);
+      b.thing("shrub", 4.5, -2.1, 2, 1);
+      b.thing("fence", -4.55, -3.2, 0, Math.PI / 2);
+      b.thing("fence", 4.55, -3.2, 1, Math.PI / 2);
+      b.thing("fence", -4.55, -1.0, 1, Math.PI / 2);
+      b.thing("fence", 4.55, -1.0, 0, Math.PI / 2);
+      b.thing("pebbles", -1.1, -0.25, 0, 0.3);
+      b.thing("pebbles", 1.2, -0.2, 1, 1.9);
+      b.thing("sand_dollar", 1.5, 0.3, 0);
+      b.thing("conch", -1.6, 0.25, 0, 1.2);
+      b.thing("starfish", 2.9, -2.1 + 1.3, 0, 0.7);
+      b.thing("pinwheel", -3.0, 0.2, 2, 0.4);
+      b.thing("pinwheel", 3.0, 0.2, 0, 2.4);
+      b.thing("parasol", -4.2, 0.3, 4);
+      b.thing("beach_ball", -3.7, 0.75, 3, 0);
+      b.thing("driftwood", 4.0, 0.6, 0, 0.5);
     },
   },
 ];

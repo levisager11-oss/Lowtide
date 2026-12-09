@@ -9,6 +9,7 @@ import type { Sim } from "../core/contracts";
 import type { Shared } from "./uniforms";
 import { shadeFragment, shadeVertex, smoothFragment } from "./shaders/shade";
 import { TILE_CELLS } from "./shaders/common";
+import { DRAWN_REACH, drawnHeights } from "./display";
 
 /** Tiles a side (the plot mesh is drawn tile by tile, see terrain.ts). */
 export const TILES = N / TILE_CELLS;
@@ -35,6 +36,8 @@ export interface PlotData {
 export function createPlotData(sim: Sim, u: Shared): PlotData {
   const f = sim.fields;
   const height = new Float32Array(N * N * 2);
+  /** The ground as drawn (display.ts): the foot rings of pressed faces put back. */
+  const drawn = new Float32Array(N * N);
   const surface = new Uint8Array(N * N * 4);
   const water = new Float32Array(N * N * 4);
 
@@ -117,7 +120,9 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
 
   /** Returns true if the ground itself changed (not only moisture or packing). */
   function updateRect(i0: number, j0: number, i1: number, j1: number): boolean {
-    const g = f.ground, b = f.base, m = f.moist, p = f.pack;
+    const b = f.base, m = f.moist, p = f.pack;
+    drawnHeights(f.ground as Float32Array, p as Float32Array, drawn, i0, j0, i1, j1);
+    const g = drawn;
     let moved = false;
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
@@ -194,8 +199,9 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
       const d = full ? { i0: 0, j0: 0, i1: N - 1, j1: N - 1 } : sim.takeDirty();
       if (full) sim.takeDirty();
       if (d) {
-        const i0 = Math.max(0, d.i0 - 1), j0 = Math.max(0, d.j0 - 1);
-        const i1 = Math.min(N - 1, d.i1 + 1), j1 = Math.min(N - 1, d.j1 + 1);
+        // (A change reaches the drawn heights of the cells around it.)
+        const i0 = Math.max(0, d.i0 - DRAWN_REACH), j0 = Math.max(0, d.j0 - DRAWN_REACH);
+        const i1 = Math.min(N - 1, d.i1 + DRAWN_REACH), j1 = Math.min(N - 1, d.j1 + DRAWN_REACH);
         const moved = updateRect(i0, j0, i1, j1);
         surfaceTex.needsUpdate = true;
         updateTiles(i0, j0, i1, j1);
@@ -203,8 +209,7 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
           markSmooth(i0, j0, i1, j1);
           heightTex.needsUpdate = true;
           let mx = -10;
-          const g = f.ground;
-          for (let k = 0; k < N * N; k++) if (g[k] > mx) mx = g[k];
+          for (let k = 0; k < N * N; k++) if (drawn[k] > mx) mx = drawn[k];
           maxHeight = mx;
           shadeDirty = true;
           changed = true;

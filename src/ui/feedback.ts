@@ -23,7 +23,16 @@ export function createFeedback(ctx: Ctx) {
   const el = h("div.feedback", floats, words, toasts, cardSlot, hint);
 
   // ---- Toasts: at most three signs at once; each swings in, hangs a moment, goes up again ----
-  const toast = (text: string, opts: { icon?: string; tone?: Tone; img?: Promise<string> | Element } = {}) => {
+  // While the share window is open they wait (it hangs where they would): its own stamp says the
+  // castle is shared, and the signs for what that earned come down once it is closed.
+  type ToastOpts = { icon?: string; tone?: Tone; img?: Promise<string> | Element };
+  const waiting: { text: string; opts: ToastOpts }[] = [];
+  let nextWaiting = 0;
+  const toast = (text: string, opts: ToastOpts = {}) => {
+    if (ctx.isOpen("share")) { waiting.push({ text, opts }); return; }
+    show(text, opts);
+  };
+  const show = (text: string, opts: ToastOpts) => {
     const art = opts.img instanceof Element ? opts.img
       : opts.img ? (() => { const i = h<HTMLImageElement>("img.toast__img", { alt: "" }); opts.img!.then((u) => (i.src = u)).catch(() => i.remove()); return i; })()
       : opts.icon ? icon(opts.icon as IconName, "toast__icon") : null;
@@ -138,7 +147,14 @@ export function createFeedback(ctx: Ctx) {
     floatShells,
     photoHint,
     update(_s: GameState) {},
-    frame(_dt: number) {},
+    frame(_dt: number) {
+      if (!waiting.length || ctx.isOpen("share")) return;
+      const now = performance.now();
+      if (now < nextWaiting) return;
+      nextWaiting = now + 500;
+      const w = waiting.shift()!;
+      show(w.text, w.opts);
+    },
     /** For the dev harness. */
     showFound,
   };

@@ -517,8 +517,16 @@ void main() {
       float m = 0.5 * (T + B);
       bool top = h >= m - 0.05 * range;
       vec2 dir = normalize(gr) * (top ? -1.0 : 1.0);
-      float lim = top ? 0.55 * D : 1.02 * D;
       float s0 = top ? 1.0 : -1.0;
+      // A high vertex moves out only if it is the last one before the edge (one of its four
+      // neighbours is already below): then all of them along the edge do, on any slant, and the
+      // top edge is one line instead of a row of teeth.
+      float lim = 1.02 * D;
+      if (top) {
+        float nb = min(min(plotGroundS(p.xz + vec2(D, 0.0)), plotGroundS(p.xz - vec2(D, 0.0))),
+                       min(plotGroundS(p.xz + vec2(0.0, D)), plotGroundS(p.xz - vec2(0.0, D))));
+        lim = nb < m ? 1.1 * D : 0.55 * D;
+      }
       if ((plotGroundS(p.xz + dir * lim) - m) * s0 < 0.0) {
         float a = 0.0, b = lim;
         for (int k = 0; k < 5; k++) {
@@ -529,7 +537,7 @@ void main() {
         float hin = plotGroundS(p.xz + dir * (t - 0.35 * C));
         float hout = plotGroundS(p.xz + dir * (t + 0.35 * C));
         float w = smoothstep(0.3, 0.7, pack) * smoothstep(0.03, 0.07, range)
-                * smoothstep(0.5, 0.8, abs(hin - hout) / range);
+                * smoothstep(0.4, 0.65, abs(hin - hout) / range);
         p.xz += dir * max(t - 0.06 * C, 0.0) * w;
         h = mix(h, hin, w);
       }
