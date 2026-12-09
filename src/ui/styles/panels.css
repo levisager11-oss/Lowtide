@@ -166,10 +166,10 @@
 .ctag__turn .icon { width: 22px; height: 22px; }
 .ctag__actions .paddle { min-height: 44px; padding: 6px 10px; }
 .ctag.is-locked .ctag__front { filter: saturate(0.4) brightness(0.72); }
-.ctag__chain { position: absolute; left: -8px; right: -8px; top: 64%; height: 12px; transform: rotate(-16deg); z-index: 4; pointer-events: none;
+.ctag__chain { position: absolute; left: -8px; right: -8px; top: 85%; height: 12px; transform: rotate(-7deg); z-index: 4; pointer-events: none;
   background: radial-gradient(ellipse 7px 4.5px at 7px 6px, transparent 3px, #8d8780 3.5px, #4a4541 5.5px, transparent 6px) 0 0 / 12px 12px repeat-x;
   filter: drop-shadow(0 2px 1px rgba(0,0,0,.5)); }
-.ctag__lock { position: absolute; left: 74%; top: 63%; margin: -17px 0 0 -16px; width: 32px; height: 34px; display: grid; place-items: center; border-radius: 7px; z-index: 5; pointer-events: none;
+.ctag__lock { position: absolute; left: 78%; top: 86%; margin: -17px 0 0 -16px; width: 32px; height: 34px; display: grid; place-items: center; border-radius: 7px; z-index: 5; pointer-events: none;
   background: radial-gradient(circle at 35% 30%, #d6d1ca 0 10%, #8d8780 40%, #4a4541 100%); color: #2a2522; box-shadow: 0 3px 3px rgba(0,0,0,.45); transform: rotate(10deg); }
 .ctag__lock .icon { width: 22px; height: 22px; }
 .tag__star { width: 20px; height: 20px; }

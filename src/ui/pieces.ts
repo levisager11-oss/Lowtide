@@ -163,7 +163,8 @@ export function createBell(ctx: Ctx) {
     onclick: () => {
       const s = ctx.game.state;
       if (!s.tide || s.phase !== "build") return;
-      if (!s.tide.flagPlaced) {
+      // Challenges have their own goals: no flag is needed to ring there.
+      if (!s.tide.flagPlaced && s.mode !== "challenge") {
         ctx.sound("deny"); replay(btn, "is-denied"); replay(hint, "is-pointing");
         return;
       }
@@ -179,15 +180,16 @@ export function createBell(ctx: Ctx) {
     ring() { replay(btn, "is-ringing"); },
     update(s: GameState) {
       const tide = s.tide;
-      const ready = !!tide && tide.flagPlaced && s.phase === "build";
-      const k = `${ready}|${tide?.flagPlaced}|${s.phase}`;
+      const flagOk = !!tide && (tide.flagPlaced || s.mode === "challenge");
+      const ready = flagOk && s.phase === "build";
+      const k = `${ready}|${flagOk}|${s.phase}`;
       if (k === key) return;
       key = k;
       toggle(btn, "is-ready", ready);
       btn.setAttribute("aria-disabled", String(!ready));
       setText(label, t(ready ? "ui.bell.ring" : "ui.bell.wait"));
       btn.setAttribute("aria-label", ready ? t("ui.bell.aria") : t("ui.bell.flag"));
-      toggle(hint, "is-shown", !!tide && !tide.flagPlaced && s.phase === "build");
+      toggle(hint, "is-shown", !!tide && !flagOk && s.phase === "build");
     },
   };
 }
