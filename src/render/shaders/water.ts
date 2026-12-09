@@ -282,7 +282,10 @@ void main() {
   g += n3.yz * (4.6 / TOY) * 0.012 * TOY * (1.0 - smoothstep(0.04 * TOY, 0.2 * TOY, fw));
 #endif
   float chop = 0.6 + uSwell * 2.0;
-  N = normalize(N + vec3(-g.x, 0.0, -g.y) * chop);
+  // Beside the plot the sea takes on the look of the plot's own water (calmer, clearer, no clouds
+  // mirrored in it), so at high water the plot's outline does not show as a line in the sea.
+  float byPlot = 1.0 - smoothstep(0.0, 4.5, length(max(abs(p) - PLOT_HALF, 0.0)));
+  N = normalize(N + vec3(-g.x, 0.0, -g.y) * chop * (1.0 - 0.8 * byPlot));
 
   // Unresolved waves far away widen the sun's reflection into a long glittering path.
   float rough = mix(0.06, 0.2, smoothstep(4.0, 300.0, dist));
@@ -292,7 +295,7 @@ void main() {
   vec3 refl = skyBase(R);
 #if QUALITY == 2
   vec4 cl = skyClouds(R, 3);
-  refl = mix(refl, cl.rgb, cl.a * 0.8);
+  refl = mix(refl, cl.rgb, cl.a * 0.8 * (1.0 - byPlot));
 #endif
   vec3 H = normalize(V + L);
   float Fs = 0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0);
@@ -312,14 +315,14 @@ void main() {
   float offShore = length(p - vec2(0.0, PLOT_HALF));
   vec3 bodyCol = mix(mix(uWaterScatter, waterTintW(max(depth, 0.2)), 0.45), uSeaFar, smoothstep(6.0, 90.0, offShore)) * waterLight();
   // A touch lighter in the troughs facing the sun: the swell's body lit through.
-  bodyCol *= 1.0 + 0.25 * clamp(dot(N, vec3(0.0, 0.0, -1.0)) * 4.0, 0.0, 1.0);
+  bodyCol *= 1.0 + 0.25 * clamp(dot(N, vec3(0.0, 0.0, -1.0)) * 4.0, 0.0, 1.0) * (1.0 - byPlot);
   // It takes over with the length of the view's path through the water (the sand below fades
   // out, more so at grazing angles) and, at the latest, with distance (the beach mesh ends there).
   float path = depth / max(V.y, 0.04);
   // (Near the plot the same as the plot's own water, so the two join without a seam.)
   float body = max(max(smoothstep(uBodyNear, uBodyFar, length(p - vec2(0.0, PLOT_HALF))), 1.0 - exp(-path * 0.4)), smoothstep(0.0, 0.5, depth) * 0.24);
   vec3 c = bodyCol * body; float a = body;
-  over(c, a, refl, F * 0.85);
+  over(c, a, refl, F * mix(0.85, 0.75, byPlot));
 
   // Foam: breaking crests and the run-up's edge.
   float foam = clamp(vFoam, 0.0, 1.0);

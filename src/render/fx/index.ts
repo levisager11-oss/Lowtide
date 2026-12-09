@@ -288,7 +288,9 @@ export function createFx(ctx: RenderCtx): FxSystem {
           drag: 0.5, life: 1.5, r: w[0], g: w[1], b: w[2], a: 0.85, size: 0.004 + R() * 0.004, type: PType.Drop, land: 0.05, stretch: 0.4,
         });
       }
-      for (let i = 0, m = burst(10 + 30 * e.power); i < m; i++) mist((R() - 0.5) * 2 * HALF, ctx.sim.sea.level + 0.05, z, 0.12 + e.power * 0.15);
+      // A little haze over the breaking line: fine and thin, so it reads as spray in the air and
+      // never as white balls (the foam itself is on the water).
+      for (let i = 0, m = burst(6 + 14 * e.power); i < m; i++) mist((R() - 0.5) * 2 * HALF, ctx.sim.sea.level + 0.03, z, 0.045 + e.power * 0.05, 0.14);
     }),
     ctx.bus.on("game:found", (e) => {
       const big = e.first ? 1.8 : 1;
@@ -309,12 +311,12 @@ export function createFx(ctx: RenderCtx): FxSystem {
     }),
   ];
 
-  function mist(x: number, y: number, z: number, size: number) {
+  function mist(x: number, y: number, z: number, size: number, alpha = 0.22) {
     const w = em.water();
     em.spawn({
       x, y: y + size * 0.8 * TOY, z, vx: (R() - 0.5) * 0.3, vy: 0.3 + R() * 0.4, vz: (R() - 0.5) * 0.3, ay: -0.2,
       ax: ctx.env.windX * 0.1, az: ctx.env.windZ * 0.1, drag: 1.5, life: 1.2 + R() * 0.6,
-      r: w[0] * 0.5 + 0.5, g: w[1] * 0.5 + 0.5, b: w[2] * 0.5 + 0.5, a: 0.3, size: size * 0.5, size1: size * 1.4, type: PType.Dust,
+      r: w[0] * 0.5 + 0.5, g: w[1] * 0.5 + 0.5, b: w[2] * 0.5 + 0.5, a: alpha, size: size * 0.5, size1: size * 1.4, type: PType.Dust,
     });
   }
 

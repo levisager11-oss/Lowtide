@@ -119,13 +119,49 @@ void main() {
   float stepK = smoothstep(0.03, 0.07, range) * smoothstep(2.0, 1.3, (hi4 - lo4) / max(range, 1e-4))
               * smoothstep(0.3, 0.7, pack);
   if (stepK > 0.0) {
-    const float K = 0.2;
     float t = clamp((h - lo) / max(range, 1e-5), 0.0, 1.0);
-    float u = clamp((t - 0.5 + K) / (2.0 * K), 0.0, 1.0);
+    // How far inside the step's contour this point is (cells): by the bicubic, which turns with
+    // every cell (a round tower pressed into 4 cm cells is a polygon with flat sides) ...
+    float dN = (t - 0.5) / 1.25;
+    float dF = dN, kW = 0.0;
+    vec2 dirW = vec2(0.0);
+    // ... and, for tall faces, by a wider look: which of the cells around stand above the middle of
+    // the step, weighted by a bell two cells wide. Its contour runs straight through the stairs of
+    // a slanted wall and round through those of a tower. Only where the sand on both sides is wide
+    // enough for that (a thin wall, a merlon or a corner would shrink): the weighted cells then lie
+    // to one side, as far off as a straight edge puts them.
+    float tall = smoothstep(0.15, 0.26, range);
+    if (tall > 0.0) {
+      const float S2 = 1.0;   // the bell's variance (cells^2)
+      float mid = lo + 0.5 * range;
+      float sw = 0.0, W = 0.0; vec2 M = vec2(0.0), Mo = vec2(0.0);
+      for (int y = -2; y <= 3; y++) {
+        for (int x = -2; x <= 3; x++) {
+          vec2 o = vec2(float(x), float(y)) - f;
+          float w = exp(-dot(o, o) / (2.0 * S2));
+          float ind = step(mid, hAt(b + ivec2(x, y)));
+          sw += w; W += w * ind; M += w * ind * o; Mo += w * o;
+        }
+      }
+      W /= sw; M = (M - W * Mo) / sw;
+      float m = length(M);
+      float straight = m / (0.399 * sqrt(S2) * pow(max(4.0 * W * (1.0 - W), 1e-3), 0.7));
+      kW = tall * smoothstep(0.74, 0.9, straight);
+      if (kW > 0.0) {
+        float dW = (W - 0.5) * S2 / max(m, 1e-4);
+        // (No further from the bicubic's contour than the cells that hold the step reach.)
+        dF = dN + clamp(dW - dN, -0.3, 0.3) * kW;
+        dirW = M / max(m, 1e-5);
+      }
+    }
+    float HW = mix(0.16, 0.25, kW);
+    float u = clamp(dF / (2.0 * HW) + 0.5, 0.0, 1.0);
     float ts = u * u * (3.0 - 2.0 * u);
-    float dts = 6.0 * u * (1.0 - u) / (2.0 * K);
+    float dts = 6.0 * u * (1.0 - u) / 0.4;
     h = mix(h, lo + range * ts, stepK);
-    g = mix(g, g * dts, stepK);
+    vec2 gs = g * dts;
+    if (kW > 0.0 && dot(g, g) > 1e-10) gs = normalize(mix(normalize(g), dirW, kW)) * length(gs);
+    g = mix(g, gs, stepK);
   }
   float base = plotSample(uHeight, xz).g;
   gl_FragColor = vec4(h, g, h - base);
