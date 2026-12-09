@@ -13,7 +13,7 @@
 //   shaders/      GLSL, one file per material family
 import * as THREE from "three";
 import type { Bus } from "../core/bus";
-import { HALF, MAX_HEIGHT, Z_MAX, Z_MIN } from "../core/constants";
+import { HALF, MAX_HEIGHT, WAVE_RUNUP, Z_MAX, Z_MIN } from "../core/constants";
 import { thingDef, type BeachId, type CrabShellId, type MoldId, type ThingKind } from "../core/catalog";
 import { createPacer, SCALES } from "./pacer";
 import type { CameraMode, CursorSpec, FxSystem, PropSystem, Quality, RenderCtx, RenderEnv, Renderer, Sim } from "../core/contracts";
@@ -416,8 +416,10 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       else now.push({ z: f.z, power: f.power, speed: f.speed, phase: Math.random() * 6.28 });
     }
     tracked.forEach((t, i) => {
-      if (!used.has(i) && t.z < HALF + 4) {
-        landed.push({ t0: time, power: t.power, phase: t.phase });
+      if (!used.has(i) && t.z < Z_MAX + 4) {
+        // (The sim takes a front over at the plot's seaward edge, out in the water: it reaches the
+        // beach beside the plot, where the run-up starts, a moment later.)
+        landed.push({ t0: time + Math.max(0, t.z - HALF) / Math.max(0.5, t.speed), power: t.power, phase: t.phase });
         runupMem = Math.max(runupMem, t.power * 0.3);
       }
     });
@@ -429,7 +431,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       const t = tracked[i];
       if (t) {
         // Grow in from where the sim spawns them, so they never pop up.
-        const grow = THREE.MathUtils.smoothstep(HALF + 14.5 - t.z, 0, 5);
+        const grow = THREE.MathUtils.smoothstep(Z_MAX + WAVE_RUNUP + 0.5 - t.z, 0, 5);
         fr[i].set(t.z, t.power * grow, t.speed, t.phase);
       } else fr[i].set(0, 0, 0, 0);
     }
