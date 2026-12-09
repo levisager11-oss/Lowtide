@@ -167,7 +167,7 @@ export function createFree(ctx: Ctx): FreeBuild {
       const castle = encodeCastle(self.current(clean), SLOT_MAX);
       let picture = "";
       try {
-        const blob = await renderer.capture(SLOT_PICTURE.w, SLOT_PICTURE.h, "image/jpeg", SLOT_PICTURE.quality);
+        const blob = await renderer.capture(SLOT_PICTURE.w, SLOT_PICTURE.h, "image/jpeg", SLOT_PICTURE.quality, true);
         picture = await blobToDataUrl(blob);
         if (picture.length > 40_000) picture = "";
       } catch { picture = ""; }

@@ -177,7 +177,7 @@ function createVisitHud(ctx: Ctx) {
       if (k === key) return;
       key = k;
       setText(name, c.name);
-      setText(by, t("ui.visit.by", { name: c.by }));
+      setText(by, c.by ? t("ui.visit.by", { name: c.by }) : "");
       setText(from, c.remixOf ? t("ui.visit.remixed") : "");
       const pick = ctx.picks.has(c.id);
       report.hidden = c.mine || pick;

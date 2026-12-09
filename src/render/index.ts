@@ -620,7 +620,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       }
     },
     resize,
-    async capture(w, h, type = "image/jpeg", quality = 0.9) {
+    async capture(w, h, type = "image/jpeg", quality = 0.9, frame = false) {
       const restore = cursor.hideNow();
       const prevAspect = camera.aspect, prevFov = camera.fov;
       // The picture's own shape: refit the lens and place the camera for it (no easing), without
@@ -628,6 +628,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       fitCamera(camera, w / h);
       const fx = rig.frameX, fy = rig.frameY;
       rig.frameX = 0; rig.frameY = 0;
+      const unframe = frame ? rig.frameCastle(camera, sim) : null;
       rig.update(0, camera, sim);
       applyViewOffset(camera);
       const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType });
@@ -644,6 +645,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       camera.aspect = prevAspect; camera.fov = prevFov;
       fitCamera(camera, prevAspect);
       rig.frameX = fx; rig.frameY = fy;
+      unframe?.();
       rig.update(0, camera, sim);
       applyViewOffset(camera);
       restore();

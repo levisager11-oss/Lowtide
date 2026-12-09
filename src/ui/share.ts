@@ -10,7 +10,7 @@ export function createShare(ctx: Ctx): Panel {
   const { game, renderer } = ctx;
   const pic = h<HTMLImageElement>("img.share__img", { alt: "", draggable: "false" });
   let url = "";
-  renderer.capture(640, 400, "image/jpeg", 0.85).then((b) => { url = URL.createObjectURL(b); pic.src = url; }).catch(() => pic.classList.add("is-broken"));
+  renderer.capture(640, 400, "image/jpeg", 0.85, true).then((b) => { url = URL.createObjectURL(b); pic.src = url; }).catch(() => pic.classList.add("is-broken"));
 
   const input = h<HTMLInputElement>("input.share__input", { type: "text", maxlength: "40", autocomplete: "off", spellcheck: "false", placeholder: t("ui.share.placeholder"), id: "lt-share-name", enterkeyhint: "send" });
   const count = h("span.share__count", t("ui.share.count", { n: 0 }));

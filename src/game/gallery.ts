@@ -118,7 +118,7 @@ export function createGallery(ctx: Ctx): Gallery {
   async function picture(): Promise<string> {
     for (const q of [0.82, 0.68, 0.52, 0.38]) {
       try {
-        const blob = await renderer.capture(SHARE_PICTURE.w, SHARE_PICTURE.h, "image/jpeg", q);
+        const blob = await renderer.capture(SHARE_PICTURE.w, SHARE_PICTURE.h, "image/jpeg", q, true);
         if (blob.size > 0 && blob.size * 1.37 + 40 < SHARE_PICTURE.max) return await blobToDataUrl(blob);
       } catch { return ""; }
     }

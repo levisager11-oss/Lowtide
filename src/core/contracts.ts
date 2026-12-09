@@ -353,8 +353,9 @@ export interface Renderer {
   /** Draw one frame. */
   frame(dt: number): void;
   resize(): void;
-  /** A picture of the beach as it looks now, without cursor or interface. */
-  capture(width: number, height: number, type?: "image/jpeg" | "image/webp", quality?: number): Promise<Blob>;
+  /** A picture of the beach as it looks now, without cursor or interface. With frame, the camera looks at what is
+   *  built and comes close enough for it to fill the picture (unless the player is already closer). */
+  capture(width: number, height: number, type?: "image/jpeg" | "image/webp", quality?: number, frame?: boolean): Promise<Blob>;
   /** Small pictures of a thing or a mold for the interface (data URLs, cached). */
   thingIcon(kind: ThingKind, variant?: number, size?: number): Promise<string>;
   moldIcon(mold: MoldId, size?: number): Promise<string>;

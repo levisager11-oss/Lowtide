@@ -124,7 +124,8 @@ export class CameraRig {
   }
 
   /** Where the castle is: the centre, radius and height of what was built (rescanned now and then on the title). */
-  private scanCastle(sim: Sim): void {
+  private scanCastle(sim: Sim): boolean {
+    let found = true;
     let sx = 0, sz = 0, sw = 0, top = 0;
     try {
       const f = sim.fields;
@@ -146,6 +147,7 @@ export class CameraRig {
         this.titleTop = clamp(top, 0.4, 3);
       } else throw new Error("empty");
     } catch {
+      found = false;
       this.titleC.set(0, 0, -0.8);
       this.titleRadius = 2.2;
       this.titleTop = 0.8;
@@ -164,6 +166,30 @@ export class CameraRig {
     }
     if (this.titleScan < 0) this.titleYaw = best;
     else this.titleYaw += (best - this.titleYaw) * 0.5;
+    return found;
+  }
+
+  /** For a picture of the castle: the camera stays turned as it is, but looks at what is built and comes
+   *  close enough for it to fill the frame. Stays as it is when nothing is built or the player has
+   *  already come closer than that. Returns what puts the camera back. */
+  frameCastle(cam: THREE.PerspectiveCamera, sim: Sim): () => void {
+    const none = (): void => { /* nothing to put back */ };
+    if (this.mode !== "play" && this.mode !== "photo") return none;
+    const yawWas = this.titleYaw;
+    const found = this.scanCastle(sim);
+    this.titleYaw = yawWas;
+    if (!found) return none;
+    const tanH = Math.tan((cam.fov * DEG) / 2) * Math.max(cam.aspect, 0.5);
+    const fit = clamp((this.titleRadius * 1.05) / (0.62 * tanH) / this.distScale, DIST_MIN, DIST_MAX);
+    if (this.dist < fit * 0.8) return none;
+    const off = Math.hypot(this.focus.x - this.titleC.x, this.focus.z - this.titleC.z);
+    if (this.dist <= fit * 1.25 && off <= this.titleRadius * 0.5) return none;
+    const was = { x: this.focus.x, z: this.focus.z, y: this.focusY, dist: this.dist, pitch: this.pitch };
+    this.focus.x = this.titleC.x; this.focus.z = this.titleC.z;
+    this.focusY = was.y + this.titleTop * 0.35;
+    this.dist = fit;
+    this.pitch = Math.min(this.pitch, 32 * DEG);
+    return () => { this.focus.x = was.x; this.focus.z = was.z; this.focusY = was.y; this.dist = was.dist; this.pitch = was.pitch; };
   }
 
   /** The segment from the focus to the camera at (yaw, pitch, d): how far along it (0..1) the first obstacle starts (1: clear). */

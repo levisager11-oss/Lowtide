@@ -70,7 +70,7 @@ export function createGallery(ctx: Ctx, arg: unknown): Panel {
     h("span.pin"),
     h("span.polaroid__pic", img),
     h("span.polaroid__name", c.name),
-    h("span.polaroid__by", t("ui.gallery.by", { name: by })),
+    h("span.polaroid__by", by ? t("ui.gallery.by", { name: by }) : ""),
     c.remixOf ? h("span.polaroid__remix", icon("remix"), t("ui.gallery.remixed")) : null);
     return btn;
   };
