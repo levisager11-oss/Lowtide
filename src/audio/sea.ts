@@ -6,7 +6,7 @@
 // - the water on the plot, sampled from the simulation's fields a few times a second: the
 //   fizzing run-up, the drag back, and on stony beaches the rattle of pebbles.
 import type { BeachId } from "../core/catalog";
-import { HALF, LOW_TIDE, N, WAVE_RUNUP, cellX, clamp, smoothstep } from "../core/constants";
+import { HALF, LOW_TIDE, N, WAVE_RUNUP, Z_MAX, cellX, clamp, smoothstep } from "../core/constants";
 import type { SimView } from "./engine";
 import { Drift, Kit, Smooth, burst, panOf, tone } from "./kit";
 import type { Master } from "./master";
@@ -184,10 +184,12 @@ export function createSea(k: Kit, m: Master): Sea {
 
       // Waves coming in: louder and brighter the bigger and nearer they are.
       let amp = 0, crest = 0, nearest = 0;
+      // A wave starts out beyond the plot and lands where the simulated water begins (sea.edge).
       const fr = sea.fronts;
+      const land = sea.edge ?? HALF, way = Z_MAX + WAVE_RUNUP - land;
       for (let i = 0; i < fr.length; i++) {
         const w = fr[i];
-        const prox = clamp(1 - (w.z - HALF) / WAVE_RUNUP, 0, 1);
+        const prox = clamp(1 - (w.z - land) / way, 0, 1);
         const pw = clamp(w.power, 0, 1.5);
         amp += Math.pow(pw, 1.3) * (0.12 + 0.88 * prox * prox);
         crest += pw * smoothstep(0.6, 1, prox);
