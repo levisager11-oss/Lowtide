@@ -118,7 +118,10 @@ export function seaGeometry(beach: BeachId, coarse: boolean): THREE.BufferGeomet
   const xr = [0, ...grow(0, near, 0.22 * k, 1.0), ...grow(near, 3000, 0.22 * k * 1.5, coarse ? 1.13 : 1.07)];
   const xs = [...xr.slice(1).map((x) => -x).reverse(), ...xr];
   const z0 = HALF - 7;
-  const zs = [z0, ...grow(z0, HALF + 4, 0.14 * k, 1.0), ...grow(HALF + 4, HALF + 3000, 0.14 * k * 1.3, coarse ? 1.11 : 1.055)];
+  // Up the beach too, in coarse rows: a high tide stands as a thin sheet on the flat berm beside and
+  // behind the plot and has to end where the ground rises, not where the grid does.
+  const zBack = HALF - 30;
+  const zs = [zBack, ...grow(zBack, z0, 0.6 * k, 1.0), ...grow(z0, HALF + 4, 0.14 * k, 1.0), ...grow(HALF + 4, HALF + 3000, 0.14 * k * 1.3, coarse ? 1.11 : 1.055)];
   const nx = xs.length, nz = zs.length;
   const pos = new Float32Array(nx * nz * 3);
   const bed = new Float32Array(nx * nz);
