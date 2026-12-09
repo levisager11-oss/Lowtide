@@ -1,6 +1,6 @@
 // Shared helpers for the simulation tests.
 import { createBus } from "../../src/core/bus";
-import { CELL, N } from "../../src/core/constants";
+import { CELL, CELLS, N } from "../../src/core/constants";
 import type { BrushOp, Events, Sim } from "../../src/core/contracts";
 import type { BeachId } from "../../src/core/catalog";
 import { createSim } from "../../src/sim";
@@ -35,7 +35,7 @@ export function run(sim: Sim, seconds: number): void {
 /** All sand on the plot (m³): the ground above the bed plus sand the water is carrying. */
 export function sandVolume(W: World): number {
   let v = 0;
-  for (let k = 0; k < N * N; k++) v += W.ground[k] - W.bed[k];
+  for (let k = 0; k < CELLS; k++) v += W.ground[k] - W.bed[k];
   // Carried sand is kept per water cell (four sand cells).
   for (let k = 0; k < W.sed.length; k++) v += 4 * W.sed[k];
   return v * CELL * CELL;

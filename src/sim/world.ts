@@ -2,7 +2,7 @@
 // to where something is happening. The other files in src/sim are functions over a World.
 import type { Bus } from "../core/bus";
 import type { BeachId } from "../core/catalog";
-import { CELL, DIG_DEPTH, EDGE_FADE, HALF, LOW_TIDE, N, cellX, cellZ, clamp, smoothstep } from "../core/constants";
+import { CELL, CELLS, DIG_DEPTH, EDGE_FADE, LOW_TIDE, N, NZ, Z_MAX, cellX, cellZ, clamp, smoothstep } from "../core/constants";
 import { beachProfile } from "../core/beachProfile";
 import { hash2, rng } from "../core/noise";
 import type { Events, SimFields, WaveFront } from "../core/contracts";
@@ -13,14 +13,17 @@ import {
 import type { SimThing } from "./things";
 import type { History } from "./history";
 
-export const NN = N * N;
-/** Water cells per side: the water grid has two sand cells a side. */
+/** Sand cells of the plot (N columns by NZ rows). */
+export const NN = CELLS;
+/** Water cells per row (columns): the water grid has two sand cells a side. */
 export const WM = N >> 1;
-export const WNN = WM * WM;
+/** Water rows (from the land out to the sea edge). */
+export const WMZ = NZ >> 1;
+export const WNN = WM * WMZ;
 /** Faces between water columns: (WM + 1) per row. */
-export const WNU = (WM + 1) * WM;
-/** Faces between water rows: WM per row, WM + 1 rows of faces. */
-export const WNW = WM * (WM + 1);
+export const WNU = (WM + 1) * WMZ;
+/** Faces between water rows: WM per row, WMZ + 1 rows of faces. */
+export const WNW = WM * (WMZ + 1);
 /** Moisture and packing steps of the angle-of-repose table. */
 export const REPOSE_MQ = 64;
 export const REPOSE_PQ = 16;
@@ -61,10 +64,10 @@ export class World {
   readonly solid = new Uint8Array(NN);
   /** Fixed random factor per cell on the angle of repose. */
   readonly jitter = new Float32Array(NN);
-  /** Ground just beyond the seaward edge (outside the plot), per column. */
+  /** Ground just beyond the seaward edge of the simulated water (the open sea there), per column. */
   readonly seaGround = new Float32Array(N);
 
-  // ---- Water solver: its own grid of WM × WM cells, two sand cells a side (see water.ts) ----
+  // ---- Water solver: its own grid of WM × WMZ cells, two sand cells a side (see water.ts) ----
   /** Water per water cell: its volume over the cell's area (m). */
   readonly hv = new Float32Array(WNN);
   /** Water surface height of each water cell (m), from hv and the sand under it. */
@@ -95,15 +98,29 @@ export class World {
   readonly foamC = new Float32Array(WNN);
   /** Per sand column: wave height arriving at the seaward edge this step. */
   readonly edgeEta = new Float32Array(N);
+  /**
+   * The last water row the solver works on: the seaward edge of the simulated water, where the
+   * sea's waves come in. It stays at the low-tide line (WM - 1, as on the plot before it reached
+   * into the sea) until players move sand out under the water, and then moves out beyond what they
+   * did (see edgeStep in water.ts). Beyond it lies still water over sand nobody touched, which
+   * costs nothing to keep.
+   */
+  edgeRow = WM - 1;
+  /** Seconds the edge has wanted to move out while a wave was coming in at it. */
+  edgeWait = 0;
+  /** Steps until the next look at the sea part for sand that players moved. */
+  edgeScan = 0;
+  /** The sea level the still water beyond the edge was last drawn at. */
+  stripLevel = NaN;
   /** Water rows the solver works on: water columns lo..hi (inclusive); lo > hi means none. */
-  readonly rowLo = new Int32Array(WM);
-  readonly rowHi = new Int32Array(WM);
+  readonly rowLo = new Int32Array(WMZ);
+  readonly rowHi = new Int32Array(WMZ);
   /** Wet extent per water row found by the last step. */
-  readonly wetLo = new Int32Array(WM);
-  readonly wetHi = new Int32Array(WM);
+  readonly wetLo = new Int32Array(WMZ);
+  readonly wetHi = new Int32Array(WMZ);
   /** The sand-grid fields were last drawn for these water rows (lo > hi: none). */
-  readonly drawnLo = new Int32Array(WM);
-  readonly drawnHi = new Int32Array(WM);
+  readonly drawnLo = new Int32Array(WMZ);
+  readonly drawnHi = new Int32Array(WMZ);
   /** The ranges must be rebuilt from the water (something outside the solver changed it). */
   waterDirty = true;
   /** False while the water is still: the solver rests. */
@@ -162,7 +179,7 @@ export class World {
   soilRow = 0;
   /** Changed cells since the renderer last asked. */
   dirtyI0 = N;
-  dirtyJ0 = N;
+  dirtyJ0 = NZ;
   dirtyI1 = -1;
   dirtyJ1 = -1;
   /** While > 0, events are not sent (settle()). */
@@ -180,9 +197,9 @@ export class World {
       base: this.base, bed: this.bed, ground: this.ground, moist: this.moist, pack: this.pack,
       water: this.water, vx: this.vx, vz: this.vz, foam: this.foam, silt: this.silt,
     };
-    for (let j = 0; j < N; j++) {
+    for (let j = 0; j < NZ; j++) {
       for (let i = 0; i < N; i++) {
-        const d = Math.min(i, j, N - 1 - i, N - 1 - j);
+        const d = Math.min(i, j, N - 1 - i, NZ - 1 - j);
         this.fade[j * N + i] = d <= 0 ? 0 : smoothstep(0, EDGE_FADE, d);
         this.jitter[j * N + i] = 1 + REPOSE_JITTER * (hash2(i, j, 777) * 2 - 1);
       }
@@ -206,7 +223,8 @@ export class World {
       this.ground[k] = this.base[k];
       this.pack[k] = 0.15;
     }
-    for (let i = 0; i < N; i++) this.seaGround[i] = beachProfile(beach, cellX(i), HALF + CELL * 0.5);
+    this.setEdgeRow(WM - 1);
+    this.edgeScan = 0;
     this.level = this.target = this.table = LOW_TIDE;
     this.rate = 0.02;
     this.swell = 0;
@@ -230,7 +248,7 @@ export class World {
     this.sinceEdit = 99;
     this.initMoisture();
     this.fillSea();
-    this.markDirty(0, 0, N - 1, N - 1);
+    this.markDirty(0, 0, N - 1, NZ - 1);
   }
 
   /** Moisture the untouched beach starts with: damp near the water table, dry on the berm. */
@@ -251,7 +269,7 @@ export class World {
       const d = lvl - this.ground[k];
       this.water[k] = d > 0 && !this.solid[k] ? d : 0;
     }
-    for (let J = 0; J < WM; J++) {
+    for (let J = 0; J < WMZ; J++) {
       for (let I = 0; I < WM; I++) {
         const k = 2 * J * N + 2 * I;
         this.hv[J * WM + I] = 0.25 * (this.water[k] + this.water[k + 1] + this.water[k + N] + this.water[k + N + 1]);
@@ -327,7 +345,7 @@ export class World {
     if (i0 < this.dirtyI0) this.dirtyI0 = i0 < 0 ? 0 : i0;
     if (j0 < this.dirtyJ0) this.dirtyJ0 = j0 < 0 ? 0 : j0;
     if (i1 > this.dirtyI1) this.dirtyI1 = i1 >= N ? N - 1 : i1;
-    if (j1 > this.dirtyJ1) this.dirtyJ1 = j1 >= N ? N - 1 : j1;
+    if (j1 > this.dirtyJ1) this.dirtyJ1 = j1 >= NZ ? NZ - 1 : j1;
   }
 
   markDirtyCell(k: number): void {
@@ -348,8 +366,23 @@ export class World {
   /** Put every cell of a rectangle (plus a margin) on the slide list. */
   activateRect(i0: number, j0: number, i1: number, j1: number): void {
     i0 = Math.max(1, i0 - 1); j0 = Math.max(1, j0 - 1);
-    i1 = Math.min(N - 2, i1 + 1); j1 = Math.min(N - 2, j1 + 1);
+    i1 = Math.min(N - 2, i1 + 1); j1 = Math.min(NZ - 2, j1 + 1);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) this.activate(j * N + i);
+  }
+
+  /** Put the seaward edge of the simulated water after water row J (see edgeRow). */
+  setEdgeRow(J: number): void {
+    this.edgeRow = J;
+    const j = 2 * J + 2;
+    for (let i = 0; i < N; i++) this.seaGround[i] = j < NZ ? this.base[j * N + i] : beachProfile(this.beach, cellX(i), Z_MAX + CELL * 0.5);
+    this.edgeWait = 0;
+    this.stripLevel = NaN;
+    this.wakeWater();
+  }
+
+  /** World z of the seaward edge of the simulated water. */
+  get edgeZ(): number {
+    return cellZ(2 * this.edgeRow + 1) + CELL * 0.5;
   }
 
   wakeWater(): void {
@@ -361,7 +394,7 @@ export class World {
 
 /** The untouched beach for every cell. */
 export function computeBase(beach: BeachId, out: Float32Array): void {
-  for (let j = 0; j < N; j++) {
+  for (let j = 0; j < NZ; j++) {
     const z = cellZ(j);
     for (let i = 0; i < N; i++) out[j * N + i] = beachProfile(beach, cellX(i), z);
   }

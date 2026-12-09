@@ -1,6 +1,6 @@
 // Water: still water stays still, the sea floods and drains the plot, waves run up and back, moats fill.
 import { describe, expect, it } from "vitest";
-import { N } from "../../src/core/constants";
+import { CELLS, N } from "../../src/core/constants";
 import { badNumber, cellAt, op, rig, run } from "./helpers";
 
 /** The z (on x = 0) where the untouched beach is at this height. */
@@ -11,7 +11,7 @@ function zAtHeight(r: ReturnType<typeof rig>, y: number): number {
 
 function waterVolume(r: ReturnType<typeof rig>): number {
   let v = 0;
-  for (let k = 0; k < N * N; k++) v += r.W.water[k];
+  for (let k = 0; k < CELLS; k++) v += r.W.water[k];
   return v;
 }
 
@@ -24,7 +24,7 @@ describe("water", { timeout: 120_000 }, () => {
     const vol = waterVolume(r);
     run(r.sim, 20);
     let moved = 0;
-    for (let k = 0; k < N * N; k++) moved = Math.max(moved, Math.abs(r.W.ground[k] - ground[k]));
+    for (let k = 0; k < CELLS; k++) moved = Math.max(moved, Math.abs(r.W.ground[k] - ground[k]));
     expect(moved).toBeLessThan(0.002);
     expect(r.W.maxSpeed).toBeLessThan(0.15);
     expect(Math.abs(waterVolume(r) - vol) / vol).toBeLessThan(0.02);

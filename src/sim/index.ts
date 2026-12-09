@@ -14,7 +14,7 @@
 //   params.ts   tunable constants; beaches.ts the five beaches' differences
 import type { Bus } from "../core/bus";
 import { BEACHES, type BeachId, type MoldId } from "../core/catalog";
-import { N } from "../core/constants";
+import { N, NZ } from "../core/constants";
 import type { BrushOp, DirtyRect, MoldShape, SeaState, Sim, StampOp, ThingSpec } from "../core/contracts";
 import { applyBrush } from "./brushes";
 import { History } from "./history";
@@ -23,9 +23,9 @@ import { MAX_SUBSTEPS, SIM_DT, SPLASH_GAP, SPLASH_MIN } from "./params";
 import { groundAtW, measureAroundW, measureW, raycastW, waterAtW } from "./queries";
 import { flushCollapses, processCollapses, repairFields, slumpStep, soilPass } from "./sand";
 import { decodeWorld, saveWorld } from "./save";
-import { seaStep, sendWave, setSea } from "./sea";
+import { crossTime, seaStep, sendWave, setSea } from "./sea";
 import { addThing, moveThing, rebuildSolid, removeThing, thingsStep } from "./things";
-import { freezeWater, waterStep } from "./water";
+import { edgeStep, freezeWater, wantedEdge, waterStep } from "./water";
 import { NN, World } from "./world";
 
 export function createSim(bus: Bus): Sim {
@@ -40,6 +40,8 @@ export function createSim(bus: Bus): Sim {
     get target() { return W.target; },
     get swell() { return W.swell; },
     get fronts() { return W.fronts; },
+    get toBeach() { return crossTime(W); },
+    get edge() { return W.edgeZ; },
   };
 
   /** One fixed internal step. */
@@ -48,6 +50,7 @@ export function createSim(bus: Bus): Sim {
     W.sinceEdit += dt;
     seaStep(W, dt);
     if (W.solidDirty) rebuildSolid(W);
+    edgeStep(W, dt);
     if (W.waterAwake) {
       waterStep(W, dt);
       // Rest once everything is still: no waves coming, the tide not moving, nobody digging.
@@ -149,9 +152,9 @@ export function createSim(bus: Bus): Sim {
       if (W.dirtyI1 < W.dirtyI0 || W.dirtyJ1 < W.dirtyJ0) return null;
       const r: DirtyRect = {
         i0: Math.max(0, W.dirtyI0), j0: Math.max(0, W.dirtyJ0),
-        i1: Math.min(N - 1, W.dirtyI1), j1: Math.min(N - 1, W.dirtyJ1),
+        i1: Math.min(N - 1, W.dirtyI1), j1: Math.min(NZ - 1, W.dirtyJ1),
       };
-      W.dirtyI0 = N; W.dirtyJ0 = N; W.dirtyI1 = -1; W.dirtyJ1 = -1;
+      W.dirtyI0 = N; W.dirtyJ0 = NZ; W.dirtyI1 = -1; W.dirtyJ1 = -1;
       return r;
     },
 
@@ -161,8 +164,10 @@ export function createSim(bus: Bus): Sim {
       const got = decodeWorld(data); // throws before anything changes
       W.resetBeach(got.beach);
       W.ground.set(got.ground);
-      W.moist.set(got.moist);
-      W.pack.set(got.pack);
+      // Rows the save didn't hold (an older, shorter plot) keep the fresh beach's moisture and packing.
+      const cells = got.rows * N;
+      W.moist.set(got.moist.subarray(0, cells));
+      W.pack.set(got.pack.subarray(0, cells));
       for (let k = 0; k < NN; k++) {
         W.reposeKey[k] = W.reposeIndex(k);
         W.moistSeen[k] = (W.moist[k] * 31.99) | 0;
@@ -171,8 +176,9 @@ export function createSim(bus: Bus): Sim {
       W.nextThingId = got.things.reduce((m, t) => Math.max(m, t.id), 0) + 1;
       W.solidDirty = true;
       W.history.clear();
+      W.setEdgeRow(wantedEdge(W));
       W.fillSea();
-      W.markDirty(0, 0, N - 1, N - 1);
+      W.markDirty(0, 0, N - 1, NZ - 1);
       acc = 0;
     },
   };

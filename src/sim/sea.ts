@@ -1,11 +1,13 @@
 // The sea: its level (the tide), the water table under the beach, waves rolling in from far out,
-// and the background swell. A wave is a front outside the plot until it reaches the seaward edge;
-// from then on it is a pulse of water height at the edge that the water solver lets in.
-import { HALF, LOW_TIDE, N, WAVE_RUNUP, clamp } from "../core/constants";
+// and the background swell. A wave is a front out at sea until it reaches the seaward edge of the
+// simulated water (W.edgeZ: the low-tide line, z = HALF, until players build out under the sea;
+// at most the plot's seaward edge, Z_MAX); from then on it is a pulse of water height at that edge
+// that the water solver lets in, and the water carries it onto the beach.
+import { CELL, LOW_TIDE, N, WAVE_RUNUP, Z_MAX, clamp, lerp, smoothstep } from "../core/constants";
 import { noise2 } from "../core/noise";
 import type { SeaDrive } from "../core/contracts";
-import type { Pulse, World } from "./world";
-import { SWELL_POWER, TABLE_LAG_DOWN, TABLE_LAG_UP, WAVE_HEIGHT, WAVE_RISE, WAVE_SKEW, WAVE_UNEVEN } from "./params";
+import { WM, WMZ, type Pulse, type World } from "./world";
+import { GRAVITY, H_CAP, SWELL_POWER, TABLE_LAG_DOWN, TABLE_LAG_UP, WAVE_ENTRY_FROM, WAVE_ENTRY_GAIN, WAVE_ENTRY_GAIN_HIGH, WAVE_ENTRY_HIGH, WAVE_HEIGHT, WAVE_RISE, WAVE_SKEW, WAVE_UNEVEN } from "./params";
 
 /** Highest and lowest still-water level the sea accepts (m). */
 const LEVEL_MIN = LOW_TIDE - 0.08;
@@ -27,7 +29,45 @@ export function sendWave(W: World, power: number): void {
   if (!Number.isFinite(power)) return;
   const p = clamp(power, 0, 1.5);
   if (p <= 0) return;
-  W.fronts.push({ z: HALF + WAVE_RUNUP, power: p, speed: W.bp.waveSpeed + 0.9 * p });
+  // A wave appears WAVE_RUNUP beyond the plot and reaches the beach (the low-tide line, z = HALF)
+  // as long after it was sent as it always did (WAVE_RUNUP at its speed far out). Where the water
+  // carries it over the plot's sea part first, that takes a while, so the front rolls in to the
+  // edge of the simulated water that much faster.
+  const far = W.bp.waveSpeed + 0.9 * p;
+  const travel = Math.max(WAVE_RUNUP / far - crossTime(W), WAVE_RUNUP / FRONT_MAX);
+  W.fronts.push({ z: Z_MAX + WAVE_RUNUP, power: p, speed: (Z_MAX + WAVE_RUNUP - W.edgeZ) / travel });
+}
+
+/**
+ * How much higher a wave of this power enters at the edge of the simulated water (see
+ * WAVE_ENTRY_GAIN): in full at the plot's seaward edge, not at all at the low-tide line.
+ */
+function entryGain(W: World, power: number): number {
+  const g = lerp(WAVE_ENTRY_GAIN, WAVE_ENTRY_GAIN_HIGH, smoothstep(LOW_TIDE, LOW_TIDE + WAVE_ENTRY_HIGH, W.level));
+  const out = (W.edgeRow - (WM - 1)) / (WMZ - WM);
+  return 1 + out * g * Math.max(0, power - WAVE_ENTRY_FROM);
+}
+
+/** Fastest a front rolls in (m/s). */
+const FRONT_MAX = 14;
+/** The wave's run over the sea part is a little faster than small waves would be (it is high). */
+const CROSS_SPEEDUP = 1;
+
+/**
+ * Seconds a wave takes from the edge of the simulated water to the beach part of the plot
+ * (z = HALF) at the sea level now: the water carries it at sqrt(g × depth) (no deeper than the
+ * solver lets water act). 0 while the edge is at the low-tide line.
+ */
+export function crossTime(W: World): number {
+  let t = 0;
+  const lvl = W.level;
+  for (let j = N, end = 2 * W.edgeRow + 2; j < end; j++) {
+    const row = j * N;
+    const g = 0.25 * (W.base[row + (N >> 2)] + W.base[row + (N >> 1)] + W.base[row + (N >> 1) + (N >> 2)] + W.base[row + (N >> 1) + 9]);
+    const d = clamp(lvl - g, 0.02, H_CAP);
+    t += CELL / Math.sqrt(GRAVITY * d);
+  }
+  return t / CROSS_SPEEDUP;
 }
 
 /** Advance the sea by dt: tide, water table, fronts, swell, and the wave height along the edge. */
@@ -57,11 +97,11 @@ export function seaStep(W: World, dt: number): void {
   for (let f = W.fronts.length - 1; f >= 0; f--) {
     const fr = W.fronts[f];
     fr.z -= fr.speed * dt;
-    if (fr.z <= HALF) {
+    if (fr.z <= W.edgeZ) {
       W.fronts.splice(f, 1);
       W.pulses.push({
         t0: W.time,
-        height: fr.power * WAVE_HEIGHT * W.bp.waveHeight,
+        height: fr.power * WAVE_HEIGHT * W.bp.waveHeight * entryGain(W, fr.power),
         duration: W.bp.waveDuration * (0.85 + 0.25 * Math.min(fr.power, 1.5)),
         power: fr.power,
         seed: (W.random() * 1000) | 0,

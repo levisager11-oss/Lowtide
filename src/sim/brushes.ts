@@ -3,7 +3,7 @@
 // MAX_HEIGHT, and sand is only ever moved between the beach and the bucket: what a brush takes is
 // reported as `taken`, what it puts down as `placed`, and the beach's volume changes by exactly
 // placed - taken.
-import { CELL, CELL_AREA, MAX_HEIGHT, N, cellX, cellZ, clamp, colOf, rowOf, smoothstep } from "../core/constants";
+import { CELL, CELL_AREA, MAX_HEIGHT, N, NZ, cellX, cellZ, clamp, colOf, rowOf, smoothstep } from "../core/constants";
 import type { BrushOp, BrushResult } from "../core/contracts";
 import type { World } from "./world";
 import { CAPILLARY_HEIGHT, SLIDE_LAYER } from "./params";
@@ -57,7 +57,7 @@ function rectAround(x: number, z: number, r: number): Rect {
     i0: Math.max(1, Math.floor(colOf(x - r) - 0.5)),
     j0: Math.max(1, Math.floor(rowOf(z - r) - 0.5)),
     i1: Math.min(N - 2, Math.ceil(colOf(x + r) - 0.5)),
-    j1: Math.min(N - 2, Math.ceil(rowOf(z + r) - 0.5)),
+    j1: Math.min(NZ - 2, Math.ceil(rowOf(z + r) - 0.5)),
   };
 }
 
@@ -311,7 +311,7 @@ function smooth(b: Ctx): BrushResult {
 function level(b: Ctx): BrushResult {
   const W = b.W;
   const rc = rectAround(b.x, b.z, b.r);
-  const ci = clamp(Math.floor(colOf(b.x)), 0, N - 1), cj = clamp(Math.floor(rowOf(b.z)), 0, N - 1);
+  const ci = clamp(Math.floor(colOf(b.x)), 0, N - 1), cj = clamp(Math.floor(rowOf(b.z)), 0, NZ - 1);
   const Y = b.levelY !== undefined && Number.isFinite(b.levelY) ? clamp(b.levelY, -2, MAX_HEIGHT) : W.ground[cj * N + ci];
   begin(b, rc);
   const k0 = Math.min(1, LEVEL_RATE * b.s * b.dt);

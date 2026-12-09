@@ -1,8 +1,10 @@
 // Long, rough runs on every beach: never a NaN, never sand lost or made, every mold presses.
 import { describe, expect, it } from "vitest";
 import { BEACHES, BRUSHES, MOLDS } from "../../src/core/catalog";
-import { CELL, MAX_HEIGHT, N } from "../../src/core/constants";
+import { CELL, MAX_HEIGHT, CELLS, N, NZ, Z_MAX } from "../../src/core/constants";
 import { getMoldShape } from "../../src/sim";
+import { H_CAP, SIM_DT, U_MAX, WATER_CELL } from "../../src/sim/params";
+import { WMZ } from "../../src/sim/world";
 import { pieceVolume } from "../../src/sim/things";
 import { badNumber, op, rig, run, sandVolume } from "./helpers";
 
@@ -41,9 +43,46 @@ describe("stability", { timeout: 600_000 }, () => {
       const crumbled = (r.events["sim:thing"] ?? []).filter((e) => e.what === "crumbled").reduce((v, e) => v + pieceVolume(e.kind, 1), 0);
       expect(Math.abs(v1 - v0 - stamped - crumbled), beach).toBeLessThan(0.08);
       let hi = -Infinity;
-      for (let k = 0; k < N * N; k++) { hi = Math.max(hi, r.W.ground[k]); expect(r.W.water[k] >= 0).toBe(true); }
+      for (let k = 0; k < CELLS; k++) { hi = Math.max(hi, r.W.ground[k]); expect(r.W.water[k] >= 0).toBe(true); }
       expect(hi).toBeLessThanOrEqual(MAX_HEIGHT + 1e-6);
     }
+  });
+
+  it("the deep water at the seaward edge stays stable at the highest sea level, under the biggest waves", () => {
+    // The explicit solver is stable while a ripple moves less than a water cell per step in each
+    // direction: (speed + sqrt(g × depth)) × dt / cell under about 0.7. Depth there is capped at
+    // H_CAP and speed at U_MAX (and lower in deep water), which keeps it at about 0.5.
+    expect(Math.sqrt(9.81 * H_CAP) * SIM_DT / WATER_CELL).toBeLessThanOrEqual(0.5 + 1e-9);
+    expect(U_MAX * SIM_DT / WATER_CELL).toBeLessThan(1);
+    const r = rig();
+    // Sand moved at the plot's seaward edge: the water is simulated all the way out.
+    r.sim.brush(op("pour", 0, Z_MAX - 0.4, { radius: 0.2, dt: 0.1 }));
+    // The highest level the sea accepts (above the game's 1.05 m high water): two metres over the edge's bed.
+    r.sim.setSea({ level: 1.2, rate: 0.2, swell: 1, period: 3 });
+    run(r.sim, 12);
+    expect(r.W.edgeRow).toBe(WMZ - 1);
+    expect(r.sim.sea.level).toBe(1.2);
+    expect(r.sim.waterAt(0, Z_MAX - 0.05)).toBeGreaterThan(1.9);
+    let fastest = 0, highest = 0;
+    for (let w = 0; w < 10; w++) {
+      r.sim.sendWave(1.5);
+      for (let s = 0; s < 60 * 3; s++) {
+        r.sim.step(1 / 60);
+        fastest = Math.max(fastest, r.W.maxSpeed);
+        for (let i = 0; i < N; i += 8) highest = Math.max(highest, r.W.ground[(NZ - 1) * N + i] + r.W.water[(NZ - 1) * N + i], r.W.ground[(NZ >> 1) * N + i] + r.W.water[(NZ >> 1) * N + i]);
+      }
+      expect(badNumber(r.sim, r.W)).toBeNull();
+    }
+    expect(fastest).toBeLessThanOrEqual(U_MAX + 1e-6);
+    // Waves stay waves: nothing piles up far over the sea.
+    expect(highest).toBeLessThan(1.2 + 0.6);
+    // Calm again, the water settles back flat at the sea level, everywhere.
+    r.sim.setSea({ swell: 0 });
+    run(r.sim, 40);
+    let worst = 0;
+    for (let k = 0; k < CELLS; k++) if (r.W.water[k] > 0.01) worst = Math.max(worst, Math.abs(r.W.ground[k] + r.W.water[k] - 1.2));
+    expect(worst).toBeLessThan(0.02);
+    expect(r.W.maxSpeed).toBeLessThan(0.05);
   });
 
   it("odd inputs are refused or clamped, never break the sim", () => {
