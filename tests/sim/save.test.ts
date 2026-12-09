@@ -1,9 +1,9 @@
 // Saving and loading: a castle round-trips, stays small, and bad bytes are refused without harm.
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import { MOLDS } from "../../src/core/catalog";
 import { CELLS, N, NZ } from "../../src/core/constants";
 import { op, rig, run } from "./helpers";
+import oldSave from "./fixtures/old-save-v1.json";
 
 /** A busy castle: molds of every kind, walls, a moat, things. */
 function buildCastle(r: ReturnType<typeof rig>): void {
@@ -74,12 +74,12 @@ describe("save and load", { timeout: 120_000 }, () => {
 
   it("loads a save from the game before the plot reached into the sea into the beach rows, with untouched sea bed beyond", () => {
     // Written by the old game (256 x 256 cells, commit 95f8af4), with what that game loaded from it.
-    const old = JSON.parse(readFileSync(new URL("./fixtures/old-save-v1.json", import.meta.url), "utf8")) as {
+    const old = oldSave as {
       save: string; beach: string; groundHash: number; moistHash: number; packHash: number; built: number;
       samples: { k: number; ground: number; moist: number; pack: number }[];
       things: { kind: string; variant: number; state: string; x: number; y: number; z: number }[];
     };
-    const bytes = Uint8Array.from(Buffer.from(old.save, "base64"));
+    const bytes = Uint8Array.from(atob(old.save), (ch) => ch.charCodeAt(0));
     expect(bytes[3]).toBe(1);
     const b = rig();
     b.sim.stamp({ mold: "dome", x: 1, z: 6.5, rot: 0, scale: 1, carried: Infinity }); // something in the new rows to be cleared
