@@ -329,6 +329,8 @@ export interface Input {
 }
 
 const TAP_PX = 7;
+/** How far back the camera stands at least while the sea comes in (m, like PLAY_DIST). */
+const SURGE_DIST = PLAY_DIST * 0.8;
 const TOUCH_COMMIT_MS = 90;
 
 export function createInput(d: InputDeps): Input {
@@ -529,6 +531,12 @@ export function createInput(d: InputDeps): Input {
     if (!["q", "e", "arrowleft", "arrowright", "arrowup", "arrowdown"].includes(k)) return;
     if (down) { if (enabled && rig.mode !== "title") keys.add(k); } else keys.delete(k);
   }
+  // The bell rung: a camera that was brought in close to work steps back to a little nearer than
+  // the play view, so the castle and the water coming at it are both in the picture. It never
+  // moves closer, and the player can zoom in again at once.
+  const offPhase = bus.on("game:phase", (e) => {
+    if (e.phase === "surge" && rig.mode === "play" && rig.tDist < SURGE_DIST) rig.tDist = SURGE_DIST;
+  });
   const kd = (e: KeyboardEvent) => onKey(e, true), ku = (e: KeyboardEvent) => onKey(e, false);
   const ctx = (e: Event) => e.preventDefault();
   const blur = () => keys.clear();
@@ -607,6 +615,7 @@ export function createInput(d: InputDeps): Input {
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
       window.removeEventListener("blur", blur);
+      offPhase();
     },
   };
 }

@@ -73,6 +73,9 @@
   scroll-snap-type: y proximity;
 }
 .rack__scroll::-webkit-scrollbar { display: none; }
+.rack.more-below .rack__scroll { -webkit-mask: linear-gradient(#000 calc(100% - 22px), transparent); mask: linear-gradient(#000 calc(100% - 22px), transparent); }
+.rack.more-above .rack__scroll { -webkit-mask: linear-gradient(transparent, #000 22px); mask: linear-gradient(transparent, #000 22px); }
+.rack.more-above.more-below .rack__scroll { -webkit-mask: linear-gradient(transparent, #000 22px calc(100% - 22px), transparent); mask: linear-gradient(transparent, #000 22px calc(100% - 22px), transparent); }
 .peg {
   position: relative; flex: none;
   width: var(--rack-w); height: 62px;
@@ -95,6 +98,9 @@
 .peg.is-active .peg__tag { --paint: var(--sun); --ink: var(--ink); transform: rotate(-9deg) translateX(-3px); }
 .peg:active .peg__tag { transform: rotate(-4deg) translateY(2px); }
 .peg__key { position: absolute; right: 2px; bottom: 2px; z-index: 3; }
+/* The peg the crab's guide asks for: a slow swing and a warm glow, calm enough to ignore. */
+.peg.is-hint .peg__tag { animation: peg-hint 1.8s ease-in-out infinite; filter: drop-shadow(0 0 3px var(--sun)) drop-shadow(0 0 8px rgba(246, 196, 69, .8)); }
+@keyframes peg-hint { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(9deg); } 45% { transform: rotate(-6deg); } 65% { transform: rotate(3deg); } 80% { transform: rotate(0); } }
 .peg--empty { opacity: 0.6; }
 .peg--empty::after { content: ""; position: absolute; left: calc(50% - 16px); top: 22px; width: 32px; height: 28px; border-radius: 6px; border: 2px dashed rgba(43,28,18,.35); }
 .rack__slip {
@@ -139,7 +145,10 @@
 @keyframes bell-ring { 0% { transform: rotate(0); } 10% { transform: rotate(24deg); } 26% { transform: rotate(-20deg); } 42% { transform: rotate(14deg); } 58% { transform: rotate(-9deg); } 74% { transform: rotate(5deg); } 88% { transform: rotate(-2deg); } 100% { transform: rotate(0); } }
 @keyframes clapper { 0% { transform: rotate(0); } 12% { transform: rotate(-30deg); } 28% { transform: rotate(26deg); } 44% { transform: rotate(-16deg); } 62% { transform: rotate(9deg); } 100% { transform: rotate(0); } }
 .bell__label { margin-top: -6px; font-family: var(--f-sign); font-weight: 700; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--bone);
-  background: var(--teal); padding: 3px 8px; border-radius: 4px; transform: rotate(-2deg); box-shadow: 0 2px 0 var(--teal-dark); white-space: nowrap; }
+  background: var(--teal); padding: 3px 8px; border-radius: 4px; transform: rotate(-2deg); box-shadow: 0 2px 0 var(--teal-dark);
+  /* Never wider than the bell and a little: a long word breaks onto a second line instead of
+     running off the edge of the screen. */
+  max-width: calc(var(--bell) + 14px); text-align: center; line-height: 1.1; }
 .bell:not(.is-ready) .bell__label { background: var(--wood-dark); box-shadow: 0 2px 0 var(--wood-darker); }
 .bell__key { position: absolute; top: 2px; right: -14px; }
 .bell__hint {
@@ -271,6 +280,10 @@
 .is-left .rack__slip { right: auto; left: calc(100% + 8px); }
 .is-left .hud__corner { left: auto; right: calc(var(--sa-r) + var(--edge)); }
 .is-left .bell__hint { left: auto; right: calc(100% + 6px); }
+/* The bucket sits at the right edge now: its litre tag hangs off its left side instead. */
+.is-left .bucket__tag { left: auto; right: 26%; padding: 4px 18px 3px 8px; transform: rotate(5deg);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%); }
+.is-left .bucket__tag::before { left: auto; right: 7px; }
 .is-left .options { left: calc(var(--sa-l) + var(--edge) + var(--rack-w) + 16px); right: calc(var(--sa-r) + var(--edge) + var(--bucket) + 22px); }
 .is-left .tray { right: auto; left: calc(var(--sa-l) + var(--edge) + var(--rack-w) + 12px); transform-origin: 20% 100%; }
 .is-left .hud__tl { top: calc(var(--sa-t) + var(--edge)); }
@@ -289,9 +302,28 @@
   .is-left .options { right: calc(var(--sa-r) + var(--edge) + var(--bucket) + var(--bell) + 30px); }
   .hud__undo { flex-direction: column; position: absolute; right: calc(100% + 8px); bottom: 0; }
   .is-left .hud__undo { right: auto; left: calc(100% + 8px); }
+  /* Mirrored, the bell keeps the edge and the bucket's tag hangs into the open beach, not onto the bell. */
+  .is-left .hud__corner { flex-direction: row-reverse; }
+  .is-left .bell__hint { left: auto; right: 0; }
   .wave { width: min(36vw, 300px); }
   /* The forecast slate beside the knobs, not under them: the rack hangs there. */
   .hud__tr { flex-direction: row-reverse; align-items: flex-start; }
+}
+
+/* ---------- Narrow phones held upright: the plank for the tool in hand fits between the bucket
+   and the rack instead of covering the bucket's litre tag ---------- */
+@media (max-width: 520px) and (orientation: portrait) {
+  .bucket__tag { left: 10%; }
+  .is-left .bucket__tag { left: auto; right: 10%; }
+  .options { left: calc(var(--sa-l) + var(--edge) + var(--bucket) + 12px); right: calc(var(--sa-r) + var(--edge) + var(--rack-w) + 8px); }
+  .is-left .options { left: calc(var(--sa-l) + var(--edge) + var(--rack-w) + 8px); right: calc(var(--sa-r) + var(--edge) + var(--bucket) + 12px); }
+  .opt { gap: 4px; padding: 4px 7px; }
+  .opt .rope-slider { width: clamp(60px, calc(100vw - 290px), 150px); }
+  .opt__scale .rope-slider { width: clamp(52px, calc(100vw - 316px), 100px); }
+  .opt__pick { width: 46px; height: 46px; }
+  .opt__img { width: 38px; height: 38px; }
+  .opt__rotate, .opt__look { width: 44px; min-width: 44px; min-height: 44px; }
+  .opt__stock { min-width: 24px; font-size: 20px; }
 }
 
 /* ---------- Desktop ---------- */
@@ -301,9 +333,12 @@
   .rack { --plank: 68px; }
   .peg__tag { width: 54px; height: 50px; margin-left: -27px; }
   .peg__tag .icon { width: 34px; height: 34px; }
-  .rack__scroll { max-height: calc(100vh - 250px); }
+  /* Room for the six starting tools on a laptop window of 600 px; the knobs and slate sit above. */
+  .rack__scroll { max-height: calc(100vh - 196px); }
   .hud__undo { flex-direction: column; position: absolute; right: calc(100% + 10px); bottom: 0; }
   .is-left .hud__undo { right: auto; left: calc(100% + 10px); }
+  /* With the rack on the left it reaches up under the crab's note: the note steps aside. */
+  .is-left .note { margin-left: calc(var(--rack-w) + 12px); }
   .score__n { font-size: 28px; }
   .clock__time { font-size: 19px; }
   .goals { width: 320px; }

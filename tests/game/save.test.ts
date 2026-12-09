@@ -148,6 +148,40 @@ describe("free build", () => {
     expect(game.state.free?.timeOfDay).toBeCloseTo(0.8);
   });
 
+  it("waits for a quiet moment before the timed autosave, but not forever", () => {
+    const handlers: Record<string, ((e: unknown) => void)[]> = {};
+    (globalThis as unknown as { addEventListener: unknown }).addEventListener = (n: string, f: (e: unknown) => void) => { (handlers[n] ??= []).push(f); };
+    const fire = (n: string, e: unknown = {}) => { for (const f of handlers[n] ?? []) f(e); };
+    const run = (sec: number, game: { update(dt: number): void }) => { for (let i = 0; i < Math.round(sec * 30); i++) game.update(1 / 30); };
+    try {
+      const s = setup();
+      installToki();
+      const game = createGame({ sim: s.sim, bus: s.bus, renderer: s.renderer });
+      game.act.startFree("dunes");
+      s.storage.removeItem(AUTOSAVE_KEY);
+      // A long stroke: nothing is written while the finger is down.
+      s.bus.emit("input:down", { x: 0, y: 0, z: -2, thing: null });
+      run(20, game);
+      expect(s.storage.getItem(AUTOSAVE_KEY)).toBeNull();
+      s.bus.emit("input:up", {});
+      run(0.5, game);
+      expect(s.storage.getItem(AUTOSAVE_KEY)).toBeNull();
+      run(0.7, game);
+      expect(s.storage.getItem(AUTOSAVE_KEY)).toBeTruthy();
+      // Turning the camera with a held finger counts as busy too, until the upper limit.
+      s.storage.removeItem(AUTOSAVE_KEY);
+      game.act.setTimeOfDay(0.3);
+      fire("pointerdown", { pointerId: 4 });
+      run(40, game);
+      expect(s.storage.getItem(AUTOSAVE_KEY)).toBeNull();
+      run(21, game);
+      expect(s.storage.getItem(AUTOSAVE_KEY)).toBeTruthy();
+      fire("pointerup", { pointerId: 4 });
+    } finally {
+      delete (globalThis as unknown as { addEventListener?: unknown }).addEventListener;
+    }
+  });
+
   it("lets a tide in on request, and endless sand can be turned off", () => {
     const s = setup();
     installToki();

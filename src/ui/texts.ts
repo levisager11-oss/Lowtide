@@ -308,6 +308,7 @@ const T: Record<string, [string, string]> = {
   "ui.note.wipe": ["Tap to wipe it off", "Antippen zum Wegwischen"],
   "ui.photo.hint": ["Tap to bring the hut back", "Antippen, dann kommt die Hütte zurück"],
   "ui.denied.sand": ["Not enough sand", "Zu wenig Sand"],
+  "ui.denied.full": ["Bucket's full", "Eimer ist voll"],
   "ui.denied.edge": ["Too close to the edge", "Zu nah am Rand"],
   "ui.denied.water": ["Not under water", "Nicht unter Wasser"],
   "ui.denied.stock": ["None left", "Keins mehr da"],

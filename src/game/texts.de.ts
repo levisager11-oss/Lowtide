@@ -354,7 +354,7 @@ export const de: Texts = {
 
   // ---- Die Kreidetafel ----
   "score.flagFell": "Die Fahne ist gefallen",
-  "score.standing": "Sand, der noch steht: {litres} l",
+  "score.standing": "Sand, der noch steht: {litres} L",
   "score.tallest": "Höchster Punkt: {cm} cm",
   "score.flagDry": "Die Fahne hat trockene Füsse behalten",
   "score.things": "Behaltene Dinge: {n}",

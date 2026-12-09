@@ -5,7 +5,8 @@ import type { Ctx } from "./ctx";
 import { TIP_SECONDS, TOY_LITRE } from "./tables";
 
 export interface Crab {
-  /** The player did something (a brush kind, "mold", "flag", "bell"); amount: sand moved this stroke (m³). */
+  /** The player did something (a brush kind, "mold", "flag", "bell"); amount: sand moved this stroke
+   *  (m³), or for "pat" the seconds of this frame's patting. */
   did(action: string, amount?: number): void;
   /** Show a tip once, if nothing else is on show and the last tip was a while ago. */
   tip(key: string, vars?: Record<string, string | number>): boolean;
@@ -70,7 +71,8 @@ export function createCrab(ctx: Ctx): Crab {
       if (action === "flag" && state.note?.key === "crab.note.flagFirst") hide();
       if (!guide) return;
       if (action === "pat") {
-        patTime += 1 / 60;
+        // Half a second of patting, whatever the frame rate.
+        patTime += amount;
         if (patTime < 0.5) return;
       }
       const step = GUIDE.find((s) => s.action === action && !seen().includes(s.key));

@@ -170,6 +170,16 @@ export function createTideBoards(ctx: Ctx) {
     put("over", endCard(s.summary));
   };
 
+  // The forecast is only something to read: a finger (or click) on the beach puts it away, and
+  // that same touch goes on to dig, since the beach's input is switched back on before it sees it.
+  window.addEventListener("pointerdown", (e) => {
+    if (shown !== "forecast") return;
+    const target = e.target as Element | null;
+    if (!(target instanceof HTMLCanvasElement) || ctx.root.contains(target)) return;
+    ctx.sound("close");
+    put("none", null);
+  }, { capture: true });
+
   return {
     el,
     covers: () => shown !== "none",
