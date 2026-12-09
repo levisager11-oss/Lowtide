@@ -74,7 +74,7 @@
 /* ---------- Beach picker: postcards ---------- */
 .postcards { display: grid; gap: 22px; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); padding: 6px 4px 10px; max-width: 1100px; margin: 0 auto; }
 .postcard {
-  position: relative;
+  position: relative; container-type: inline-size;
   display: flex; flex-direction: column;
   padding: 9px 9px 0;
   background: #fbf6ea; border-radius: 3px;
@@ -112,9 +112,9 @@
 .postcard__buy { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .postcard__short { font-family: var(--f-hand); font-size: 16px; color: var(--red); }
 .postcard.is-locked .postcard__pic { filter: grayscale(0.85) brightness(0.8) sepia(0.25); }
-.postcard__rope { position: absolute; left: -10px; right: -10px; top: 32%; height: 9px; transform: rotate(-12deg);
+.postcard__rope { position: absolute; left: -10px; right: -10px; top: calc(28.1cqw); height: 9px; transform: rotate(-12deg);
   background: repeating-linear-gradient(-32deg, var(--rope) 0 3px, var(--rope-dark) 3px 4px, var(--rope-light) 4px 6px); border-radius: 4px; box-shadow: 0 3px 3px rgba(0,0,0,.35); }
-.postcard__lock { position: absolute; left: 50%; top: 22%; margin-left: -22px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px;
+.postcard__lock { position: absolute; left: 50%; top: calc(28.1cqw - 18px); margin-left: -22px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px;
   background: radial-gradient(circle at 35% 30%, var(--brass-hi) 0 10%, var(--brass) 35%, var(--brass-dark) 100%); color: var(--ink); box-shadow: 0 4px 4px rgba(0,0,0,.4); transform: rotate(-8deg); }
 .postcard__lock .icon { width: 28px; height: 28px; }
 .postcard__bought { position: absolute; right: 16px; top: 30%; font-size: 26px; z-index: 4; }
