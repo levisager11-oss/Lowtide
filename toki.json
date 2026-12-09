@@ -9,6 +9,9 @@
   "engine": "Three.js",
   "score_order": "high",
   "score_format": "points",
+  "creations": true,
+  "cover_image": "toki/cover.jpg",
+  "screenshots": ["toki/shot-title.jpg", "toki/shot-build.jpg", "toki/shot-tide.jpg", "toki/shot-gallery.jpg"],
   "achievements": [
     {
       "id": "first_mold",
