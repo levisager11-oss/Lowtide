@@ -311,6 +311,29 @@ struct Sand {
   float foam;
 };
 
+// Sand seen through water of a depth: absorbed on the way down and back up, filled with the
+// water's own colour.
+vec3 throughWater(vec3 col, float depth, vec3 L, vec3 V) {
+  float path = depth * (1.0 / max(L.y, 0.3) + 1.0 / max(V.y, 0.25));
+  vec3 T = exp(-uAbsorb * path);
+  vec3 light = uSunColor * max(L.y, 0.1) * 0.35 + uAmbient * 0.75;
+  vec3 tint = waterTint(depth);
+  // The water's own colour fills in what was absorbed: clear, saturated scattering (the look's
+  // scatter colour leaning to the depth's tint), never a milky pale veil over the bed.
+  float fillK = 1.0 - dot(T, vec3(0.3333));
+  vec3 scat = mix(uWaterScatter, tint, 0.35 + 0.4 * smoothstep(0.4, 2.0, depth));
+  return col * T * mix(vec3(1.0), tint * 1.25, smoothstep(0.0, 0.1, depth) * 0.4) + scat * light * fillK * 1.15;
+}
+
+// The bed far under the sea: what is left of it through metres of water needs no grain, glitter
+// or gloss. Soaked sand, the sun and the sky, the water above.
+vec3 shadeDeepSand(vec3 pos, vec3 N, float depth) {
+  vec3 V = normalize(cameraPosition - pos);
+  float diff = clamp((dot(N, uSunDir) + 0.12) / 1.12, 0.0, 1.0);
+  vec3 col = uSandWet * (uSunColor * diff + uAmbient * (0.55 + 0.45 * (N.y * 0.5 + 0.5)));
+  return applyFog(throughWater(col, depth, uSunDir, V), pos);
+}
+
 vec3 shadeSand(Sand s) {
   vec3 pos = s.pos;
   vec3 V = normalize(cameraPosition - pos);
@@ -463,17 +486,7 @@ vec3 shadeSand(Sand s) {
   col += uSunColor * uGlitterTint * gl * 6.0;
 
   // ---- Under water: absorbed on the way down and back up, filled with the water's own colour.
-  if (s.depth > 0.0) {
-    float path = s.depth * (1.0 / max(L.y, 0.3) + 1.0 / max(V.y, 0.25));
-    vec3 T = exp(-uAbsorb * path);
-    vec3 light = uSunColor * max(L.y, 0.1) * 0.35 + uAmbient * 0.75;
-    vec3 tint = waterTint(s.depth);
-    // The water's own colour fills in what was absorbed: clear, saturated scattering (the look's
-    // scatter colour leaning to the depth's tint), never a milky pale veil over the bed.
-    float fillK = 1.0 - dot(T, vec3(0.3333));
-    vec3 scat = mix(uWaterScatter, tint, 0.35 + 0.4 * smoothstep(0.4, 2.0, s.depth));
-    col = col * T * mix(vec3(1.0), tint * 1.25, smoothstep(0.0, 0.1, s.depth) * 0.4) + scat * light * fillK * 1.15;
-  }
+  if (s.depth > 0.0) col = throughWater(col, s.depth, L, V);
 
   // ---- Foam left on the sand the water just ran off, and the night sea's blue glow.
   float foamOnSand = s.foam * (1.0 - smoothstep(0.004, 0.03, s.depth));
@@ -740,37 +753,47 @@ varying float vSeaFoam;
 varying float vEdge;
 void main() {
   vec3 p = vWorld;
-  float dOut = length(max(abs(p.xz) - PLOT_HALF, 0.0));
-  vec2 uv = clamp((p.xz + PLOT_HALF) / (2.0 * PLOT_HALF), 0.0, 1.0);
-  vec4 sf = texture(uSurface, uv);
-  vec4 sh = texture(uShade, uv);
-  vec3 Nplot = slopeNormal(plotSmooth(p.xz).gb);
-  float near = 1.0 - smoothstep(0.0, 2.5, dOut);    // 1 at the plot's edge
+  // Far under the sea the bed is shaded simply (eased in between 1.2 and 2 m of water).
+  float depth = max(vSeaY - p.y, 0.0);
+  float deepK = smoothstep(1.2, 2.0, depth);
+  vec3 col;
+  if (deepK >= 1.0) {
+    col = shadeDeepSand(p, normalize(vNormal), depth);
+  } else {
+    float dOut = length(max(abs(p.xz) - PLOT_HALF, 0.0));
+    vec2 uv = clamp((p.xz + PLOT_HALF) / (2.0 * PLOT_HALF), 0.0, 1.0);
+    vec4 sf = texture(uSurface, uv);
+    vec4 sh = texture(uShade, uv);
+    vec3 Nplot = slopeNormal(plotSmooth(p.xz).gb);
+    float near = 1.0 - smoothstep(0.0, 2.5, dOut);    // 1 at the plot's edge
 
-  Sand s;
-  s.pos = p;
-  s.Ns = normalize(mix(normalize(vNormal), Nplot, 1.0 - smoothstep(0.0, 0.4, dOut)));
-  // Moisture: soaked below the last wet line of the sea, damp a little above it.
-  float above = p.y - uWetLine;
-  float m = 1.0 - smoothstep(-0.03, 0.3, above);
-  m = max(m, 0.5 * (1.0 - smoothstep(0.25, 0.6, above)));
-  s.moist = mix(m * 0.98, sf.b, near);
-  s.pack = mix(0.0, sf.a, near);
-  float vis = 1.0;
-#if QUALITY > 0
-  // Shadows the castle casts beyond the plot's edge.
-  if (dOut > 0.0 && dOut < 9.0) vis = mix(marchSunOut(p.xz, p.y + 0.004, QUALITY == 2 ? 24 : 16), 1.0, smoothstep(6.0, 9.0, dOut));
-#endif
-  vis = min(vis, mix(1.0, sh.r, 1.0 - smoothstep(0.0, 0.3, dOut)));
-  // (The hut's box stands in for its shadow where the wide shadow map is off: low quality.)
-  s.sunVis = vis * propShadow(p) * mix(hutShadow(p), 1.0, uPropShadowOn2);
-  s.ao = mix(1.0, sh.g, near);
-  s.disturbed = mix(0.0, sh.b, near);
-  s.built = 0.0;
-  s.depth = max(vSeaY - p.y, 0.0);
-  s.vel = vec2(0.0, -0.3) * smoothstep(0.0, 0.3, vSeaFoam);
-  s.foam = clamp(vSeaFoam, 0.0, 1.0) * (1.0 - smoothstep(0.05, 0.4, s.depth));
-  gl_FragColor = vec4(shadeSand(s), 1.0);
+    Sand s;
+    s.pos = p;
+    s.Ns = normalize(mix(normalize(vNormal), Nplot, 1.0 - smoothstep(0.0, 0.4, dOut)));
+    // Moisture: soaked below the last wet line of the sea, damp a little above it.
+    float above = p.y - uWetLine;
+    float m = 1.0 - smoothstep(-0.03, 0.3, above);
+    m = max(m, 0.5 * (1.0 - smoothstep(0.25, 0.6, above)));
+    s.moist = mix(m * 0.98, sf.b, near);
+    s.pack = mix(0.0, sf.a, near);
+    float vis = 1.0;
+  #if QUALITY > 0
+    // Shadows the castle casts beyond the plot's edge.
+    if (dOut > 0.0 && dOut < 9.0) vis = mix(marchSunOut(p.xz, p.y + 0.004, QUALITY == 2 ? 24 : 16), 1.0, smoothstep(6.0, 9.0, dOut));
+  #endif
+    vis = min(vis, mix(1.0, sh.r, 1.0 - smoothstep(0.0, 0.3, dOut)));
+    // (The hut's box stands in for its shadow where the wide shadow map is off: low quality.)
+    s.sunVis = vis * propShadow(p) * mix(hutShadow(p), 1.0, uPropShadowOn2);
+    s.ao = mix(1.0, sh.g, near);
+    s.disturbed = mix(0.0, sh.b, near);
+    s.built = 0.0;
+    s.depth = depth;
+    s.vel = vec2(0.0, -0.3) * smoothstep(0.0, 0.3, vSeaFoam);
+    s.foam = clamp(vSeaFoam, 0.0, 1.0) * (1.0 - smoothstep(0.05, 0.4, s.depth));
+    col = shadeSand(s);
+    if (deepK > 0.0) col = mix(col, shadeDeepSand(p, normalize(vNormal), depth), deepK);
+  }
+  gl_FragColor = vec4(col, 1.0);
   ${TONE}
 }
 `;
