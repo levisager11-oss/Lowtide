@@ -59,6 +59,10 @@ uniform float uSwell;
 uniform vec4 uFronts[8];
 uniform vec4 uLanded[4];
 uniform float uWetLine;
+// World z where the simulated water ends (sim.sea.edge): from PLOT_HALF until someone builds out
+// under the sea, at most PLOT_ZMAX. Beyond it the plot's sand is untouched sea bed and its water is
+// the open sea's (see simOut, inSim).
+uniform float uEdge;
 uniform sampler2D uHeight;   // RG32F: ground, base (nearest; filtered by hand)
 uniform sampler2D uWater;    // RGBA32F: depth, vx, vz, foam (nearest; filtered by hand)
 uniform sampler2D uSmooth;   // RGBA16F: smoothed ground, its slope d/dx, d/dz, ground minus base (linear)
@@ -231,6 +235,13 @@ vec2 plotClampIn(vec2 xz, float m) { return clamp(xz, PLOT_MIN + m, PLOT_MIN + P
 // Plot texture coordinates of a world point in cells (texel centres at cell centres).
 vec2 plotCell(vec2 xz) { return (xz - PLOT_MIN) / PLOT_CELL - 0.5; }
 bool inPlot(vec2 xz) { return all(lessThan(abs(xz - PLOT_MID), PLOT_EXT)); }
+// The part of the plot whose water the sim runs: z from the landward edge out to uEdge. Beyond it
+// the water is drawn as open sea. Its far corner, how far a point lies outside it (m; 0 inside),
+// the nearest point at least m inside it, and whether a point is in it.
+vec2 simMax() { return vec2(PLOT_HALF, uEdge); }
+float simOut(vec2 xz) { return length(max(max(PLOT_MIN - xz, xz - simMax()), 0.0)); }
+vec2 simClampIn(vec2 xz, float m) { return clamp(xz, PLOT_MIN + m, simMax() - m); }
+bool inSim(vec2 xz) { return all(greaterThan(xz, PLOT_MIN)) && all(lessThan(xz, simMax())); }
 
 // Bilinear filtering by hand (float textures aren't filterable everywhere), clamped at the edge.
 vec4 plotSample(sampler2D tex, vec2 xz) {
@@ -331,12 +342,13 @@ float seaOpen(vec2 p, float bed, float swellAmp, inout float foam) {
   return h;
 }
 
-// The sea surface outside the plot, joined to the plot's own water along its edges:
-// the nearest edge cell's water level carries on outwards and fades into the open sea.
+// The sea surface outside the plot's simulated water (beside the plot, and over the plot's sand
+// beyond uEdge), joined to that water along its edges: the nearest edge cell's water level carries
+// on outwards and fades into the open sea.
 float seaSurface(vec2 p, float bed, out float foam, out float plotW) {
   foam = 0.0;
   float open = seaOpen(p, bed, uSwell, foam);
-  vec2 q = plotClampIn(p, 0.5 * PLOT_CELL);
+  vec2 q = simClampIn(p, 0.5 * PLOT_CELL);
   float dist = length(p - q);
   vec4 w = plotSample(uWater, q);
   float g = plotGround(q);
@@ -344,7 +356,7 @@ float seaSurface(vec2 p, float bed, out float foam, out float plotW) {
   // Beside and behind the plot its word carries further: how far up the beach the water has come
   // is the plot's to say, so the sea out there neither runs ahead of it nor lags behind. (By the
   // beach: from where the beach meets the low-tide line on out, the open sea has its say again;
-  // the plot's seaward edge lies beyond that, under the water.)
+  // the simulated water may reach beyond that, under the water, out to uEdge.)
   plotW = exp(-dist / mix(2.2, 7.0, smoothstep(PLOT_HALF, PLOT_HALF - 3.0, p.y)));
   foam = mix(foam, w.a, plotW);
   return mix(open, edgeY, plotW);

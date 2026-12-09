@@ -531,9 +531,12 @@ const TONE = /* glsl */ `
 export const plotVertex = /* glsl */ `
 ${GLOBALS}
 ${PLOT}
+${SEA}
 uniform sampler2D uSurface;
 uniform sampler2D uTiles;   // per tile of TILE_CELLS x TILE_CELLS cells: its mesh step (fine units)
 varying vec3 vWorld;
+varying float vSeaY;      // beyond the simulated water: the open sea's surface above (as the beach's)
+varying float vSeaFoam;
 // The plot's mesh is one fine grid (two vertices per cell) drawn tile by tile, each tile at the step
 // its content needs (terrain.ts, plotdata.ts): built, packed and steep sand at full density on every
 // quality level, untouched sand coarse.
@@ -637,6 +640,13 @@ void main() {
   }
   p.y = h;
   vWorld = p;
+  // Out beyond the simulated water the sand lies under the open sea: its surface and foam, as for
+  // the beach around the plot (only there: the waves cost a little).
+  vSeaY = uSeaLevel; vSeaFoam = 0.0;
+  if (p.z > uEdge - 2.0 * PLOT_CELL) {
+    float pw;
+    vSeaY = seaSurface(p.xz, p.y, vSeaFoam, pw);
+  }
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }
 `;
@@ -650,87 +660,125 @@ ${PLOT}
 ${LIGHTS}
 ${SAND_PARS}
 varying vec3 vWorld;
-void main() {
-  vec4 w = plotSample(uWater, vWorld.xz);
-  // Depth from the level of the wet cells over the smoothed ground: shorelines follow the sand's
-  // real shape instead of the grid.
-  vec2 lv = plotLevel(vWorld.xz);
-  float dS = lv.y > 0.0 ? max(lv.x - vWorld.y, 0.0) * smoothstep(0.0, 0.5, lv.y) : 0.0;
-  float depth = mix(max(w.r, 0.0), dS, step(0.0, lv.y - 1e-4));
-  // Far under a high sea the bed is shaded simply, as the beach's is beyond the plot (eased in
-  // between 1.2 and 2 m of water).
+varying float vSeaY;
+varying float vSeaFoam;
+// The untouched sea bed beyond the simulated water (z > uEdge), shaded as simply as the beach's
+// sea bed beside the plot: wet from the sea, the baked shade (a castle's shadow can reach out
+// here), no plot water above it. Sand moved out here before the edge follows (the sim moves it
+// between waves) is still drawn where it is, with its slope, only a little plainer for a moment.
+vec3 shadeOpenBed(vec3 p) {
+  float depth = max(vSeaY - p.y, 0.0);
   float deepK = smoothstep(1.2, 2.0, depth);
+  vec4 sm = plotSmooth(p.xz);
+  vec3 N = slopeNormal(sm.gb);
+  if (deepK >= 1.0) return shadeDeepSand(p, N, depth);
+  vec2 uv = plotUV(p.xz);
+  vec4 sf = texture(uSurface, uv);
+  vec4 sh = texture(uShade, uv);
+  Sand s;
+  s.pos = p; s.Ns = N;
+  // Moisture: soaked below the last wet line of the sea, damp a little above it (as the beach).
+  float above = p.y - uWetLine;
+  float m = 1.0 - smoothstep(-0.03, 0.3, above);
+  m = max(m, 0.5 * (1.0 - smoothstep(0.25, 0.6, above)));
+  s.moist = max(m * 0.98, sf.b); s.pack = sf.a;
+  s.sunVis = sh.r * propShadow(p);
+  s.ao = sh.g; s.disturbed = sh.b; s.built = sm.a;
+  s.depth = depth;
+  s.vel = vec2(0.0, -0.3) * smoothstep(0.0, 0.3, vSeaFoam);
+  s.foam = clamp(vSeaFoam, 0.0, 1.0) * (1.0 - smoothstep(0.05, 0.4, depth));
+  vec3 col = shadeSand(s);
+  if (deepK > 0.0) col = mix(col, shadeDeepSand(p, N, depth), deepK);
+  return col;
+}
+void main() {
+  // Beyond the simulated water: the open sea bed (eased in over the first 30 cm).
+  float openK = smoothstep(uEdge, uEdge + 0.3, vWorld.z);
+  vec3 colOpen = openK > 0.0 ? shadeOpenBed(vWorld) : vec3(0.0);
   vec3 col;
-  if (deepK >= 1.0) {
-    col = shadeDeepSand(vWorld, slopeNormal(plotSmooth(vWorld.xz).gb), depth);
-  } else {
-    vec2 uv = plotUV(vWorld.xz);
-    // Moisture and packing a little smoother than bilinear (a tent four cells wide), so the edges of
-    // wet and packed sand are round instead of showing the 4 cm cells.
-    // The lookup is nudged by a little noise (under a cell) so the contour does not follow the grid.
-    vec2 so = 1.0 / PLOT_DIM;
-    vec2 wv = (vec2(vnoise2(vWorld.xz * (9.0 / TOY)), vnoise2(vWorld.xz * (9.0 / TOY) + 7.3)) - 0.5) * (1.3 / PLOT_DIM);
-    vec2 uw = uv + wv;
-    vec4 sf = 0.25 * (texture(uSurface, uw + vec2(so.x, so.y)) + texture(uSurface, uw - vec2(so.x, so.y))
-                    + texture(uSurface, uw + vec2(so.x, -so.y)) + texture(uSurface, uw - vec2(so.x, -so.y)));
-    vec4 sm = plotSmooth(vWorld.xz);
-    vec2 sg = sm.gb;
-    // (All of this on every level: built sand looks the same on low as on high.)
-    // Steep molded faces: average the slope over about a cell, so a round tower built of 4 cm cells
-    // shades as one smooth face instead of a row of flutes.
-    if (dot(sg, sg) > 1.5) {
-      float cut = smoothstep(0.3, 0.7, sf.a);
-      float o = PLOT_CELL * mix(0.75, 1.4, cut);
-      vec2 a = plotSmooth(vWorld.xz + vec2(o, 0.0)).gb + plotSmooth(vWorld.xz - vec2(o, 0.0)).gb
-             + plotSmooth(vWorld.xz + vec2(0.0, o)).gb + plotSmooth(vWorld.xz - vec2(0.0, o)).gb;
-      // Cut (packed) faces keep their full steepness: only the direction is averaged.
-      vec2 av = mix(sg, a * 0.25, 0.7);
-      sg = mix(av, normalize(av + 1e-6) * max(length(sg), length(av)), cut);
+  if (openK >= 1.0) col = colOpen;
+  else {
+    vec4 w = plotSample(uWater, vWorld.xz);
+    // Depth from the level of the wet cells over the smoothed ground: shorelines follow the sand's
+    // real shape instead of the grid.
+    vec2 lv = plotLevel(vWorld.xz);
+    float dS = lv.y > 0.0 ? max(lv.x - vWorld.y, 0.0) * smoothstep(0.0, 0.5, lv.y) : 0.0;
+    float depth = mix(max(w.r, 0.0), dS, step(0.0, lv.y - 1e-4));
+    // Far under a high sea the bed is shaded simply, as the beach's is beyond the plot (eased in
+    // between 1.2 and 2 m of water).
+    float deepK = smoothstep(1.2, 2.0, depth);
+    if (deepK >= 1.0) {
+      col = shadeDeepSand(vWorld, slopeNormal(plotSmooth(vWorld.xz).gb), depth);
+    } else {
+      vec2 uv = plotUV(vWorld.xz);
+      // Moisture and packing a little smoother than bilinear (a tent four cells wide), so the edges of
+      // wet and packed sand are round instead of showing the 4 cm cells.
+      // The lookup is nudged by a little noise (under a cell) so the contour does not follow the grid.
+      vec2 so = 1.0 / PLOT_DIM;
+      vec2 wv = (vec2(vnoise2(vWorld.xz * (9.0 / TOY)), vnoise2(vWorld.xz * (9.0 / TOY) + 7.3)) - 0.5) * (1.3 / PLOT_DIM);
+      vec2 uw = uv + wv;
+      vec4 sf = 0.25 * (texture(uSurface, uw + vec2(so.x, so.y)) + texture(uSurface, uw - vec2(so.x, so.y))
+                      + texture(uSurface, uw + vec2(so.x, -so.y)) + texture(uSurface, uw - vec2(so.x, -so.y)));
+      vec4 sm = plotSmooth(vWorld.xz);
+      vec2 sg = sm.gb;
+      // (All of this on every level: built sand looks the same on low as on high.)
+      // Steep molded faces: average the slope over about a cell, so a round tower built of 4 cm cells
+      // shades as one smooth face instead of a row of flutes.
+      if (dot(sg, sg) > 1.5) {
+        float cut = smoothstep(0.3, 0.7, sf.a);
+        float o = PLOT_CELL * mix(0.75, 1.4, cut);
+        vec2 a = plotSmooth(vWorld.xz + vec2(o, 0.0)).gb + plotSmooth(vWorld.xz - vec2(o, 0.0)).gb
+               + plotSmooth(vWorld.xz + vec2(0.0, o)).gb + plotSmooth(vWorld.xz - vec2(0.0, o)).gb;
+        // Cut (packed) faces keep their full steepness: only the direction is averaged.
+        vec2 av = mix(sg, a * 0.25, 0.7);
+        sg = mix(av, normalize(av + 1e-6) * max(length(sg), length(av)), cut);
+      }
+      {
+        // Cut faces: the direction from the smoothed ground (round in plan), the steepness from the
+        // triangle itself (the snapped mesh is upright there), so a face shades evenly from foot to top.
+        vec3 ng = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+        float ny = max(abs(ng.y), 0.05);
+        float cutF = smoothstep(0.3, 0.7, sf.a) * smoothstep(0.75, 0.45, ny);
+        if (cutF > 0.0 && dot(sg, sg) > 1e-6) sg = mix(sg, normalize(sg) * (sqrt(1.0 - ny * ny) / ny), cutF);
+      }
+      vec3 Ns = slopeNormal(sg);
+      // The baked shade, softened with four taps so shadow edges never show the texel grid (wider on
+      // low, whose bake is coarser: a soft shadow, never a blocky one).
+  #if QUALITY == 0
+      vec2 st = vec2(1.0) / vec2(textureSize(uShade, 0));
+  #else
+      vec2 st = vec2(0.6) / vec2(textureSize(uShade, 0));
+  #endif
+      vec4 sh = 0.25 * (texture(uShade, uv + vec2(st.x, st.y)) + texture(uShade, uv - vec2(st.x, st.y))
+                      + texture(uShade, uv + vec2(st.x, -st.y)) + texture(uShade, uv - vec2(st.x, -st.y)));
+      // Upright cut faces stand on a sliver of the baked texture (a few texels, steep in the bake's
+      // shadow and occlusion), which would show as blotches and streaks. Read it just off the face
+      // instead: sun where either its foot or the top beside it is lit (a face turned from the sun is
+      // dark by N.L anyway), occlusion from its foot, opening up towards the top.
+      float faceK = smoothstep(1.5, 4.0, length(sm.gb));
+      float faceWet = 0.0;
+      if (faceK > 0.0) {
+        vec2 nh = -normalize(sm.gb);   // outward, downhill
+        vec2 xf = vWorld.xz + nh * 0.8 * PLOT_CELL, xt = vWorld.xz - nh * 0.8 * PLOT_CELL;
+        vec4 shF = texture(uShade, plotUV(xf));
+        vec4 shT = texture(uShade, plotUV(xt));
+        float hF = plotGroundS(xf), hT = plotGroundS(xt);
+        float fr = clamp((vWorld.y - hF) / max(hT - hF, 1e-3), 0.0, 1.0);
+        vec4 shFace = vec4(max(shF.r, shT.r), mix(shF.g, 1.0, 0.6 * fr), shF.b, shF.a);
+        sh = mix(sh, shFace, faceK);
+        // Water drains down through built sand: a face stays damper near its foot and dries first at
+        // its top (seen while it is fresh, and as a faint darker foot afterwards).
+        faceWet = faceK * (0.05 * (1.0 - smoothstep(0.0, 0.3, vWorld.y - hF)) - 0.03 * fr);
+      }
+      Sand s;
+      s.pos = vWorld; s.Ns = Ns; s.moist = sf.b + faceWet * smoothstep(0.3, 0.7, sf.a); s.pack = sf.a;
+      s.sunVis = sh.r * propShadow(vWorld);
+      s.ao = sh.g; s.disturbed = sh.b; s.built = sm.a;
+      s.depth = depth; s.vel = w.gb; s.foam = w.a;
+      col = shadeSand(s);
+      if (deepK > 0.0) col = mix(col, shadeDeepSand(vWorld, Ns, depth), deepK);
     }
-    {
-      // Cut faces: the direction from the smoothed ground (round in plan), the steepness from the
-      // triangle itself (the snapped mesh is upright there), so a face shades evenly from foot to top.
-      vec3 ng = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
-      float ny = max(abs(ng.y), 0.05);
-      float cutF = smoothstep(0.3, 0.7, sf.a) * smoothstep(0.75, 0.45, ny);
-      if (cutF > 0.0 && dot(sg, sg) > 1e-6) sg = mix(sg, normalize(sg) * (sqrt(1.0 - ny * ny) / ny), cutF);
-    }
-    vec3 Ns = slopeNormal(sg);
-    // The baked shade, softened with four taps so shadow edges never show the texel grid (wider on
-    // low, whose bake is coarser: a soft shadow, never a blocky one).
-#if QUALITY == 0
-    vec2 st = vec2(1.0) / vec2(textureSize(uShade, 0));
-#else
-    vec2 st = vec2(0.6) / vec2(textureSize(uShade, 0));
-#endif
-    vec4 sh = 0.25 * (texture(uShade, uv + vec2(st.x, st.y)) + texture(uShade, uv - vec2(st.x, st.y))
-                    + texture(uShade, uv + vec2(st.x, -st.y)) + texture(uShade, uv - vec2(st.x, -st.y)));
-    // Upright cut faces stand on a sliver of the baked texture (a few texels, steep in the bake's
-    // shadow and occlusion), which would show as blotches and streaks. Read it just off the face
-    // instead: sun where either its foot or the top beside it is lit (a face turned from the sun is
-    // dark by N.L anyway), occlusion from its foot, opening up towards the top.
-    float faceK = smoothstep(1.5, 4.0, length(sm.gb));
-    float faceWet = 0.0;
-    if (faceK > 0.0) {
-      vec2 nh = -normalize(sm.gb);   // outward, downhill
-      vec2 xf = vWorld.xz + nh * 0.8 * PLOT_CELL, xt = vWorld.xz - nh * 0.8 * PLOT_CELL;
-      vec4 shF = texture(uShade, plotUV(xf));
-      vec4 shT = texture(uShade, plotUV(xt));
-      float hF = plotGroundS(xf), hT = plotGroundS(xt);
-      float fr = clamp((vWorld.y - hF) / max(hT - hF, 1e-3), 0.0, 1.0);
-      vec4 shFace = vec4(max(shF.r, shT.r), mix(shF.g, 1.0, 0.6 * fr), shF.b, shF.a);
-      sh = mix(sh, shFace, faceK);
-      // Water drains down through built sand: a face stays damper near its foot and dries first at
-      // its top (seen while it is fresh, and as a faint darker foot afterwards).
-      faceWet = faceK * (0.05 * (1.0 - smoothstep(0.0, 0.3, vWorld.y - hF)) - 0.03 * fr);
-    }
-    Sand s;
-    s.pos = vWorld; s.Ns = Ns; s.moist = sf.b + faceWet * smoothstep(0.3, 0.7, sf.a); s.pack = sf.a;
-    s.sunVis = sh.r * propShadow(vWorld);
-    s.ao = sh.g; s.disturbed = sh.b; s.built = sm.a;
-    s.depth = depth; s.vel = w.gb; s.foam = w.a;
-    col = shadeSand(s);
-    if (deepK > 0.0) col = mix(col, shadeDeepSand(vWorld, Ns, depth), deepK);
+    if (openK > 0.0) col = mix(col, colOpen, openK);
   }
   gl_FragColor = vec4(col, 1.0);
   ${TONE}

@@ -403,6 +403,9 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   function updateSea(dt: number): void {
     const sea = sim.sea;
     u.uSeaLevel.value = sea.level;
+    // Where the simulated water ends: beyond it the plot's water is drawn as open sea.
+    const edge = sea.edge ?? HALF;
+    u.uEdge.value = edge;
     u.uSwell.value = 0.025 + sea.swell * 0.11 + look.chop * 0.03;
     // Follow fronts from frame to frame to give each a stable wobble, and catch the ones that land.
     const now: Tracked[] = [];
@@ -417,10 +420,16 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       if (best >= 0) { used.add(best); now.push({ ...tracked[best], z: f.z, speed: f.speed }); }
       else now.push({ z: f.z, power: f.power, speed: f.speed, phase: Math.random() * 6.28 });
     }
-    // The sim takes a front over at the plot's seaward edge, out in the water. Beside the plot the
-    // sea is still drawn here: the front rolls on there until it reaches the beach (z = HALF), where
-    // it lands and runs up.
-    tracked.forEach((t, i) => { if (!used.has(i) && t.z < Z_MAX + 4) rolling.push({ ...t }); });
+    // The sim takes a front over at the edge of its water (sea.edge). Beside the plot the sea is
+    // still drawn here: the front rolls on there until it reaches the beach (z = HALF), in the
+    // sea.toBeach seconds the sim's water takes for it, then lands and runs up. (With the edge at
+    // HALF it lands at once.)
+    const toBeach = sea.toBeach ?? 0;
+    tracked.forEach((t, i) => {
+      if (used.has(i) || t.z > edge + 4) return;
+      if (edge > HALF + 0.01 && toBeach > 0) rolling.push({ ...t, z: Math.min(t.z, edge), speed: (edge - HALF) / toBeach });
+      else rolling.push({ ...t, z: HALF });
+    });
     for (let i = rolling.length - 1; i >= 0; i--) {
       const r = rolling[i];
       r.z -= r.speed * dt;
