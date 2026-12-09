@@ -53,10 +53,10 @@ export const MALLET_STRENGTH = 1.3; // "upgrade:mallet": pat strength times this
 
 // ---- The bucket ----------------------------------------------------------------------------
 
-/** Bucket size (litres) by upgrade level: none, bucket2, bucket3, bucket4. (The real sim's bucket mold takes ~14 l at scale 1.) */
-export const BUCKET_CAPACITY = [40, 70, 110, 160];
+/** Bucket size (litres) by upgrade level: none, bucket2, bucket3, bucket4. (A bucket tower takes about 21 l at scale 1, the keep about 52 l: even the first bucket holds one.) */
+export const BUCKET_CAPACITY = [60, 100, 160, 240];
 /** Litres the bucket holds at the start of each low tide in tide mode (a head start). */
-export const BUCKET_START = 16;
+export const BUCKET_START = 24;
 /** Moisture of the sand in a fresh bucket. */
 export const BUCKET_START_MOIST = 0.5;
 /** Litres shown in the gauge for endless sand. */

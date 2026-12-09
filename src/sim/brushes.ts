@@ -13,9 +13,9 @@ import { CAPILLARY_HEIGHT, SLIDE_LAYER } from "./params";
 // rises as fast under a brush twice as wide and grooves span whole 4 cm cells.
 
 /** Scoop: metres dug per second at the brush centre. */
-const SCOOP_RATE = 0.32;
+const SCOOP_RATE = 0.45;
 /** Pour: sand poured per second (m³), and how spread the heap is (fraction of the radius) for dry and wet sand. */
-const POUR_RATE = 0.02;
+const POUR_RATE = 0.028;
 const POUR_SPREAD_DRY = 0.38;
 const POUR_SPREAD_WET = 0.34;
 /** Pat: how fast it packs (per second) and how much it flattens (diffusion per second). */
