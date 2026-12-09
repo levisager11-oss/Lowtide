@@ -273,7 +273,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   const tracked: Tracked[] = [];
   const landed: { t0: number; power: number; phase: number }[] = [];
   let runupMem = 0;
-  let perfLast = 0;
+  let perfLast = 0, wasIdle = false;
   // Last step of auto quality: low and still slow drops the pixel ratio to 1.
   let lowDpr = false;
   // The picture's resolution follows what the device manages (pacer.ts).
@@ -571,11 +571,11 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       const visible = v.z > -1 && v.z < 1 && Math.abs(v.x) <= 1.05 && Math.abs(v.y) <= 1.05;
       return { x: (v.x * 0.5 + 0.5) * width, y: (-v.y * 0.5 + 0.5) * height, visible };
     },
-    frame(dt) {
+    frame(dt, idle = false) {
       // The real time the last frame took (dt is capped and may be the game's own clock).
       const nowMs = performance.now();
-      const real = perfLast && !document.hidden ? (nowMs - perfLast) / 1000 : 0;
-      perfLast = nowMs;
+      const real = perfLast && !document.hidden && !idle && !wasIdle ? (nowMs - perfLast) / 1000 : 0;
+      perfLast = nowMs; wasIdle = idle;
       gl.info.reset();
       time += dt;
       frameNo++;

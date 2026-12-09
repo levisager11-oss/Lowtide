@@ -23,11 +23,19 @@ window.addEventListener("resize", () => renderer.resize());
 document.addEventListener("visibilitychange", () => audio.suspend(document.hidden));
 
 let last = performance.now();
+// Behind the pause board nothing happens that needs every frame: drawing a third of them keeps
+// phones cool and batteries full. The time held back is handed on, so the sea moves at its pace.
+let held = 0, heldDt = 0;
 function frame(now: number) {
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
   last = now;
   game.update(dt);
-  renderer.frame(dt);
+  const idle = game.state.paused;
+  heldDt += dt;
+  if (!idle || ++held >= 3) {
+    renderer.frame(Math.min(heldDt, 0.1), idle);
+    held = 0; heldDt = 0;
+  }
   audio.update(dt);
   ui.update(dt);
   requestAnimationFrame(frame);

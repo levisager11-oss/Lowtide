@@ -350,8 +350,8 @@ export interface Renderer {
   shake(amount: number): void;
   /** Where a world point is on the screen (CSS pixels), for labels that float over things. */
   project(x: number, y: number, z: number): { x: number; y: number; visible: boolean };
-  /** Draw one frame. */
-  frame(dt: number): void;
+  /** Draw one frame. `idle`: frames are held back on purpose (see main.ts): their pace says nothing about the device. */
+  frame(dt: number, idle?: boolean): void;
   resize(): void;
   /** A picture of the beach as it looks now, without cursor or interface. With frame, the camera looks at what is
    *  built and comes close enough for it to fill the picture (unless the player is already closer). */
