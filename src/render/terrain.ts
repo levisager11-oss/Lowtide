@@ -161,6 +161,8 @@ export interface Terrain {
   build(beach: BeachId, q: number): void;
   /** Redraw the plot's mesh at the given step per tile (plotdata.ts) if the version moved. */
   setTiles(tiles: Float32Array, version: number): void;
+  /** Where the simulated water ends (sim.sea.edge): the plot's water mesh is drawn only that far. */
+  setEdge(edge: number): void;
   dispose(): void;
 }
 
@@ -193,8 +195,23 @@ export function createTerrain(u: Shared): Terrain {
   const TF = TILE_CELLS * 2;   // fine segments per tile
   let fine: THREE.BufferGeometry | null = null;
   let tilesBuilt = -1;
+  // The plot's water mesh (rows from Z_MIN, row by row in its index list) is drawn only out to a row
+  // past the simulated water's edge: beyond it the sea is drawn, and those vertices would cost
+  // (the water's vertex shader is a heavy one) without showing.
+  let waterM = 0, edgeNow = HALF;
+  const clipWater = () => {
+    if (!waterM) return;
+    const step = SIZE / waterM, rowsZ = (waterM * NZ) / N;
+    const rows = Math.min(rowsZ, Math.ceil((edgeNow - Z_MIN) / step + 1e-6) + 1);
+    water.geometry.setDrawRange(0, rows * waterM * 6);
+  };
   return {
     group, plot, beach, water, sea,
+    setEdge(edge) {
+      if (edge === edgeNow) return;
+      edgeNow = edge;
+      clipWater();
+    },
     setTiles(tiles, version) {
       if (!fine || version === tilesBuilt) return;
       tilesBuilt = version;
@@ -236,6 +253,7 @@ export function createTerrain(u: Shared): Terrain {
       beach.geometry.dispose(); beach.geometry = beachGeometry(id, FINE_M / 4, q === 0);
       water.geometry.dispose(); water.geometry = plotGeometry(MW);
       waterU.uGridStep.value = SIZE / MW;
+      waterM = MW; clipWater();
       sea.geometry.dispose(); sea.geometry = seaGeometry(id, q === 0);
       if (qualityChanged) {
         for (const m of [plotMat, beachMat, waterMat, seaMat]) { m.defines = qualityDefines(q); m.needsUpdate = true; }

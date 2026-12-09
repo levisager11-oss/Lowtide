@@ -406,6 +406,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     // Where the simulated water ends: beyond it the plot's water is drawn as open sea.
     const edge = sea.edge ?? HALF;
     u.uEdge.value = edge;
+    terrain.setEdge(edge);
     u.uSwell.value = 0.025 + sea.swell * 0.11 + look.chop * 0.03;
     // Follow fronts from frame to frame to give each a stable wobble, and catch the ones that land.
     const now: Tracked[] = [];
