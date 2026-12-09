@@ -98,6 +98,9 @@ varying vec3 vColor;
 varying vec4 vMat;
 
 // Wind (or, with sea != 0, the slow to-and-fro of the swell) at a point; phase per plant.
+// Gusts are waves of stronger wind rolling across the beach downwind: every plant in a gust's
+// path bows together as it passes, then rights itself, so a gust can be seen travelling through
+// the garden. On top, each plant flutters a little on its own, more while the gust holds it.
 vec2 swayAt(vec2 p, float phase, float sea) {
   if (sea > 0.5) {
     float s = sin(uTime * 0.9 + p.y * 0.55 + phase) * 0.7 + sin(uTime * 1.7 + phase * 1.7 + p.x * 0.3) * 0.3;
@@ -105,9 +108,16 @@ vec2 swayAt(vec2 p, float phase, float sea) {
   }
   float ws = length(uWind);
   vec2 wd = ws > 1e-3 ? uWind / ws : vec2(1.0, 0.0);
-  float gust = sin(uTime * 1.5 - dot(p, wd) * 0.35 + phase) * 0.5 + sin(uTime * 3.2 + phase * 2.0 + p.x * 0.8) * 0.25;
-  vec2 side = vec2(-wd.y, wd.x) * sin(uTime * 2.3 + phase * 1.3) * 0.25;
-  return (wd * (0.08 + ws * 0.035) * (1.0 + gust) + side * (0.1 + ws * 0.02)) * 0.6;
+  vec2 sd = vec2(-wd.y, wd.x);
+  // Gust fronts: across the wind, a little ragged, moving downwind a bit faster than the wind.
+  float along = dot(p, wd), across = dot(p, sd);
+  float front = along * 0.3 - uTime * (0.5 + ws * 0.32) + sin(across * 0.13 + uTime * 0.07) * 1.4;
+  float g = 0.5 + 0.5 * sin(front);
+  float gust = g * g * g * (0.65 + 0.35 * sin(front * 0.41 + across * 0.05 + 1.7));
+  float flutter = sin(uTime * 3.1 + phase) * 0.6 + sin(uTime * 5.3 + phase * 1.9) * 0.4;
+  vec2 lean = wd * (0.08 + ws * 0.035) * (0.45 + 1.35 * gust + flutter * (0.08 + 0.17 * gust));
+  vec2 side = sd * sin(uTime * 2.3 + phase * 1.3) * (0.1 + ws * 0.02) * (0.12 + 0.25 * gust);
+  return (lean + side) * 0.6;
 }
 
 void main() {

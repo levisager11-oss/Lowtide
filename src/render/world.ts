@@ -12,7 +12,7 @@ import type { Shared } from "./uniforms";
 import { createHut, type Hut } from "./hut";
 import { sceneryLights, type GlowLight } from "./lights";
 import { createSceneryMaterials } from "./scenery/materials";
-import { kitMesh } from "./scenery/kit";
+import { kitMeshes } from "./scenery/kit";
 import { dressBeach, type LampOut } from "./scenery/dress";
 import { lifeGeometry } from "./scenery/life";
 import { DRESSINGS } from "./scenery/beaches";
@@ -154,8 +154,7 @@ export function createWorld(u: Shared): World {
       mesh(d.glow, mats.glow, "scenery-flames");
       if (d.lava) mesh(d.lava, lavaMat, "volcano-lava");
       for (const k of d.kits) {
-        const m = kitMesh(k.base, k.inst, k.sea ? mats.sea : mats.plants, k.name);
-        if (m) {
+        for (const m of kitMeshes(k.base, k.inst, k.sea ? mats.sea : mats.plants, k.name)) {
           dyn.add(m);
           // the big leafy plants cast real shadows (the shadow map draws them with their own
           // instanced material); grass, flowers and the reef don't need to
@@ -183,8 +182,7 @@ export function createWorld(u: Shared): World {
       }
       // Small life (one kit).
       if (d.life.count) {
-        const m = kitMesh(lifeGeo, d.life, mats.life, "scenery-life");
-        if (m) { m.frustumCulled = false; dyn.add(m); }
+        for (const m of kitMeshes(lifeGeo, d.life, mats.life, "scenery-life")) { m.frustumCulled = false; dyn.add(m); }
       }
       // Lights: torches and lanterns light the sand (renderer) and the scenery (our shaders).
       lamps = d.lamps;

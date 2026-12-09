@@ -24,7 +24,7 @@ const SHELL = 0.14;
 function spiralShell(color: (t: number, phi: number, th: number) => number[], bump?: (t: number, phi: number, th: number) => number, fin: "gloss" | "pearl" | "glaze" | "satin" = "gloss"): THREE.Group {
   const b = new Builder();
   const turns = 4.2;
-  const g = shellSurface({ turns, growth: 2.6, coil: 0.8, drop: 1.25, squash: 1.05, seg: 130, ring: 20, bump });
+  const g = shellSurface({ turns, growth: 2.6, coil: 0.8, drop: 1.25, squash: 1.05, seg: 100, ring: 16, bump });
   paint(g, (x, y, z, nx, ny, nz, i) => {
     const uv = g.attributes.uv;
     return color(uv.getY(i), uv.getX(i) * Math.PI * 2, uv.getY(i) * turns * Math.PI * 2);

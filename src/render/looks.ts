@@ -126,9 +126,9 @@ const dunes: Look = {
     cloudLit: 0xffeade, cloudShade: 0xa8a8d4,
   },
   golden: {
-    zenith: 0x3556b0, horizon: 0xffb27a, glow: 0xff8834,
-    sun: 0xffa458, sunIntensity: 1.7,
-    ambient: 0x8a84d8, ambientIntensity: 0.44, bounce: 0xf09a5e,
+    zenith: 0x3556b0, horizon: 0xffbe82, glow: 0xff9a40,
+    sun: 0xffbc76, sunIntensity: 1.7,
+    ambient: 0x8096dc, ambientIntensity: 0.44, bounce: 0xf0a866,
     cloudLit: 0xffc690, cloudShade: 0x9a84bc,
   },
   cloudCover: 0.34, cloudSharp: 0.8, discSize: 1.05, discIntensity: 14,
@@ -161,6 +161,19 @@ const lagoon: Look = {
     ambient: 0x90b6f4, ambientIntensity: 0.46, bounce: 0xffe0c4,
     cloudLit: 0xffffff, cloudShade: 0xb4c8e4,
   },
+  // Soft pastel tropical dawn, and a blazing apricot sunset over the lagoon.
+  morning: {
+    zenith: 0x3a82d8, horizon: 0xf4dccc, glow: 0xffcca0,
+    sun: 0xffe2c4, sunIntensity: 1.2,
+    ambient: 0x94a8ec, ambientIntensity: 0.44, bounce: 0xf8d2b4,
+    cloudLit: 0xfff0e6, cloudShade: 0xa8aed8,
+  },
+  golden: {
+    zenith: 0x2c5cb8, horizon: 0xffc286, glow: 0xff9c44,
+    sun: 0xffb86c, sunIntensity: 1.5,
+    ambient: 0x8494dc, ambientIntensity: 0.42, bounce: 0xf2ac7c,
+    cloudLit: 0xffc894, cloudShade: 0x9c86bc,
+  },
   cloudCover: 0.26, cloudSharp: 0.85, discSize: 1.3, discIntensity: 16,
   fogDensity: 0.0005, exposure: 0.76, night: 0, stars: 0, biolum: 0,
   sandDry: 0xf0d2ac, sandDamp: 0xd6a880, sandWet: 0xa87a58, sandSpeck: 0xc49a80,
@@ -191,6 +204,13 @@ const nordic: Look = {
     sun: 0xfff4e6, sunIntensity: 1.55,
     ambient: 0x8ea8e6, ambientIntensity: 0.5, bounce: 0xd8ccb8,
     cloudLit: 0xffffff, cloudShade: 0x92a2c2,
+  },
+  // A long northern evening: the low sun gilds the clouds and the sea turns to pewter and rose.
+  golden: {
+    zenith: 0x2c4a98, horizon: 0xf8c896, glow: 0xffa058,
+    sun: 0xffbc7c, sunIntensity: 1.55,
+    ambient: 0x7c92d4, ambientIntensity: 0.52, bounce: 0xd6aa8c,
+    cloudLit: 0xffcaa4, cloudShade: 0x787aa8,
   },
   cloudCover: 0.48, cloudSharp: 0.7, discSize: 1.4, discIntensity: 12,
   fogDensity: 0.0009, exposure: 1.0, night: 0, stars: 0, biolum: 0,
@@ -224,8 +244,8 @@ const moonlit: Look = {
   },
   cloudCover: 0.22, cloudSharp: 0.7, discSize: 3.2, discIntensity: 9,
   fogDensity: 0.0012, exposure: 1.36, night: 1, stars: 1, biolum: 1,
-  sandDry: 0xd2c6b2, sandDamp: 0xa09280, sandWet: 0x6e6258, sandSpeck: 0x6a6258,
-  sandPacked: 0xc8baa2,
+  sandDry: 0xc6baa6, sandDamp: 0x9a8c7a, sandWet: 0x6a5e54, sandSpeck: 0x6a6258,
+  sandPacked: 0xbcae98,
   grain: 0.8, glitter: 1.3, glitterTint: 0xdfe8ff,
   pebbles: 1, pebble: 0x5a5660, shell: 0xf2eee8,
   waterScatter: 0x2468a8, absorb: [2.0, 0.55, 0.36], foam: 0xe4ecff, silt: 0x8a8070,
@@ -301,9 +321,30 @@ export function sunDirection(elevDeg: number, azimDeg: number, out = new THREE.V
 }
 
 const ca = new THREE.Color(), cb = new THREE.Color();
+const chroma = (c: THREE.Color) => Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
+/**
+ * Blend two palette colours without passing through grey: a straight mix of a warm and a cool
+ * colour (an orange evening horizon and a blue midday one) loses its colour halfway and makes
+ * the light look overcast. The mix keeps its brightness and gets back the colourfulness the two
+ * ends have between them, so the in-between hours turn peach and gold instead.
+ */
 function mixHex(a: number, b: number, t: number, out: THREE.Color, k = 1): THREE.Color {
   ca.setHex(a); cb.setHex(b);
-  return out.copy(ca).lerp(cb, t).multiplyScalar(k);
+  out.copy(ca).lerp(cb, t);
+  const want = chroma(ca) + (chroma(cb) - chroma(ca)) * t, have = chroma(out);
+  if (have > 1e-4 && want > have) {
+    const l = out.r * 0.2126 + out.g * 0.7152 + out.b * 0.0722;
+    const s = Math.min(2.5, want / have);
+    out.setRGB(Math.max(0, l + (out.r - l) * s), Math.max(0, l + (out.g - l) * s), Math.max(0, l + (out.b - l) * s));
+  }
+  return out.multiplyScalar(k);
+}
+
+/** The pale, sunny horizon between the low sun and midday: the midday horizon washed with its glow. */
+const paleTmp = new THREE.Color(), paleA = new THREE.Color();
+function paleOf(n: Palette): number {
+  paleTmp.setHex(n.horizon).lerp(paleA.setHex(n.glow), 0.45);
+  return paleTmp.getHex();
 }
 
 /**
@@ -319,10 +360,14 @@ export function lightAt(look: Look, t: number | null, out?: Light): Light {
   let elev = look.sunElev, azim = look.sunAzim, day = 0;
   if (t !== null) {
     const tt = Math.min(1, Math.max(0, t));
-    // The sun rises behind the land (left), climbs over the beach and sets over the sea (slightly right).
+    // The sun rises behind the land (left), climbs over the beach and sets over the sea (slightly
+    // right). It climbs quickly through the middle of the day and lingers low at either end, as
+    // it seems to on a summer day: long, warm mornings and evenings.
     azim = -150 + 168 * tt;
-    elev = 3.5 + 58 * Math.sin(Math.PI * tt);
-    day = Math.min(1, Math.max(0, (elev - Math.min(look.sunElev, 12)) / 34));
+    elev = 2.5 + 59 * Math.pow(Math.sin(Math.PI * tt), 1.5);
+    // How far the light has gone from the low-sun palette to the midday one: fully golden while
+    // the sun is within a few degrees of the horizon, fading out as it passes about 40 degrees.
+    day = Math.min(1, Math.max(0, (elev - 5) / 37));
     day = day * day * (3 - 2 * day);
     if (look.night > 0.5) elev = 8 + 40 * Math.sin(Math.PI * tt);
   }
@@ -331,7 +376,10 @@ export function lightAt(look: Look, t: number | null, out?: Light): Light {
   // after; the beach's own palette stands in for either if it has none.
   const o = t === null ? look.own : (t < 0.5 ? look.morning : look.golden) ?? look.own, n = look.noon;
   mixHex(o.zenith, n.zenith, day, L.zenith);
-  mixHex(o.horizon, n.horizon, day, L.horizon);
+  // The horizon goes from the low sun's warm colour through a pale, sunny white to the midday
+  // blue; a straight mix of orange and blue would turn lilac and grey on the way.
+  if (day < 0.4) mixHex(o.horizon, paleOf(n), day / 0.4, L.horizon);
+  else { mixHex(paleOf(n), n.horizon, (day - 0.4) / 0.6, L.horizon); }
   mixHex(o.glow, n.glow, day, L.glow);
   const si = o.sunIntensity + (n.sunIntensity - o.sunIntensity) * day;
   // The low sun is dimmer through more air; keep a floor so last light still reads.
