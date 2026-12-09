@@ -123,13 +123,17 @@ export function beachGeometry(beach: BeachId, M: number, coarse: boolean): THREE
 export function seaGeometry(beach: BeachId, coarse: boolean): THREE.BufferGeometry {
   const k = coarse ? 2.6 : 1;
   const near = HALF + 14;
-  const xr = [0, ...grow(0, near, 0.22 * k, 1.0), ...grow(near, 3000, 0.22 * k * 1.5, coarse ? 1.13 : 1.07)];
+  // Rows and columns run exactly along the plot's sides and its seaward edge: there the sea's
+  // vertices take the plot's own water level, so the two surfaces meet without a step (which would
+  // show as a thin line along the edge, the plot's water and the sea overlapping or leaving a gap).
+  const xr = [0, ...grow(0, HALF, 0.22 * k, 1.0), ...grow(HALF, near, 0.22 * k, 1.0), ...grow(near, 3000, 0.22 * k * 1.5, coarse ? 1.13 : 1.07)];
   const xs = [...xr.slice(1).map((x) => -x).reverse(), ...xr];
   const z0 = HALF - 7;
   // Up the beach too, in coarse rows: a high tide stands as a thin sheet on the flat berm beside and
   // behind the plot and has to end where the ground rises, not where the grid does.
   const zBack = HALF - 30;
-  const zs = [zBack, ...grow(zBack, z0, 0.6 * k, 1.0), ...grow(z0, HALF + 4, 0.14 * k, 1.0), ...grow(HALF + 4, HALF + 3000, 0.14 * k * 1.3, coarse ? 1.11 : 1.055)];
+  const zFine = Z_MAX + 1.5;
+  const zs = [zBack, ...grow(zBack, z0, 0.6 * k, 1.0), ...grow(z0, Z_MAX, 0.14 * k, 1.0), ...grow(Z_MAX, zFine, 0.14 * k, 1.0), ...grow(zFine, HALF + 3000, 0.14 * k * 1.3, coarse ? 1.11 : 1.055)];
   const nx = xs.length, nz = zs.length;
   const pos = new Float32Array(nx * nz * 3);
   const bed = new Float32Array(nx * nz);
