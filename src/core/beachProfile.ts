@@ -55,8 +55,12 @@ export function beachProfile(beach: BeachId, x: number, z: number): number {
   // Ripple marks where the last tide went out.
   const wet = smoothstep(s.crest - 0.05, s.crest + 0.2, t) * (1 - smoothstep(0.95, 1.25, t));
   if (wet > 0) {
-    const wobble = noise2(x * 0.7, z * 0.4, s.seed + 9) * 6;
-    y += s.ripples * wet * Math.sin(z * 26 + wobble + Math.sin(x * 1.7) * 1.5);
+    // Low and in patches, bending and of changing width: marks in the sand, never a flight of
+    // steps (regular ripples as tall as the slope is steep turn the foreshore into terraces, and
+    // every wave that runs back leaves a ruled line of foam on each of them).
+    const wobble = noise2(x * 0.7, z * 0.4, s.seed + 9) * 9 + noise2(x * 2.3, z * 1.1, s.seed + 10) * 3;
+    const patch = smoothstep(0.4, 0.7, noise2(x * 0.45, z * 0.6, s.seed + 13));
+    y += s.ripples * 0.35 * wet * patch * Math.sin(z * 26 + wobble + Math.sin(x * 1.7) * 1.5);
   }
   // Never let the far seabed rise back above the water.
   return t > 1 ? Math.min(y, LOW_TIDE - 0.06) : y;

@@ -54,7 +54,10 @@ describe("things", { timeout: 120_000 }, () => {
     const rock = r.sim.addThing({ kind: "rock", x: -0.5, z });
     r.sim.setSea({ level: -0.05, rate: 0.05 });
     run(r.sim, 20);
-    expect(r.sim.thing(boat)?.state).toBe("floating");
+    // It floated off; by now the flood may have carried it to the water's edge and set it down.
+    expect(whats(r, boat)[0]).toBe("floated");
+    expect(["ok", "floating"]).toContain(r.sim.thing(boat)?.state);
+    expect(Math.abs(r.sim.thing(boat)!.z - z)).toBeGreaterThan(0.2);
     const rk = r.sim.thing(rock)!;
     expect(rk.state).toBe("ok");
     expect(rk.x).toBe(-0.5);
