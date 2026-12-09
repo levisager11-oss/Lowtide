@@ -5,6 +5,7 @@
 // (fresnel), the sun's glitter, foam, murk from sand in the water, and the night sea's glow.
 // They are drawn with premultiplied alpha (ONE, ONE_MINUS_SRC_ALPHA).
 import { FOG, GLOBALS, LIGHTS, NOISE, PLOT, SEA, SKY } from "./common";
+import { CUMULUS } from "./sky";
 
 const TONE = /* glsl */ `
   #include <tonemapping_fragment>
@@ -267,6 +268,7 @@ export const seaFragment = /* glsl */ `
 ${GLOBALS}
 ${NOISE}
 ${SKY}
+${CUMULUS}
 ${FOG}
 ${PLOT}
 ${LIGHTS}
@@ -313,6 +315,11 @@ void main() {
   float F = 0.02 + 0.98 * pow(1.0 - NdV, 5.0);
   vec3 R = reflect(-V, N); R.y = abs(R.y) + 0.01;
   vec3 refl = skyBase(R);
+#if QUALITY > 0
+  // The cumulus on the horizon stand in the far sea too, drawn out downwards as water does.
+  vec4 hcl = horizonCumulus(normalize(vec3(R.x, R.y * 0.75, R.z)));
+  refl = mix(refl, hcl.rgb, hcl.a * 0.5 * (1.0 - byPlot));
+#endif
 #if QUALITY == 2
   vec4 cl = skyClouds(R, 3);
   refl = mix(refl, cl.rgb, cl.a * 0.8 * (1.0 - byPlot));

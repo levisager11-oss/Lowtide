@@ -482,7 +482,8 @@ vec3 shadeSand(Sand s) {
   float Fs = 0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0);
   col += uSunColor * vis * ggx(Nw, V, L, rough) * Fs * (0.08 + 0.92 * gloss) * 1.3;
   // Glassy grains (black volcanic sand): a broad sheen that shows the form of dark sand.
-  if (uSheen > 0.0) col += uSunColor * vis * ggx(Nb, V, L, 0.42) * (0.04 + Fs) * uSheen * (1.0 - gloss) * (1.0 - pb.a);
+  // (Held back facing a low sun: a sheen on the sand, never a white glare across the beach.)
+  if (uSheen > 0.0) col += uSunColor * vis * min(ggx(Nb, V, L, 0.42) * (0.04 + Fs), 0.1) * uSheen * (1.0 - gloss) * (1.0 - pb.a);
 
   // ---- Glitter: dry and damp sand sparkle in the sun.
   float gl = glitter(pos, Nb, V, L, fw) * uGlitter * vis * (1.0 - soak * 0.6) * (1.0 - film) * smoothstep(0.0, 0.05, L.y) * (1.0 - pb.a);
@@ -595,6 +596,14 @@ void main() {
     if (range > 0.03 && dot(gr, gr) > 1e-8) {
       float m = 0.5 * (T + B);
       bool top = h >= m - 0.05 * range;
+      // A low vertex at the brink of a taller drop (the rim beside a merlon, on a wall that runs
+      // slanted to the grid: the drop lies diagonally) belongs to the top of that tall face, not
+      // to the foot of the small step: left where it is, or the rim would get a notch there.
+      if (!top) {
+        float bd = min(min(plotGround(p.xz + vec2(C, C)), plotGround(p.xz + vec2(-C, C))),
+                       min(plotGround(p.xz + vec2(C, -C)), plotGround(p.xz - vec2(C, C))));
+        if (hc - bd > range) range = 0.0;
+      }
       vec2 dir = normalize(gr) * (top ? -1.0 : 1.0);
       float s0 = top ? 1.0 : -1.0;
       // A high vertex moves out only if it is the last one before the edge (one of its four
@@ -606,7 +615,7 @@ void main() {
                        min(plotGroundS(p.xz + vec2(0.0, D)), plotGroundS(p.xz - vec2(0.0, D))));
         lim = nb < m ? 1.1 * D : 0.55 * D;
       }
-      if ((plotGroundS(p.xz + dir * lim) - m) * s0 < 0.0) {
+      if (range > 0.0 && (plotGroundS(p.xz + dir * lim) - m) * s0 < 0.0) {
         float a = 0.0, b = lim;
         for (int k = 0; k < 5; k++) {
           float c = 0.5 * (a + b);
@@ -617,8 +626,12 @@ void main() {
         float hout = plotGroundS(p.xz + dir * (t + 0.35 * C));
         float w = smoothstep(0.3, 0.7, pack) * smoothstep(0.03, 0.07, range)
                 * smoothstep(0.4, 0.65, abs(hin - hout) / range);
+        float hin2 = plotGroundS(p.xz + dir * (t - 0.6 * C));
         p.xz += dir * max(t - 0.06 * C, 0.0) * w;
-        h = mix(h, hin, w);
+        // The height from a little further in as well: where the wall runs slanted to the grid the
+        // smoothed shoulder is not equally wide from cell to cell, and every other vertex would
+        // sit a little lower (a row of teeth along the rim, and along the foot).
+        h = mix(h, top ? max(hin, hin2) : min(hin, hin2), w);
       }
     }
   }

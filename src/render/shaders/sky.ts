@@ -11,6 +11,50 @@ void main() {
 }
 `;
 
+/** The cumulus banks on the horizon (medium and high): drawn by the dome, mirrored by the sea. */
+export const CUMULUS = /* glsl */ `
+#if QUALITY > 0
+// Cumulus far out on the horizon (medium and high): towers of cloud standing on a flat, hazy base
+// a little above the sea line, in clusters round the horizon, with lumpy, sunlit tops, shaded
+// sides away from the sun and bright rims when the sun is behind them. A flat cloud layer can't
+// show them (seen from the beach, distant cumulus are as tall as they are wide), so they are
+// drawn as a band of shapes around the horizon. A few degrees tall at most, and kept clear of the
+// sun's own direction so a low sun still sets into a clear sky.
+vec4 horizonCumulus(vec3 d) {
+  if (d.y > 0.12 || d.y < 0.0 || uCloudCover <= 0.001) return vec4(0.0);
+  vec2 c = normalize(d.xz + 1e-5);                       // direction round the horizon
+  vec2 sc = normalize(uSunDir.xz + 1e-5);
+  float toSun = dot(c, sc);
+  // Clusters: where along the horizon the towers stand, more of them on cloudy beaches.
+  float cl = vnoise2(c * 3.2 + 7.0) * 0.7 + vnoise2(c * 7.5 + 1.0) * 0.3;
+  cl -= 0.45 * pow(max(toSun, 0.0), 30.0) * smoothstep(0.35, 0.05, uSunDir.y);
+  float thr = 0.9 - uCloudCover * 1.2;
+  float cluster = smoothstep(thr, thr + 0.22, cl);
+  if (cluster <= 0.0) return vec4(0.0);
+  // Towers within a cluster, and the cauliflower lumps of their outline.
+  float tower = vnoise2(c * 22.0 + 3.0);
+  float base = 0.007;
+  float top = (0.02 + 0.06 * uCloudCover) * cluster * (0.45 + 0.75 * tower);
+  float lump = vnoise3(vec3(c * 70.0, (d.y - base) * 420.0));
+  float h = d.y - base;
+  float edge = top * (0.78 + 0.4 * lump);
+  float cov = smoothstep(edge, edge - 0.0035, h) * smoothstep(-0.006, 0.002, h);
+  if (cov <= 0.002) return vec4(0.0);
+  // Light: flat dark bases, bright tops; the side towards a low sun lit, the far side shaded.
+  float up = clamp(h / max(top, 1e-4), 0.0, 1.0);
+  float low = 1.0 - smoothstep(0.05, 0.5, uSunDir.y);
+  float lit = 0.28 + 0.6 * smoothstep(0.0, 0.85, up) + (lump - 0.5) * 0.35 + toSun * low * 0.25;
+  vec3 col = mix(uCloudShade, uCloudLit, clamp(lit, 0.0, 1.0));
+  // Sun behind them: a bright rim along their outline.
+  float sd = max(dot(d, uSunDir), 0.0);
+  col += uGlow * pow(sd, 5.0) * smoothstep(edge - 0.004, edge, h) * 1.6;
+  // They are far away: a good part of the horizon's haze lies in front of them, most at the base.
+  col = mix(col, skyBase(d), 0.18 + 0.32 * (1.0 - up));
+  return vec4(col, cov * 0.95);
+}
+#endif
+`;
+
 export const skyFragment = /* glsl */ `
 ${GLOBALS}
 ${NOISE}
@@ -56,46 +100,7 @@ vec4 domeClouds(vec3 d, int oct) {
   return vec4(col, cov * fade);
 }
 
-#if QUALITY > 0
-// Cumulus far out on the horizon (medium and high): towers of cloud standing on a flat, hazy base
-// a little above the sea line, in clusters round the horizon, with lumpy, sunlit tops, shaded
-// sides away from the sun and bright rims when the sun is behind them. A flat cloud layer can't
-// show them (seen from the beach, distant cumulus are as tall as they are wide), so they are
-// drawn as a band of shapes around the horizon. A few degrees tall at most, and kept clear of the
-// sun's own direction so a low sun still sets into a clear sky.
-vec4 horizonCumulus(vec3 d) {
-  if (d.y > 0.12 || d.y < 0.0 || uCloudCover <= 0.001) return vec4(0.0);
-  vec2 c = normalize(d.xz + 1e-5);                       // direction round the horizon
-  vec2 sc = normalize(uSunDir.xz + 1e-5);
-  float toSun = dot(c, sc);
-  // Clusters: where along the horizon the towers stand, more of them on cloudy beaches.
-  float cl = vnoise2(c * 3.2 + 7.0) * 0.7 + vnoise2(c * 7.5 + 1.0) * 0.3;
-  cl -= 0.45 * pow(max(toSun, 0.0), 30.0) * smoothstep(0.35, 0.05, uSunDir.y);
-  float thr = 0.9 - uCloudCover * 1.2;
-  float cluster = smoothstep(thr, thr + 0.22, cl);
-  if (cluster <= 0.0) return vec4(0.0);
-  // Towers within a cluster, and the cauliflower lumps of their outline.
-  float tower = vnoise2(c * 22.0 + 3.0);
-  float base = 0.007;
-  float top = (0.02 + 0.06 * uCloudCover) * cluster * (0.45 + 0.75 * tower);
-  float lump = vnoise3(vec3(c * 70.0, (d.y - base) * 420.0));
-  float h = d.y - base;
-  float edge = top * (0.78 + 0.4 * lump);
-  float cov = smoothstep(edge, edge - 0.0035, h) * smoothstep(-0.006, 0.002, h);
-  if (cov <= 0.002) return vec4(0.0);
-  // Light: flat dark bases, bright tops; the side towards a low sun lit, the far side shaded.
-  float up = clamp(h / max(top, 1e-4), 0.0, 1.0);
-  float low = 1.0 - smoothstep(0.05, 0.5, uSunDir.y);
-  float lit = 0.28 + 0.6 * smoothstep(0.0, 0.85, up) + (lump - 0.5) * 0.35 + toSun * low * 0.25;
-  vec3 col = mix(uCloudShade, uCloudLit, clamp(lit, 0.0, 1.0));
-  // Sun behind them: a bright rim along their outline.
-  float sd = max(dot(d, uSunDir), 0.0);
-  col += uGlow * pow(sd, 5.0) * smoothstep(edge - 0.004, edge, h) * 1.6;
-  // They are far away: a good part of the horizon's haze lies in front of them, most at the base.
-  col = mix(col, skyBase(d), 0.18 + 0.32 * (1.0 - up));
-  return vec4(col, cov * 0.95);
-}
-#endif
+${CUMULUS}
 
 void main() {
   vec3 d = normalize(vDir);
