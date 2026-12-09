@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import type { RenderCtx, Thing } from "../../core/contracts";
 import { type CrabShellId, type ThingKind, thingDef } from "../../core/catalog";
-import { HALF, colOf, rowOf, N, clamp } from "../../core/constants";
+import { HALF, colOf, rowOf, N, NZ, clamp } from "../../core/constants";
 import {
   Builder, canvasTex, cone, curve, cyl, fitTo, jitter, lathe, material, mix, noise3, paint, rgb, sat, shade,
   shellSurface, speckle, sphere, sstep, texMat, tf, torus, tube, warp,
@@ -305,6 +305,7 @@ export interface Crab {
 /** The crab at toy scale: big enough to read from the play camera, not a monster. */
 const CS = 1.6;
 const WALK = 0.13 * CS, RUN = 0.34 * CS;
+// (It keeps to the plot's beach part: the rows beyond lie under the sea.)
 const EDGE = HALF - 0.45;
 
 export function createCrab(ctx: RenderCtx): Crab {
@@ -341,7 +342,7 @@ export function createCrab(ctx: RenderCtx): Crab {
   const water = (px: number, pz: number) => sim().waterAt(px, pz);
   const moistAt = (px: number, pz: number) => {
     const i = Math.floor(colOf(px)), j = Math.floor(rowOf(pz));
-    if (i < 0 || j < 0 || i >= N || j >= N) return 0;
+    if (i < 0 || j < 0 || i >= N || j >= NZ) return 0;
     return sim().fields.moist[j * N + i];
   };
   const inBounds = (px: number, pz: number) => Math.abs(px) < EDGE && Math.abs(pz) < EDGE;

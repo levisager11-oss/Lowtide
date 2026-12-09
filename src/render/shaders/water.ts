@@ -138,7 +138,7 @@ void main() {
   if (edge <= 0.002) discard;
   float foam = clamp(w.a, 0.0, 1.0);
   float silt = plotSample(uSilt, vWorld.xz).r;
-  vec2 uv = (vWorld.xz + PLOT_HALF) / (2.0 * PLOT_HALF);
+  vec2 uv = plotUV(vWorld.xz);
   float sunVis = texture(uShade, uv).r;
 
   vec3 V = normalize(cameraPosition - vWorld);
@@ -283,9 +283,25 @@ varying float vDepth;
 varying float vPlotW;
 void main() {
   vec2 p = vWorld.xz;
-  if (inPlot(p)) discard;          // the plot draws its own water
+  // The plot draws its own water. Near its edge, the point of the plot's water surface on the
+  // way to this one decides (the two surfaces sit at slightly different heights). The plot's
+  // water covers its triangles sample by sample while this test runs once per pixel, so the sea
+  // reaches about a pixel into the plot and fades out there: otherwise single samples along the
+  // edge would be covered by neither and show the sand through.
+  float px = 1.5 * length(fwidth(p));
+  float seam = 1.0;
+  if (plotOut(p) < 0.25) {
+    vec3 ray = vWorld - cameraPosition;
+    vec2 lvE = plotLevel(plotClampIn(p, 0.5 * PLOT_CELL));
+    vec2 pe = p;
+    if (lvE.y > 0.0 && abs(ray.y) > 1e-3) pe = cameraPosition.xz + ray.xz * clamp((lvE.x - cameraPosition.y) / ray.y, 0.0, 2.0);
+    vec2 inE = PLOT_EXT - abs(pe - PLOT_MID);
+    float inside = min(inE.x, inE.y);          // how far inside the plot (negative outside)
+    if (inside > px || inPlot(p) && lvE.y <= 0.0) discard;
+    seam = 1.0 - smoothstep(0.0, px, inside);
+  }
   float depth = vDepth;
-  float edge = smoothstep(0.0005, 0.008, depth);
+  float edge = smoothstep(0.0005, 0.008, depth) * seam;
   if (edge <= 0.002) discard;
   vec3 toCam = cameraPosition - vWorld;
   float dist = length(toCam);
@@ -306,7 +322,7 @@ void main() {
   float chop = 0.6 + uSwell * 2.0;
   // Beside the plot the sea takes on the look of the plot's own water (calmer, clearer, no clouds
   // mirrored in it), so at high water the plot's outline does not show as a line in the sea.
-  float byPlot = 1.0 - smoothstep(0.0, 4.5, length(max(abs(p) - PLOT_HALF, 0.0)));
+  float byPlot = 1.0 - smoothstep(0.0, 4.5, plotOut(p));
   N = normalize(N + vec3(-g.x, 0.0, -g.y) * chop * (1.0 - 0.8 * byPlot));
 
   // Unresolved waves far away widen the sun's reflection into a long glittering path.
@@ -352,7 +368,7 @@ void main() {
   // Sand stirred up on the plot clouds the sea beside it too, thinning out with distance, so a
   // murky flooded plot doesn't end in a ruled line.
   if (vPlotW > 0.02) {
-    vec2 q = clamp(p, vec2(-PLOT_HALF + 0.5 * PLOT_CELL), vec2(PLOT_HALF - 0.5 * PLOT_CELL));
+    vec2 q = plotClampIn(p, 0.5 * PLOT_CELL);
     float silt = plotSample(uSilt, q).r * vPlotW;
     over(c, a, uSiltColor * (uSunColor * max(L.y, 0.15) + uAmbient) * 0.55, clamp(silt * 1.5, 0.0, 0.85) * smoothstep(0.0, 0.05, depth));
   }

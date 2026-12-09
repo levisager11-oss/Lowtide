@@ -9,7 +9,7 @@
 //   SEA       the sea surface height: swell, incoming wave fronts, run-up, and the plot's own water
 //   SAND      the sand material (shared by the plot and the beach around it)
 // GLSL ES 3.00 through three's ShaderMaterial (texture(), texelFetch(), gl_FragColor all work).
-import { HALF, N, CELL, TOY } from "../../core/constants";
+import { HALF, N, NZ, CELL, TOY, Z_MIN, Z_MAX } from "../../core/constants";
 
 const f = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
 
@@ -17,8 +17,15 @@ const f = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
 export const TILE_CELLS = 8;
 
 export const GLOBALS = /* glsl */ `
+// The plot: PLOT_N columns (x from -PLOT_HALF to PLOT_HALF) by PLOT_NZ rows (z from PLOT_ZMIN, the
+// landward edge, to PLOT_ZMAX, out under the water). PLOT_HALF alone is also where the beach meets
+// the low-tide line (z), as before the plot reached into the sea. For the plot's extent use the
+// helpers in PLOT (plotUV, plotOut, inPlot, plotClampIn), never PLOT_HALF along z.
 #define PLOT_N ${f(N)}
+#define PLOT_NZ ${f(NZ)}
 #define PLOT_HALF ${f(HALF)}
+#define PLOT_ZMIN ${Z_MIN.toFixed(5)}
+#define PLOT_ZMAX ${Z_MAX.toFixed(5)}
 #define PLOT_CELL ${f(CELL)}
 #define TILE_FINE ${TILE_CELLS * 2}
 // Toy scale (see TOY in constants.ts): everything that sets the miniature's apparent scale
@@ -207,15 +214,29 @@ float fogAmount(vec3 wpos, out vec3 fcol) {
 `;
 
 export const PLOT = /* glsl */ `
-// Plot texture coordinates of a world point (texel centres at cell centres).
-vec2 plotCell(vec2 xz) { return (xz + PLOT_HALF) / PLOT_CELL - 0.5; }
-bool inPlot(vec2 xz) { return abs(xz.x) < PLOT_HALF && abs(xz.y) < PLOT_HALF; }
+// The plot's rectangle: its corner, size, centre and half extent (m), its grid (cells).
+const vec2 PLOT_MIN = vec2(-PLOT_HALF, PLOT_ZMIN);
+const vec2 PLOT_SIZE = vec2(2.0 * PLOT_HALF, PLOT_ZMAX - PLOT_ZMIN);
+const vec2 PLOT_MID = PLOT_MIN + 0.5 * PLOT_SIZE;
+const vec2 PLOT_EXT = 0.5 * PLOT_SIZE;
+const vec2 PLOT_DIM = vec2(PLOT_N, PLOT_NZ);
+const ivec2 PLOT_LAST = ivec2(int(PLOT_N) - 1, int(PLOT_NZ) - 1);
+// Texture coordinates (0..1 over the plot) of a world point, and back.
+vec2 plotUV(vec2 xz) { return (xz - PLOT_MIN) / PLOT_SIZE; }
+vec2 plotXZ(vec2 uv) { return PLOT_MIN + uv * PLOT_SIZE; }
+// How far a point lies outside the plot (m; 0 inside).
+float plotOut(vec2 xz) { return length(max(abs(xz - PLOT_MID) - PLOT_EXT, 0.0)); }
+// The nearest point at least m inside the plot.
+vec2 plotClampIn(vec2 xz, float m) { return clamp(xz, PLOT_MIN + m, PLOT_MIN + PLOT_SIZE - m); }
+// Plot texture coordinates of a world point in cells (texel centres at cell centres).
+vec2 plotCell(vec2 xz) { return (xz - PLOT_MIN) / PLOT_CELL - 0.5; }
+bool inPlot(vec2 xz) { return all(lessThan(abs(xz - PLOT_MID), PLOT_EXT)); }
 
 // Bilinear filtering by hand (float textures aren't filterable everywhere), clamped at the edge.
 vec4 plotSample(sampler2D tex, vec2 xz) {
-  vec2 c = clamp(plotCell(xz), 0.0, PLOT_N - 1.0);
+  vec2 c = clamp(plotCell(xz), vec2(0.0), PLOT_DIM - 1.0);
   vec2 i = floor(c); vec2 fr = c - i;
-  ivec2 a = ivec2(i); ivec2 b = min(a + 1, ivec2(int(PLOT_N) - 1));
+  ivec2 a = ivec2(i); ivec2 b = min(a + 1, PLOT_LAST);
   vec4 v00 = texelFetch(tex, a, 0), v10 = texelFetch(tex, ivec2(b.x, a.y), 0);
   vec4 v01 = texelFetch(tex, ivec2(a.x, b.y), 0), v11 = texelFetch(tex, b, 0);
   return mix(mix(v00, v10, fr.x), mix(v01, v11, fr.x), fr.y);
@@ -227,9 +248,9 @@ float plotGround(vec2 xz) { return plotSample(uHeight, xz).r; }
 // smoothed ground: round, never the 4 cm cells' stair steps. y: how much of the neighbourhood is
 // wet (0: none, then x is meaningless).
 vec2 plotLevel(vec2 xz) {
-  vec2 c = clamp(plotCell(xz), 0.0, PLOT_N - 1.0);
+  vec2 c = clamp(plotCell(xz), vec2(0.0), PLOT_DIM - 1.0);
   vec2 i = floor(c); vec2 fr = c - i;
-  ivec2 a = ivec2(i); ivec2 b = min(a + 1, ivec2(int(PLOT_N) - 1));
+  ivec2 a = ivec2(i); ivec2 b = min(a + 1, PLOT_LAST);
   ivec2 p0 = a, p1 = ivec2(b.x, a.y), p2 = ivec2(a.x, b.y), p3 = b;
   float d0 = texelFetch(uWater, p0, 0).r, d1 = texelFetch(uWater, p1, 0).r, d2 = texelFetch(uWater, p2, 0).r, d3 = texelFetch(uWater, p3, 0).r;
   float g0 = texelFetch(uHeight, p0, 0).r, g1 = texelFetch(uHeight, p1, 0).r, g2 = texelFetch(uHeight, p2, 0).r, g3 = texelFetch(uHeight, p3, 0).r;
@@ -242,7 +263,7 @@ vec2 plotLevel(vec2 xz) {
 }
 
 // The smoothed ground (see plotdata.ts): rounder than the 4 cm grid, crisp where walls are.
-vec2 smoothUV(vec2 xz) { return clamp((xz + PLOT_HALF) / (2.0 * PLOT_HALF), 0.0, 1.0); }
+vec2 smoothUV(vec2 xz) { return clamp(plotUV(xz), 0.0, 1.0); }
 vec4 plotSmooth(vec2 xz) { return texture(uSmooth, smoothUV(xz)); }
 float plotGroundS(vec2 xz) { return texture(uSmooth, smoothUV(xz)).r; }
 vec3 slopeNormal(vec2 g) { return normalize(vec3(-g.x, 1.0, -g.y)); }
@@ -315,13 +336,15 @@ float seaOpen(vec2 p, float bed, float swellAmp, inout float foam) {
 float seaSurface(vec2 p, float bed, out float foam, out float plotW) {
   foam = 0.0;
   float open = seaOpen(p, bed, uSwell, foam);
-  vec2 q = clamp(p, vec2(-PLOT_HALF + 0.5 * PLOT_CELL), vec2(PLOT_HALF - 0.5 * PLOT_CELL));
+  vec2 q = plotClampIn(p, 0.5 * PLOT_CELL);
   float dist = length(p - q);
   vec4 w = plotSample(uWater, q);
   float g = plotGround(q);
   float edgeY = w.r > 0.002 ? g + w.r : min(g, uSeaLevel) - 0.06;
   // Beside and behind the plot its word carries further: how far up the beach the water has come
-  // is the plot's to say, so the sea out there neither runs ahead of it nor lags behind.
+  // is the plot's to say, so the sea out there neither runs ahead of it nor lags behind. (By the
+  // beach: from where the beach meets the low-tide line on out, the open sea has its say again;
+  // the plot's seaward edge lies beyond that, under the water.)
   plotW = exp(-dist / mix(2.2, 7.0, smoothstep(PLOT_HALF, PLOT_HALF - 3.0, p.y)));
   foam = mix(foam, w.a, plotW);
   return mix(open, edgeY, plotW);
