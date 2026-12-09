@@ -586,6 +586,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       const first0 = first;
       plotData.sync(first, q === 0 ? 2 : 1);
       terrain.setTiles(plotData.tiles, plotData.tilesVersion);
+      u.uPlotTop.value = plotData.maxHeight + 0.02;
       first = false;
       applyLight();
       updateSea(dt);

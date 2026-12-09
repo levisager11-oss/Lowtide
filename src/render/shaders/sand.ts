@@ -35,6 +35,37 @@ float marchSun(vec2 xz, float h0, int steps, float maxDist, bool fromInside) {
   }
   return 1.0 - smoothstep(0.0, 1.0, block);
 }
+
+uniform float uPlotTop;
+// The same for the beach around the plot: the shadows the castle casts beyond the plot's edge.
+// Most of the beach can't be in one (the way to the sun does not cross the plot, or crosses it
+// above everything that stands there): those pixels cost nothing. The others march only the
+// stretch over the plot that is low enough to matter.
+float marchSunOut(vec2 xz, float h0, int steps) {
+  vec2 dir = uSunDir.xz; float lh = length(dir);
+  if (uSunDir.y <= 0.0) return 0.0;
+  if (lh < 1e-3) return 1.0;
+  dir /= lh;
+  float sunSlope = uSunDir.y / lh;
+  vec2 d = dir + vec2(1e-5) * (1.0 - step(vec2(1e-5), abs(dir)));
+  vec2 ta = (vec2(-PLOT_HALF) - xz) / d, tb = (vec2(PLOT_HALF) - xz) / d;
+  vec2 lo = min(ta, tb), hi = max(ta, tb);
+  float tIn = max(max(lo.x, lo.y), 0.0);
+  float tEnd = min(min(hi.x, hi.y), (uPlotTop - h0) / max(sunSlope, 0.02));
+  if (tEnd <= tIn) return 1.0;
+  float jit = fract(dot(floor(xz / PLOT_CELL * 2.0), vec2(0.7548777, 0.5698403)));
+  float block = 0.0;
+  for (int i = 1; i <= 32; i++) {
+    if (i > steps) break;
+    float fi = (float(i) - jit) / float(steps);
+    // Closer steps near the edge, where what stands there is nearest and its shadow sharpest.
+    float t = tIn + (tEnd - tIn) * fi * (0.35 + 0.65 * fi);
+    float hs = plotGround(xz + dir * t);
+    float above = hs - h0 - sunSlope * t;
+    block = max(block, clamp(0.5 + above / (0.035 * t + 0.012 * TOY), 0.0, 1.0));
+  }
+  return 1.0 - smoothstep(0.0, 1.0, block);
+}
 `;
 
 const SAND_PARS = /* glsl */ `
@@ -693,7 +724,7 @@ void main() {
   float vis = 1.0;
 #if QUALITY > 0
   // Shadows the castle casts beyond the plot's edge.
-  if (dOut > 0.0 && dOut < 7.0) vis = marchSun(p.xz, p.y + 0.004, 24, 7.0, false);
+  if (dOut > 0.0 && dOut < 9.0) vis = mix(marchSunOut(p.xz, p.y + 0.004, QUALITY == 2 ? 24 : 16), 1.0, smoothstep(6.0, 9.0, dOut));
 #endif
   vis = min(vis, mix(1.0, sh.r, 1.0 - smoothstep(0.0, 0.3, dOut)));
   // (The hut's box stands in for its shadow where the wide shadow map is off: low quality.)
