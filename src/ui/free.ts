@@ -67,9 +67,9 @@ export function createFree(ctx: Ctx): Panel {
     if (naming === s.n) {
       const input = h<HTMLInputElement>("input.fslot__input", { type: "text", maxlength: "24", value: s.name ?? "", "aria-label": t("ui.free.slot.name"), placeholder: t("ui.free.slot.name"), enterkeyhint: "done" });
       const save = async () => {
-        const name = input.value.trim() || t("ui.free.slot.n", { n: s.n + 1 });
+        const name = input.value.trim() || t("ui.free.slot.n", { n: s.n });
         naming = null;
-        try { await game.act.saveSlot(s.n, name); ctx.sound("buy"); ctx.toast(t("ui.free.slot.saved", { n: s.n + 1 }), { icon: "save" }); }
+        try { await game.act.saveSlot(s.n, name); ctx.sound("buy"); ctx.toast(t("ui.free.slot.saved", { n: s.n }), { icon: "save" }); }
         catch { ctx.sound("deny"); }
         renderSlots();
       };
@@ -84,8 +84,8 @@ export function createFree(ctx: Ctx): Panel {
         onClick: () => ctx.open("confirm", { title: t("ui.free.slot.delete.q"), text: t("ui.free.slot.delete.t"), yes: t("ui.free.slot.delete"), danger: true, onYes: () => { game.act.deleteSlot(s.n); renderSlots(); } }),
       }));
     }
-    return h(`div.fslot${current ? ".is-current" : ""}${empty ? ".is-empty" : ""}`, { role: "group", "aria-label": t("ui.free.slot.n", { n: s.n + 1 }) },
-      h("span.fslot__no", String(s.n + 1)),
+    return h(`div.fslot${current ? ".is-current" : ""}${empty ? ".is-empty" : ""}`, { role: "group", "aria-label": t("ui.free.slot.n", { n: s.n }) },
+      h("span.fslot__no", String(s.n)),
       pic, label,
       current ? h("span.fslot__here", t("ui.free.slot.current")) : null,
       actions);

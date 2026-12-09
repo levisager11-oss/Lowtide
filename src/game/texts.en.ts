@@ -356,7 +356,7 @@ export const en: Texts = {
 
   // ---- The chalkboard ----
   "score.flagFell": "The flag fell",
-  "score.standing": "Sand still standing: {litres} l",
+  "score.standing": "Sand still standing: {litres} L",
   "score.tallest": "Tallest point: {cm} cm",
   "score.flagDry": "Flag kept its feet dry",
   "score.things": "Things kept: {n}",

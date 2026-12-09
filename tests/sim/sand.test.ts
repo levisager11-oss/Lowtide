@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { BRUSHES } from "../../src/core/catalog";
 import { CELL, MAX_HEIGHT, N } from "../../src/core/constants";
 import { cellAt, op, rig, run, sandVolume } from "./helpers";
+import { moistFloor } from "../../src/sim/sand";
 
 /** Flank angle (degrees) of a heap centred at (x, z), measured along +x between 25% and 75% of its height. */
 function flankAngle(r: ReturnType<typeof rig>, x: number, z: number): number {
@@ -174,6 +175,23 @@ describe("sand", { timeout: 120_000 }, () => {
     for (let n = 0; n < 5; n++) r.sim.settle(60);
     expect(r.W.moist[loose]).toBeLessThan(0.1);
     expect(r.W.moist[packed]).toBeGreaterThan(0.5);
+  });
+
+  it("freshly molded sand is wet and dries to the packed floor; patting brings damp sand's water up", () => {
+    const r = rig();
+    r.sim.stamp({ mold: "bucket", x: 0, z: -3, rot: 0, scale: 1, carried: Infinity });
+    const c = cellAt(0, -3);
+    expect(r.W.moist[c]).toBeGreaterThan(0.7);
+    for (let n = 0; n < 3; n++) r.sim.settle(60);
+    expect(r.W.moist[c]).toBeLessThan(0.6);
+    expect(r.W.moist[c]).toBeGreaterThan(moistFloor(1) - 0.01);
+    // Patting: damp sand gets wetter (never past 0.74), dry sand stays dry.
+    const damp = cellAt(-2, -3.5), dry = cellAt(2, -3.5);
+    r.W.moist[damp] = 0.5; r.W.moist[dry] = 0.1;
+    for (let f = 0; f < 30; f++) { r.sim.brush(op("pat", -2, -3.5)); r.sim.brush(op("pat", 2, -3.5)); }
+    expect(r.W.moist[damp]).toBeGreaterThan(0.6);
+    expect(r.W.moist[damp]).toBeLessThanOrEqual(0.7401);
+    expect(r.W.moist[dry]).toBeCloseTo(0.1, 5);
   });
 
   it("a hole dug below the water table fills with seeping groundwater", () => {

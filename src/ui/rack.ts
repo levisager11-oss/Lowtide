@@ -24,6 +24,14 @@ const SHELF_OF: Partial<Record<ThingKind, Shelf>> = {
 const shelfOf = (k: ThingKind): Shelf => SHELF_OF[k] ?? "finds";
 const ORDER = Object.keys(SHELF_OF) as ThingKind[];
 const rank = (k: ThingKind) => { const i = ORDER.indexOf(k); return i >= 0 ? i : 100 + TREASURES.indexOf(k); };
+/** The rack's order: the six tools every keeper starts with keep their pegs (and keys 1-6) for
+ *  good, and every tool earned later hangs below them, so nothing moves under the thumb. */
+const STARTERS: ToolId[] = ["scoop", "pour", "pat", "mold", "place", "hand"];
+const RACK_ORDER: ToolId[] = [...STARTERS, ...TOOLS.filter((tool) => !STARTERS.includes(tool))];
+/** The tool each step of the crab's first-run guide asks for: its peg swings until it is picked. */
+const GUIDE_TOOL: Record<string, ToolId> = {
+  "crab.tut.scoop": "scoop", "crab.tut.pour": "pour", "crab.tut.pat": "pat", "crab.tut.mold": "mold", "crab.tut.flag": "place",
+};
 /** How many looks the player can choose between for a kind (flags come from the flag flown). */
 export const looksOf = (k: ThingKind): number => (k === "flag" ? 1 : THING_LOOKS[k] ?? 1);
 
@@ -37,13 +45,21 @@ export function createRack(ctx: Ctx) {
   const rack = h("div.rack.planks.board.pe", { role: "toolbar", "aria-label": t("ui.rack"), "aria-orientation": "vertical" },
     h("span.rack__rail.wood.wood--dark"), scroll);
   const pegs = new Map<ToolId, HTMLButtonElement>();
+  // More pegs than fit: the plank fades out at the end where more hang, so they are not missed.
+  const edges = () => {
+    const more = scroll.scrollHeight - scroll.clientHeight > 2;
+    toggle(rack, "more-above", more && scroll.scrollTop > 2);
+    toggle(rack, "more-below", more && scroll.scrollTop < scroll.scrollHeight - scroll.clientHeight - 2);
+  };
+  scroll.addEventListener("scroll", edges, { passive: true });
+  window.addEventListener("resize", () => requestAnimationFrame(edges));
   let toolsKey = "";
   let slipTimer = 0;
 
   const buildPegs = (s: GameState) => {
     clear(scroll);
     pegs.clear();
-    const usable = TOOLS.filter((tool) => s.tools.includes(tool));
+    const usable = RACK_ORDER.filter((tool) => s.tools.includes(tool));
     usable.forEach((tool, i) => {
       const keyHint = i < 9 ? String(i + 1) : i === 9 ? "0" : "";
       const b = h<HTMLButtonElement>("button.peg", {
@@ -74,6 +90,7 @@ export function createRack(ctx: Ctx) {
         scroll.appendChild(h("span.peg.peg--empty", { "aria-hidden": "true", title: t("ui.rack.more") }, h("span.peg__knob")));
       }
     }
+    requestAnimationFrame(edges);
   };
 
   const showSlip = (tool: ToolId) => {
@@ -244,6 +261,9 @@ export function createRack(ctx: Ctx) {
     update(s: GameState) {
       const key = s.tools.join() + "|" + s.mode;
       if (key !== toolsKey) { toolsKey = key; buildPegs(s); lastTool = null; }
+      // The crab's guide names a tool: its peg swings and glows until it is in hand.
+      const want = s.note ? GUIDE_TOOL[s.note.key] ?? null : null;
+      for (const [tool, b] of pegs) toggle(b, "is-hint", tool === want && s.tool !== tool);
       if (s.tool !== lastTool) {
         for (const [tool, b] of pegs) { const on = tool === s.tool; b.setAttribute("aria-pressed", String(on)); toggle(b, "is-active", on); }
         const active = pegs.get(s.tool);

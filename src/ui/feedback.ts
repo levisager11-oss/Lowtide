@@ -52,6 +52,34 @@ export function createFeedback(ctx: Ctx) {
     setTimeout(() => f.remove(), 1500);
   };
 
+  // ---- Litres: what a gesture put into the bucket or took out, floated up where the finger left
+  // the sand, so the beach and the bucket in the corner read as one thing ----
+  let gestureLitres: number | null = null;
+  let upAt = { x: 0, y: 0 };
+  window.addEventListener("pointerup", (e) => { upAt = { x: e.clientX, y: e.clientY }; }, { capture: true, passive: true });
+  bus.on("input:down", () => {
+    const b = game.state.bucket;
+    gestureLitres = b.endless ? null : b.litres;
+  });
+  bus.on("input:up", () => {
+    const from = gestureLitres;
+    gestureLitres = null;
+    if (from === null) return;
+    // A tap's mold or thing comes just after the finger is up: look once it has landed.
+    setTimeout(() => {
+      const b = game.state.bucket;
+      if (b.endless) return;
+      const d = Math.round(b.litres - from);
+      if (Math.abs(d) < 1) return;
+      const r = ctx.root.getBoundingClientRect();
+      const x = Math.min(Math.max(upAt.x - r.left, 40), r.width - 40);
+      const y = Math.max(upAt.y - r.top - 34, 40);
+      const f = h(`div.float.float--litres${d < 0 ? ".is-minus" : ""}`, { style: { left: `${x}px`, top: `${y}px` } }, `${d > 0 ? "+" : "−"}${Math.abs(d)} L`);
+      floats.appendChild(f);
+      setTimeout(() => f.remove(), 1500);
+    }, 0);
+  });
+
   // ---- The treasure card ----
   let cardTimer = 0;
   const hideCard = () => {
@@ -96,7 +124,10 @@ export function createFeedback(ctx: Ctx) {
     const r = ctx.root.getBoundingClientRect();
     const x = Math.min(Math.max(lastPointer.x - r.left, 70), r.width - 70);
     const y = Math.max(lastPointer.y - r.top - 50, 60);
-    const w = h("div.denied.chalk.chalk--brush", { style: { left: `${x}px`, top: `${y}px` } }, t(`ui.denied.${why}`));
+    // "sand" also stops the scoop when the bucket is full: say that, not "not enough".
+    const b = game.state.bucket;
+    const word = why === "sand" && !b.endless && b.litres >= b.capacity - 0.5 ? "full" : why;
+    const w = h("div.denied.chalk.chalk--brush", { style: { left: `${x}px`, top: `${y}px` } }, t(`ui.denied.${word}`));
     words.replaceChildren(w);
     setTimeout(() => w.remove(), 1300);
     const piece = why === "stock" ? ctx.root.querySelector(".options") : null;

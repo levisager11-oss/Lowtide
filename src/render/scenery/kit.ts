@@ -28,24 +28,68 @@ export class Instances {
   get maxScale(): number { return this.r; }
 }
 
-/** A mesh drawing `base` once per instance. `size`: the base geometry's radius at scale 1. */
-export function kitMesh(base: THREE.BufferGeometry, inst: Instances, mat: THREE.Material, name: string): THREE.Mesh | null {
+/**
+ * Meshes drawing `base` once per instance. A base with several variants (see Geo.variant) is drawn
+ * as one mesh per variant, each with only its own triangles and its own instances: drawn as one
+ * mesh, every instance would run every variant's vertices and throw away all but its own.
+ */
+export function kitMeshes(base: THREE.BufferGeometry, inst: Instances, mat: THREE.Material, name: string): THREE.Mesh[] {
   const n = inst.count;
+  if (!n) { base.dispose(); return []; }
   base.computeBoundingSphere();
-  if (!n) { base.dispose(); return null; }
+  const ranges = variantRanges(base);
+  if (!ranges || ranges.size < 2) {
+    const m = kitPart(base, inst.pos, inst.shape, inst.tint, mat, name, inst.maxScale, 0, base.index ? base.index.count : Infinity);
+    return [m];
+  }
+  const out: THREE.Mesh[] = [];
+  for (const [v, [start, end]] of ranges) {
+    const p: number[] = [], s: number[] = [], t: number[] = [];
+    let r = 0;
+    for (let i = 0; i < n; i++) {
+      if (Math.round(inst.shape[i * 4 + 3]) !== v) continue;
+      for (let k = 0; k < 4; k++) { p.push(inst.pos[i * 4 + k]); s.push(inst.shape[i * 4 + k]); }
+      for (let k = 0; k < 3; k++) t.push(inst.tint[i * 3 + k]);
+      r = Math.max(r, inst.shape[i * 4], inst.shape[i * 4 + 1]);
+    }
+    if (p.length) out.push(kitPart(base, p, s, t, mat, `${name}-${v}`, r, start, end - start));
+  }
+  return out;
+}
+
+/** The index range of each variant in a kit's base geometry (null if they are not contiguous). */
+function variantRanges(base: THREE.BufferGeometry): Map<number, [number, number]> | null {
+  const idx = base.index, vr = base.attributes.aVar;
+  if (!idx || !vr) return null;
+  const ranges = new Map<number, [number, number]>();
+  let cur = -1;
+  for (let i = 0; i < idx.count; i += 3) {
+    const v = Math.round(vr.getX(idx.getX(i)));
+    if (v !== cur) {
+      if (ranges.has(v)) return null;
+      ranges.set(v, [i, i + 3]);
+      cur = v;
+    } else ranges.get(v)![1] = i + 3;
+  }
+  return ranges;
+}
+
+function kitPart(base: THREE.BufferGeometry, pos: number[], shape: number[], tint: number[], mat: THREE.Material, name: string, maxScale: number, start: number, count: number): THREE.Mesh {
+  const n = pos.length / 4;
   const g = new THREE.InstancedBufferGeometry();
   g.index = base.index;
   for (const k of ["position", "normal", "color", "aMat", "aVar"]) if (base.attributes[k]) g.setAttribute(k, base.attributes[k]);
-  g.setAttribute("iPos", new THREE.InstancedBufferAttribute(new Float32Array(inst.pos), 4));
-  g.setAttribute("iShape", new THREE.InstancedBufferAttribute(new Float32Array(inst.shape), 4));
-  g.setAttribute("iTint", new THREE.InstancedBufferAttribute(new Float32Array(inst.tint), 3));
+  g.setAttribute("iPos", new THREE.InstancedBufferAttribute(new Float32Array(pos), 4));
+  g.setAttribute("iShape", new THREE.InstancedBufferAttribute(new Float32Array(shape), 4));
+  g.setAttribute("iTint", new THREE.InstancedBufferAttribute(new Float32Array(tint), 3));
   g.instanceCount = n;
+  g.setDrawRange(start, count);
   // Bounds of all copies, so the kit is culled when off screen.
   const box = new THREE.Box3();
   const v = new THREE.Vector3();
-  for (let i = 0; i < n; i++) box.expandByPoint(v.set(inst.pos[i * 4], inst.pos[i * 4 + 1], inst.pos[i * 4 + 2]));
+  for (let i = 0; i < n; i++) box.expandByPoint(v.set(pos[i * 4], pos[i * 4 + 1], pos[i * 4 + 2]));
   const sphere = box.getBoundingSphere(new THREE.Sphere());
-  sphere.radius += (base.boundingSphere?.radius ?? 1) * inst.maxScale + 1;
+  sphere.radius += (base.boundingSphere?.radius ?? 1) * maxScale + 1;
   g.boundingSphere = sphere;
   const m = new THREE.Mesh(g, mat);
   m.name = name;

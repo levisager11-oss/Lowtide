@@ -4,7 +4,7 @@
 import { HALF, LOW_TIDE, N, WAVE_RUNUP, clamp } from "../core/constants";
 import { noise2 } from "../core/noise";
 import type { SeaDrive } from "../core/contracts";
-import type { World } from "./world";
+import type { Pulse, World } from "./world";
 import { SWELL_POWER, TABLE_LAG_DOWN, TABLE_LAG_UP, WAVE_HEIGHT, WAVE_RISE, WAVE_SKEW, WAVE_UNEVEN } from "./params";
 
 /** Highest and lowest still-water level the sea accepts (m). */
@@ -78,15 +78,40 @@ export function seaStep(W: World, dt: number): void {
   for (let p = W.pulses.length - 1; p >= 0; p--) {
     const pu = W.pulses[p];
     const age = W.time - pu.t0;
-    if (age > pu.duration * (1 + WAVE_SKEW) + 0.1) { W.pulses.splice(p, 1); continue; }
+    if (age > pu.duration * (1 + WAVE_SKEW) + 0.1) { W.pulses.splice(p, 1); shapes.delete(pu); continue; }
+    const sh = shapeOf(pu);
+    const inv = 1 / pu.duration;
     for (let i = 0; i < N; i++) {
-      const delay = WAVE_SKEW * pu.duration * noise2(i * 0.018, pu.seed * 0.37, 91);
-      const s = (age - delay) / pu.duration;
+      const s = (age - sh.delay[i]) * inv;
       if (s <= 0 || s >= 1) continue;
-      const uneven = 1 + WAVE_UNEVEN * (noise2(i * 0.03, pu.seed * 0.53, 17) * 2 - 1);
-      edge[i] += pu.height * uneven * pulseShape(s);
+      edge[i] += sh.gain[i] * pulseShape(s);
     }
   }
+}
+
+/** Per pulse, along the edge: when it arrives (s after t0) and how high it is there (m). */
+interface PulseShape { delay: Float32Array; gain: Float32Array }
+const shapes = new WeakMap<Pulse, PulseShape>();
+
+/**
+ * How a pulse arrives along the shore, worked out once per pulse. Broad swings (a few metres)
+ * and shorter ones (under a metre) together, so a wave comes in a little crooked, breaks earlier
+ * here than there, and runs up in tongues and scallops. Both average out over the shore, so the
+ * wave as a whole brings as much water as an even one.
+ */
+function shapeOf(pu: Pulse): PulseShape {
+  let sh = shapes.get(pu);
+  if (sh) return sh;
+  sh = { delay: new Float32Array(N), gain: new Float32Array(N) };
+  const a = pu.seed * 0.37, b = pu.seed * 0.53;
+  for (let i = 0; i < N; i++) {
+    const d = 0.7 * noise2(i * 0.018, a, 91) + 0.3 * noise2(i * 0.075, a, 93);
+    sh.delay[i] = WAVE_SKEW * pu.duration * d;
+    const u = 0.85 * (noise2(i * 0.03, b, 17) * 2 - 1) + 0.85 * (noise2(i * 0.085, b, 19) * 2 - 1);
+    sh.gain[i] = pu.height * (1 + WAVE_UNEVEN * u);
+  }
+  shapes.set(pu, sh);
+  return sh;
 }
 
 /** 0..1..0: a quick rise over the first WAVE_RISE of the time, then a long smooth fall. */

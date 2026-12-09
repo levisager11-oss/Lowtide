@@ -5,6 +5,7 @@
 // (fresnel), the sun's glitter, foam, murk from sand in the water, and the night sea's glow.
 // They are drawn with premultiplied alpha (ONE, ONE_MINUS_SRC_ALPHA).
 import { FOG, GLOBALS, LIGHTS, NOISE, PLOT, SEA, SKY } from "./common";
+import { CUMULUS } from "./sky";
 
 const TONE = /* glsl */ `
   #include <tonemapping_fragment>
@@ -12,6 +13,7 @@ const TONE = /* glsl */ `
 `;
 
 const SURFACE = /* glsl */ `
+#define SWASH_BITE (0.09 * TOY)
 float ggxW(vec3 N, vec3 V, vec3 L, float rough) {
   vec3 H = normalize(V + L);
   float a = rough * rough, a2 = a * a;
@@ -64,27 +66,32 @@ ${PLOT}
 uniform float uGridStep;
 varying vec3 vWorld;
 varying vec3 vN;
-// The water surface next door; where it is dry there, the level here (walls don't tilt the water).
+// The water surface next door, from its wet cells only; where it is dry there, the level here
+// (walls don't tilt the water).
 float surfH(vec2 xz, float here) {
-  float d = plotSample(uWater, xz).r;
-  return d > 0.0015 ? plotGround(xz) + d : here;
+  vec2 lv = plotLevel(xz);
+  return lv.y > 0.0 ? lv.x : here;
 }
 void main() {
   vec3 p = position;
   float g = plotGround(p.xz);
   float depth = plotSample(uWater, p.xz).r;
   float e = uGridStep;
-  float here = g + max(depth, 0.0);
+  // The level of the wet cells around this vertex (see plotLevel). Mixing the sand's height with
+  // the water's depth instead would lift a vertex beside a tower half way up its wall, and the
+  // water would hang on the walls in white sheets.
+  vec2 lv = plotLevel(p.xz);
+  float here = lv.y > 0.0 ? lv.x : g + max(depth, 0.0);
   float hx0 = surfH(p.xz - vec2(e, 0.0), here), hx1 = surfH(p.xz + vec2(e, 0.0), here);
   float hz0 = surfH(p.xz - vec2(0.0, e), here), hz1 = surfH(p.xz + vec2(0.0, e), here);
-  // Dry vertices tuck just under the sand, but never above the water next to them, so the surface
-  // stays level and meets the sand along the real shoreline (also against steep walls).
-  if (depth > 0.0015) p.y = here;
+  // Wet vertices sit on the water's level. Dry ones tuck just under the sand, but never above the
+  // water next to them, so the surface stays level and meets the sand along the real shoreline
+  // (also against steep walls).
+  if (depth > 0.0015 && lv.y > 0.0) p.y = here;
   else {
     // A dry vertex next to water carries the water's level on, flat, under the bank: the sand
     // then cuts the surface off exactly along the real shoreline. Where the dry ground is lower
     // than that level (water running off an edge), it tucks just under the sand instead.
-    vec2 lv = plotLevel(p.xz);
     float gs = min(plotGroundS(p.xz), g);
     if (lv.y <= 0.0) p.y = gs - 0.02;
     else p.y = gs >= lv.x - 0.004 ? lv.x - 0.002 : gs - 0.006;
@@ -115,10 +122,20 @@ void main() {
   float gS = plotGroundS(vWorld.xz);
   float depth = lv.y > 0.0 ? max(min(lv.x, vWorld.y + 0.004) - gS, 0.0) : 0.0;
   depth = max(depth, max(w.r, 0.0) * step(0.02, w.r));
-  float edge = smoothstep(0.0004, 0.004, depth) * smoothstep(0.0, 0.003, vWorld.y - gS) * smoothstep(0.0, 0.12, lv.y);
-  if (edge <= 0.002) discard;
   vec2 vel = w.gb;
   float speed = length(vel);
+  // A thin sheet running up or back over the sand (the swash) has a scalloped, ragged edge, not a
+  // ruled line: pull its edge back unevenly, by up to SWASH_BITE metres (measured with how fast
+  // the depth grows across the sheet), so the edge and the foam line on it wander in tongues.
+  float sheet = (1.0 - smoothstep(0.004, 0.02, depth)) * smoothstep(0.05, 0.3, speed);
+  float dGrow = length(vec2(dFdx(depth), dFdy(depth))) / max(length(vec2(length(dFdx(vWorld.xz)), length(dFdy(vWorld.xz)))), 1e-5);
+  if (sheet > 0.0) {
+    float sc = vnoise2(vWorld.xz * (3.2 / TOY) + vec2(uTime * 0.05, uTime * 0.09)) * 0.65
+             + vnoise2(vWorld.xz * (11.0 / TOY) - vec2(uTime * 0.12, uTime * 0.05)) * 0.35;
+    depth = max(depth - sheet * min(sc * SWASH_BITE * dGrow, 0.01), 0.0);
+  }
+  float edge = smoothstep(0.0004, 0.004, depth) * smoothstep(0.0, 0.003, vWorld.y - gS) * smoothstep(0.0, 0.12, lv.y);
+  if (edge <= 0.002) discard;
   float foam = clamp(w.a, 0.0, 1.0);
   float silt = plotSample(uSilt, vWorld.xz).r;
   vec2 uv = (vWorld.xz + PLOT_HALF) / (2.0 * PLOT_HALF);
@@ -225,6 +242,7 @@ varying vec3 vWorld;
 varying vec3 vN;
 varying float vFoam;
 varying float vDepth;
+varying float vPlotW;
 void main() {
   vec3 p = position;
   float foam, pw;
@@ -241,6 +259,7 @@ void main() {
   vWorld = p;
   vFoam = foam * far;
   vDepth = y - bed;
+  vPlotW = pw;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }
 `;
@@ -249,16 +268,19 @@ export const seaFragment = /* glsl */ `
 ${GLOBALS}
 ${NOISE}
 ${SKY}
+${CUMULUS}
 ${FOG}
 ${PLOT}
 ${LIGHTS}
 ${SURFACE}
 uniform float uBodyNear;
 uniform float uBodyFar;
+uniform sampler2D uSilt;
 varying vec3 vWorld;
 varying vec3 vN;
 varying float vFoam;
 varying float vDepth;
+varying float vPlotW;
 void main() {
   vec2 p = vWorld.xz;
   if (inPlot(p)) discard;          // the plot draws its own water
@@ -293,6 +315,11 @@ void main() {
   float F = 0.02 + 0.98 * pow(1.0 - NdV, 5.0);
   vec3 R = reflect(-V, N); R.y = abs(R.y) + 0.01;
   vec3 refl = skyBase(R);
+#if QUALITY > 0
+  // The cumulus on the horizon stand in the far sea too, drawn out downwards as water does.
+  vec4 hcl = horizonCumulus(normalize(vec3(R.x, R.y * 0.75, R.z)));
+  refl = mix(refl, hcl.rgb, hcl.a * 0.5 * (1.0 - byPlot));
+#endif
 #if QUALITY == 2
   vec4 cl = skyClouds(R, 3);
   refl = mix(refl, cl.rgb, cl.a * 0.8 * (1.0 - byPlot));
@@ -322,6 +349,13 @@ void main() {
   // (Near the plot the same as the plot's own water, so the two join without a seam.)
   float body = max(max(smoothstep(uBodyNear, uBodyFar, length(p - vec2(0.0, PLOT_HALF))), 1.0 - exp(-path * 0.4)), smoothstep(0.0, 0.5, depth) * 0.24);
   vec3 c = bodyCol * body; float a = body;
+  // Sand stirred up on the plot clouds the sea beside it too, thinning out with distance, so a
+  // murky flooded plot doesn't end in a ruled line.
+  if (vPlotW > 0.02) {
+    vec2 q = clamp(p, vec2(-PLOT_HALF + 0.5 * PLOT_CELL), vec2(PLOT_HALF - 0.5 * PLOT_CELL));
+    float silt = plotSample(uSilt, q).r * vPlotW;
+    over(c, a, uSiltColor * (uSunColor * max(L.y, 0.15) + uAmbient) * 0.55, clamp(silt * 1.5, 0.0, 0.85) * smoothstep(0.0, 0.05, depth));
+  }
   over(c, a, refl, F * mix(0.85, 0.75, byPlot));
 
   // Foam: breaking crests and the run-up's edge.

@@ -73,7 +73,17 @@ export function farTrees(g: Geo, spots: THREE.Vector3[], p: FarPaint, size: numb
       g.add(new THREE.ConeGeometry(k * 0.35, k, 5, 1), { m: M(s.x, s.y + k * 0.45, s.z), color: (lp) => mix(mul(p.trees, 0.6), p.trees, lp.y / k + 0.5), mat: [0, 0, 0, 0.8], flat: true });
     } else {
       g.add(new THREE.CylinderGeometry(k * 0.03, k * 0.04, k, 4, 1, true), { m: M(s.x, s.y + k * 0.5, s.z, 0.1, 0, 0.12), color: C(0x8a6a4a), mat: [0, 0, 0, 1] });
-      g.add(new THREE.IcosahedronGeometry(k * 0.28, 0), { m: M(s.x + k * 0.1, s.y + k, s.z + k * 0.06, 0, i, 0, 1, 0.45, 1), color: p.trees, mat: [0, 0, 0, 1], flat: true });
+      // a crown of drooping fronds: six long leaves, each a pair of triangles bent at the middle
+      const tx = s.x + k * 0.1, ty = s.y + k, tz = s.z + k * 0.06;
+      const pts: number[] = [], cols: RGB[] = [];
+      for (let f = 0; f < 6; f++) {
+        const a = f / 6 * Math.PI * 2 + i * 1.7, dx = Math.cos(a), dz = Math.sin(a), wx = -dz * k * 0.07, wz = dx * k * 0.07;
+        const mx = tx + dx * k * 0.22, my = ty + k * 0.05, mz = tz + dz * k * 0.22;
+        const ex = tx + dx * k * 0.42, ey = ty - k * 0.12, ez = tz + dz * k * 0.42;
+        pts.push(tx, ty, tz, mx - wx, my, mz - wz, mx + wx, my, mz + wz, mx - wx, my, mz - wz, ex, ey, ez, mx + wx, my, mz + wz);
+        cols.push(mul(p.trees, 0.7), p.trees, p.trees, p.trees, mix(p.trees, [0.9, 1, 0.5], 0.15), p.trees);
+      }
+      g.tris(pts, cols, [0, 0.4, 0, 1]);
     }
   });
 }
@@ -214,4 +224,57 @@ export function volcano(g: Geo, glow: Geo, x: number, z: number, height: number,
       glow.tris([a.x - side.x, a.y, a.z - side.z, a.x + side.x, a.y, a.z + side.z, b.x, b.y, b.z], [[1, 0.5, 0.12], [1, 0.5, 0.12], [1, 0.3, 0.06]], [0, 0, 0, 1]);
     }
   }
+}
+
+/**
+ * The land behind the beach: a ridge of grassy dunes rising just past the back of the beach (it
+ * also hides where the beach's ground ends), and spots for a wood along its crest and back. The
+ * ridge's ends sink into the sea at the sides. `ground` is the beach's height; `sand` the dry sand.
+ */
+export function duneRidge(g: Geo, ground: (x: number, z: number) => number, sand: RGB, p: FarPaint, seed: number, trees: THREE.Vector3[], NU = 120, NV = 9): void {
+  const X = 150, Z0 = -42.5, DEPTH = 34;
+  const pos: number[] = [], idx: number[] = [], hn: number[] = [];
+  for (let j = 0; j <= NV; j++) {
+    for (let i = 0; i <= NU; i++) {
+      const u = i / NU, v = j / NV;
+      const x = -X + 2 * X * u;
+      const ends = 1 - THREE.MathUtils.smoothstep(Math.abs(x), 90, X);
+      const front = Z0 + Math.sin(x * 0.021 + seed) * 1.2;
+      const z = front - v * DEPTH * (0.8 + 0.4 * noise2(x * 0.01, 3, seed));
+      // the crest a third of the way back, higher and steeper towards the sides
+      const crestV = 0.36 + 0.2 * noise2(x * 0.012, 7, seed);
+      // hummocks and saddles along the ridge, a little higher towards the sides
+      const hump = fbm2(x * 0.016, 1.3, 3, seed), knob = noise2(x * 0.07, 5, seed + 3);
+      const crestH = (1.6 + 7.5 * hump * hump + 1.6 * knob) * (1 + 0.45 * THREE.MathUtils.smoothstep(Math.abs(x), 30, 110));
+      const prof = v < crestV ? Math.pow(THREE.MathUtils.smoothstep(v, 0, crestV), 1.1) : 1 - 0.5 * THREE.MathUtils.smoothstep(v, crestV, 1);
+      const foot = ground(x, front);
+      let y = foot - 0.35 + crestH * prof * ends + (fbm2(x * 0.08, z * 0.08, 2, seed + 1) - 0.5) * 1.1 * prof;
+      if (j === 0) y = foot - 2.5;                         // a skirt below the beach's back edge
+      if (ends < 1) y = y * ends + (1 - ends) * -3;       // the ends sink into the sea
+      pos.push(x, y, z);
+      hn.push(prof * ends);
+      if (v > crestV * 0.7 && v < 0.95 && ends > 0.6 && hash2(i, j, seed) < 0.45) trees.push(V3(x + (hash2(i, j, seed + 1) - 0.5) * 3, y - 0.3, z));
+    }
+  }
+  const W = NU + 1;
+  for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) {
+    const a = j * W + i, b = a + 1, c = a + W, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const dry = mix(sand, [1, 1, 1], 0.05), shade = mul(sand, 0.82);
+  g.add(geo, {
+    color: (_lp, wp, n, i) => {
+      // sand on the steep seaward faces, marram and scrub over the tops and the back
+      const steep = 1 - THREE.MathUtils.smoothstep(n.y, 0.7, 0.95);
+      const patch = fbm2(wp.x * 0.07, wp.z * 0.07, 3, seed + 2);
+      const green = mix(mix(p.top, sand, 0.25), p.topLit, THREE.MathUtils.smoothstep(patch, 0.35, 0.7));
+      const cover = THREE.MathUtils.smoothstep(hn[i], 0.08, 0.45) * (1 - steep * 0.45) * THREE.MathUtils.smoothstep(patch, 0.2, 0.42);
+      return mix(mix(dry, shade, steep * 0.5), green, cover * 0.9);
+    },
+    mat: (_lp, _wp, n) => [0, 0, 0, 0.75 + 0.25 * Math.max(0, n.y)],
+  });
 }

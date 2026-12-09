@@ -60,6 +60,10 @@ export function createTools(ctx: Ctx): Tools {
   /** Where the pointer was last seen over the sand (hover or drag), for the cursor. */
   const at = { x: 0, z: 0, known: false };
   let lastCursor = "";
+  /** Where a mold was just pressed or a thing just put down: the ghost stays away from it until
+   *  the pointer leaves, so it never sits over the new tower (red, if the bucket ran low) as if
+   *  the press had failed. */
+  let justDone: { x: number; z: number; r: number; tool: ToolId; anchored: boolean } | null = null;
 
   const bucket = () => state.bucket;
   const carriedM3 = () => (bucket().endless ? Infinity : bucket().litres * TOY_LITRE);
@@ -174,8 +178,15 @@ export function createTools(ctx: Ctx): Tools {
     const i = Math.floor((ptr.x + HALF) / CELL), j = Math.floor((ptr.z + HALF) / CELL);
     const cellMoist = i >= 0 && j >= 0 && i < N && j < N ? sim.fields.moist[j * N + i] ?? b.moist : b.moist;
     emit(amount, kind === "scoop" || kind === "carve" ? (taken > 0 ? res.takenMoist : cellMoist) : GIVES.includes(kind) ? b.moist : cellMoist);
-    P().crab.did(kind, ptr.moved);
+    // Patting moves no sand: the crab counts the seconds of it instead.
+    P().crab.did(kind, kind === "pat" ? dt : ptr.moved);
+    // Patting is felt in the hand: a small knock a few times a second while it packs sand.
+    if (kind === "pat" && amount > 0.05) {
+      patBeat += dt * 3.2;
+      if (patBeat >= 1) { patBeat -= 1; ctx.buzz(6); }
+    }
   }
+  let patBeat = 0.9;
 
   // ---- Taps: molds, things, the hand -------------------------------------------------------
 
@@ -198,6 +209,7 @@ export function createTools(ctx: Ctx): Tools {
       P().progress.check();
     }
     P().crab.did("mold");
+    justDone = { x, z, r: info.radius, tool: "mold", anchored: false };
     refreshCursor();
   }
 
@@ -216,11 +228,13 @@ export function createTools(ctx: Ctx): Tools {
     P().book.mark(id, "player");
     P().book.recount();
     bus.emit("game:place", { kind, id, x, y, z });
+    ctx.buzz(kind === "flag" ? 22 : 12);
     if (kind === "flag") {
       P().progress.add("flags");
       P().progress.check();
       P().crab.did("flag");
     }
+    justDone = { x, z, r: def.radius, tool: "place", anchored: false };
     refreshCursor();
   }
 
@@ -243,6 +257,7 @@ export function createTools(ctx: Ctx): Tools {
     P().book.forget(id);
     P().book.recount();
     bus.emit("game:take", { kind: t.kind, x: t.x, y: t.y, z: t.z });
+    ctx.buzz(8);
   }
 
   // ---- Pointer events ----------------------------------------------------------------------
@@ -320,6 +335,11 @@ export function createTools(ctx: Ctx): Tools {
 
   bus.on("input:hover", (e) => {
     if (e) { at.x = e.x; at.z = e.z; at.known = true; } else at.known = false;
+    // The first look after a press lands on top of what was just made (a tower moves the point the
+    // pointer meets towards the camera): from there on, the pointer has to move to bring the ghost back.
+    if (e && justDone && !justDone.anchored && Math.hypot(e.x - justDone.x, e.z - justDone.z) < justDone.r * 3 + 0.2) {
+      justDone.x = e.x; justDone.z = e.z; justDone.anchored = true;
+    }
     refreshCursor();
   });
 
@@ -327,8 +347,9 @@ export function createTools(ctx: Ctx): Tools {
 
   function refreshCursor(): void {
     const u = usable();
+    if (justDone && (justDone.tool !== state.tool || !at.known || Math.hypot(at.x - justDone.x, at.z - justDone.z) > Math.max(0.12, justDone.r * 0.9))) justDone = null;
     let c: CursorSpec;
-    if (u === "none") c = { kind: "none" };
+    if (u === "none" || justDone) c = { kind: "none" };
     else if (isBrush(state.tool)) c = { kind: "brush", radius: radius(state.tool), ok: u === "ok" && state.tools.includes(state.tool) };
     else if (state.tool === "mold") {
       const info = safeMoldInfo();

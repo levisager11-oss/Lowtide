@@ -298,6 +298,8 @@ export interface Post {
   /** Draw the scene through the post chain into target (null: the screen). */
   render(scene: THREE.Scene, camera: THREE.Camera, target: THREE.WebGLRenderTarget | null, opts: PostOpts): void;
   setSize(w: number, h: number): void;
+  /** Samples per pixel for edge smoothing on medium and high (2 is plenty on a dense screen). */
+  setSamples(n: number): void;
   /** 0 low, 1 medium, 2 high: MSAA, gather taps, bloom levels. */
   setQuality(q: number): void;
   /** True when the device can render to half-float targets (else the caller should draw directly). */
@@ -310,6 +312,7 @@ const NEUTRAL: GradeOpts = { saturation: 1, contrast: 0, split: 0, lift: 0, shad
 export function createPost(gl: THREE.WebGLRenderer, q0 = 2): Post {
   let W = 2, H = 2;
   let q = q0;
+  let msaa = 4;
   const ext = gl.extensions;
   const hdr = !!(ext.has("EXT_color_buffer_half_float") || ext.has("EXT_color_buffer_float"));
   const colorType = hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
@@ -327,7 +330,7 @@ export function createPost(gl: THREE.WebGLRenderer, q0 = 2): Post {
   far.needsUpdate = true;
 
   function makeSceneRT(): THREE.WebGLRenderTarget {
-    const samples = q === 0 ? 0 : 4;
+    const samples = q === 0 ? 0 : msaa;
     const rt = new THREE.WebGLRenderTarget(Math.max(2, W), Math.max(2, H), {
       type: colorType, depthBuffer: true, samples,
       magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter,
@@ -384,13 +387,23 @@ export function createPost(gl: THREE.WebGLRenderer, q0 = 2): Post {
   return {
     hdr,
     setSize,
+    setSamples(n) {
+      n = n >= 4 ? 4 : 2;
+      if (n === msaa) return;
+      msaa = n;
+      if (q > 0) {
+        sceneRT.dispose();
+        sceneRT = makeSceneRT();
+        sceneRT.setSize(W, H);
+      }
+    },
     setQuality(qq) {
       if (qq === q) return;
-      const hadDepth = q > 0, samplesWas = q === 0 ? 0 : 4;
+      const hadDepth = q > 0;
       q = qq;
       gather.defines.TAPS = q === 2 ? "32" : "16";
       gather.needsUpdate = true;
-      if (hadDepth !== q > 0 || samplesWas !== (q === 0 ? 0 : 4)) {
+      if (hadDepth !== q > 0) {
         sceneRT.dispose();
         sceneRT = makeSceneRT();
         sceneRT.setSize(W, H);

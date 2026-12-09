@@ -223,6 +223,10 @@ export const TIP_SECONDS = 14;
 export const SAVE_DEBOUNCE = 1200;
 /** Autosave the free build every this many seconds while it changes. */
 export const AUTOSAVE_EVERY = 15;
+/** The timed autosave waits for this many seconds without a finger, tool or camera at work (writing it can hitch a phone)... */
+export const AUTOSAVE_QUIET = 1;
+/** ...but never longer than this many seconds after the last one. */
+export const AUTOSAVE_LATEST = 60;
 /** Slot pictures. */
 export const SLOT_PICTURE = { w: 192, h: 144, quality: 0.6 };
 /** Shared pictures. */

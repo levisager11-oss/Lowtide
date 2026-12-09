@@ -21,6 +21,10 @@ const POUR_SPREAD_WET = 0.34;
 /** Pat: how fast it packs (per second) and how much it flattens (diffusion per second). */
 const PAT_PACK = 3.5;
 const PAT_FLATTEN = 3;
+/** Patting raises the moisture of damp sand (from PAT_WET_FROM) by up to this per full application, to PAT_WET_TO. */
+const PAT_WET = 0.1;
+const PAT_WET_FROM = 0.4;
+const PAT_WET_TO = 0.74;
 /** Smooth: diffusion per second. */
 const SMOOTH_RATE = 9;
 /** Carve: metres cut per second. */
@@ -282,6 +286,9 @@ function pat(b: Ctx): BrushResult {
       const m = W.moist[k];
       const most = 0.35 + 0.65 * clamp((m - 0.08) / 0.25, 0, 1);
       if (W.pack[k] < most) W.pack[k] += (most - W.pack[k]) * Math.min(1, k0 * wgt);
+      // Patting damp sand squeezes water up to its surface (it darkens, then dries back). Only
+      // between PAT_WET_FROM and PAT_WET_TO, where moisture doesn't change how steep sand stands.
+      if (m >= PAT_WET_FROM && m < PAT_WET_TO) W.moist[k] = Math.min(PAT_WET_TO, m + PAT_WET * Math.min(1, k0 * wgt));
     }
   }
   finish(b, rc);

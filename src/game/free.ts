@@ -5,7 +5,7 @@ import type { SlotInfo } from "../core/contracts";
 import { blobToDataUrl, CodedError, decodeCastle, encodeCastle, type Castle } from "./castle";
 import type { Ctx } from "./ctx";
 import { readKey, writeKey } from "./save";
-import { AUTOSAVE_EVERY, BURY, ENDLESS_LITRES, SLOT_MAX, SLOT_PICTURE } from "./tables";
+import { AUTOSAVE_EVERY, AUTOSAVE_LATEST, AUTOSAVE_QUIET, BURY, ENDLESS_LITRES, SLOT_MAX, SLOT_PICTURE } from "./tables";
 
 export const SLOTS = 6;
 export const AUTOSAVE_KEY = "lowtide.free.v1";
@@ -48,6 +48,11 @@ export function createFree(ctx: Ctx): FreeBuild {
   const P = () => ctx.parts;
   let dirty = false;
   let since = 0;
+  // Writing the autosave takes a moment, so the timed one waits until the player rests:
+  // no finger or mouse button down (tools and camera alike) and nothing moved for a second.
+  let calm = 0;
+  let tool = false;
+  const held = new Set<number>();
 
   const active = () => state.mode === "free" && state.screen === "play";
 
@@ -205,7 +210,9 @@ export function createFree(ctx: Ctx): FreeBuild {
       if (!active()) return;
       since += dt;
       if (P().round.freeTideRunning()) dirty = true;
-      if (dirty && since >= AUTOSAVE_EVERY) self.autosave();
+      const busy = tool || held.size > 0;
+      calm = busy ? 0 : calm + dt;
+      if (dirty && since >= AUTOSAVE_EVERY && (calm >= AUTOSAVE_QUIET || since >= AUTOSAVE_LATEST)) self.autosave();
     },
   };
 
@@ -214,7 +221,22 @@ export function createFree(ctx: Ctx): FreeBuild {
   bus.on("game:stamp", touch);
   bus.on("game:place", touch);
   bus.on("game:take", touch);
-  const w = globalThis as { addEventListener?: (n: string, f: () => void) => void };
-  try { w.addEventListener?.("pagehide", () => self.autosave()); } catch { /* no window */ }
+  const stir = () => { calm = 0; };
+  bus.on("input:down", () => { tool = true; stir(); });
+  bus.on("input:move", stir);
+  bus.on("input:up", () => { tool = false; stir(); });
+  const w = globalThis as { addEventListener?: (n: string, f: (e: unknown) => void, o?: unknown) => void };
+  const id = (e: unknown) => (e as { pointerId?: number })?.pointerId ?? 0;
+  try {
+    w.addEventListener?.("pagehide", () => self.autosave());
+    // The camera is moved by fingers, the mouse, the wheel and keys; none of that reaches the bus.
+    const opts = { capture: true, passive: true };
+    w.addEventListener?.("pointerdown", (e) => { held.add(id(e)); stir(); }, opts);
+    w.addEventListener?.("pointermove", () => { if (held.size) stir(); }, opts);
+    for (const n of ["pointerup", "pointercancel"]) w.addEventListener?.(n, (e) => { held.delete(id(e)); stir(); }, opts);
+    w.addEventListener?.("blur", () => held.clear());
+    w.addEventListener?.("wheel", stir, opts);
+    w.addEventListener?.("keydown", stir, opts);
+  } catch { /* no window */ }
   return self;
 }

@@ -37,6 +37,8 @@ export function createShared() {
     uFronts: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
     uLanded: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
     uWetLine: num(-0.3),
+    /** The top of the highest thing on the plot (m): nothing above it casts a shadow. */
+    uPlotTop: num(1),
     // Plot grids.
     uHeight: { value: null as THREE.Texture | null },
     uWater: { value: null as THREE.Texture | null },

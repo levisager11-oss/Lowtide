@@ -15,6 +15,7 @@ import * as THREE from "three";
 import type { Bus } from "../core/bus";
 import { HALF, MAX_HEIGHT } from "../core/constants";
 import { thingDef, type BeachId, type CrabShellId, type MoldId, type ThingKind } from "../core/catalog";
+import { createPacer, SCALES } from "./pacer";
 import type { CameraMode, CursorSpec, FxSystem, PropSystem, Quality, RenderCtx, RenderEnv, Renderer, Sim } from "../core/contracts";
 import { createProps } from "./props";
 import { createFx } from "./fx";
@@ -36,6 +37,8 @@ const QN: Record<Quality, number> = { low: 0, medium: 1, high: 2 };
 /** Vertical field of view in landscape (degrees): a longer lens, like a photo of a model. */
 const FOV = 30;
 const SHADOW_LAYER = 5;
+/** The picture is never drawn coarser than this many pixels per CSS pixel. */
+const MIN_RATIO = 0.7;
 
 /** A first guess at what the device can do. */
 function guessQuality(gl: THREE.WebGLRenderer): Quality {
@@ -58,7 +61,9 @@ function guessQuality(gl: THREE.WebGLRenderer): Quality {
 interface Tracked { z: number; power: number; speed: number; phase: number; }
 
 export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): Renderer {
-  const gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance", stencil: false });
+  // The scene is drawn into its own target and smoothed there (post.ts); the screen only receives
+  // the finished picture, so smoothing its buffer as well would be paid for nothing.
+  const gl = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance", stencil: false });
   gl.toneMapping = THREE.ACESFilmicToneMapping;
   gl.outputColorSpace = THREE.SRGBColorSpace;
   gl.setClearColor(0x1f5d66, 1);
@@ -270,9 +275,13 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   const tracked: Tracked[] = [];
   const landed: { t0: number; power: number; phase: number }[] = [];
   let runupMem = 0;
-  let perfAvg = 1 / 60, perfLast = 0, perfSlow = 0, perfGrace = 4;
+  let perfLast = 0, wasIdle = false;
   // Last step of auto quality: low and still slow drops the pixel ratio to 1.
   let lowDpr = false;
+  // The picture's resolution follows what the device manages (pacer.ts).
+  const pacer = createPacer((at) => dprCap() * SCALES[at] > MIN_RATIO);
+  /** A fixed resolution scale (for pictures and tests), or null: adapt. */
+  let scalePinned: number | null = null;
   let width = 0, height = 0;
 
   function applyLookStatics(): void {
@@ -331,7 +340,8 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     setShadowSize(wideC, q === 0 ? 0 : q === 1 ? 1024 : 2048);
     syncShadowUniforms();
     wideDirty = true;
-    perfGrace = 4; perfSlow = 0;
+    // A new level costs differently: start again from the full resolution.
+    pacer.restart(4);
     updateHut();
     resize();
   }
@@ -360,12 +370,16 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   function resize(): void {
     const w = Math.max(1, canvas.clientWidth || window.innerWidth), h = Math.max(1, canvas.clientHeight || window.innerHeight);
     width = w; height = h;
-    gl.setPixelRatio(dprCap());
+    const cap = dprCap();
+    gl.setPixelRatio(Math.min(cap, Math.max(MIN_RATIO, cap * (scalePinned ?? pacer.scale))));
     gl.setSize(w, h, false);
     const pr = gl.getPixelRatio();
+    // On a dense picture two samples per pixel smooth the edges as well as four on a coarse one.
+    post.setSamples(pr >= 1.5 ? 2 : 4);
     post.setSize(w * pr, h * pr);
     fitCamera(camera, w / h);
   }
+
   function fitCamera(cam: THREE.PerspectiveCamera, aspect: number): void {
     cam.aspect = aspect;
     // Tall phone screens: keep a horizontal view about as wide as a square screen's, widen the
@@ -559,13 +573,11 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       const visible = v.z > -1 && v.z < 1 && Math.abs(v.x) <= 1.05 && Math.abs(v.y) <= 1.05;
       return { x: (v.x * 0.5 + 0.5) * width, y: (-v.y * 0.5 + 0.5) * height, visible };
     },
-    frame(dt) {
+    frame(dt, idle = false) {
+      // The real time the last frame took (dt is capped and may be the game's own clock).
       const nowMs = performance.now();
-      if (perfLast) {
-        const real = Math.min(0.25, (nowMs - perfLast) / 1000);
-        perfAvg += (real - perfAvg) * 0.05;
-      }
-      perfLast = nowMs;
+      const real = perfLast && !document.hidden && !idle && !wasIdle ? (nowMs - perfLast) / 1000 : 0;
+      perfLast = nowMs; wasIdle = idle;
       gl.info.reset();
       time += dt;
       frameNo++;
@@ -573,8 +585,10 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       env.time = time;
 
       if (first && sim.beach && sim.beach !== beach) setBeach(sim.beach);
+      const first0 = first;
       plotData.sync(first, q === 0 ? 2 : 1);
       terrain.setTiles(plotData.tiles, plotData.tilesVersion);
+      u.uPlotTop.value = plotData.maxHeight + 0.02;
       first = false;
       applyLight();
       updateSea(dt);
@@ -607,16 +621,18 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       // Warm lights: stronger the darker it is.
       updateLights(sim, time, dark, rig.focus, u.uLightPos.value, u.uLightCol.value);
 
-      if (q > 0 || frameNo % 2 === 0) propShadowPass();
+      // Every other frame is plenty for the shadows of things that sway and walk.
+      if (frameNo % 2 === 0 || first0) propShadowPass();
       plotData.bakeShade(gl, sunMovedSince());
       renderScene(null, false);
 
       // Auto quality: step down when frames stay slow for a while.
-      if (perfGrace > 0) perfGrace -= dt;
-      else if (auto && !document.hidden) {
-        if (perfAvg > 1 / 42) perfSlow += dt; else perfSlow = Math.max(0, perfSlow - dt * 0.5);
-        if (perfSlow > 4 && q > 0) { setQualityLevel(q === 2 ? "medium" : "low"); console.info("[render] quality stepped down to", quality); }
-        else if (perfSlow > 6 && q === 0 && !lowDpr && (window.devicePixelRatio || 1) > 1) { lowDpr = true; perfSlow = 0; perfGrace = 4; resize(); console.info("[render] pixel ratio lowered to 1"); }
+      // Smooth first: the resolution follows the device at every level (pacer.ts). With the level
+      // on "auto", a device that is still slow at a clearly lower resolution steps a level down.
+      if (scalePinned === null && pacer.tick(real)) resize();
+      if (auto && pacer.spent && !pacer.trying) {
+        if (pacer.slowFor > 4 && q > 0) { setQualityLevel(q === 2 ? "medium" : "low"); console.info("[render] quality stepped down to", quality); }
+        else if (pacer.slowFor > 6 && q === 0 && !lowDpr && (window.devicePixelRatio || 1) > 1) { lowDpr = true; pacer.pause(4); resize(); console.info("[render] pixel ratio lowered to 1"); }
       }
     },
     resize,
@@ -669,6 +685,9 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   Object.defineProperty(renderer, "__debug", {
     value: {
       rig, u, scene, camera, gl, plotData,
+      /** Fix the resolution scale (1: full) for pictures and tests; null lets it adapt again. */
+      setScale(v: number | null) { scalePinned = v; resize(); },
+      scale: () => ({ at: pacer.at, scale: scalePinned ?? pacer.scale, ratio: gl.getPixelRatio(), avg: pacer.avg }),
       info: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, programs: gl.info.programs?.length ?? 0, quality }),
     },
   });

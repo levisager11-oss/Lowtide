@@ -85,6 +85,15 @@ describe("tools and strokes", () => {
     expect(game.state.profile.stats.stamps).toBe(1);
     expect(game.state.profile.milestonesDone).toContain("first_mold");
     expect(game.state.profile.owned).toContain("tool:smooth");
+    // No ghost over the tower just pressed, until the pointer has left it.
+    expect(renderer.cursor?.kind).toBe("none");
+    // The pointer now meets the top of the new tower, a little towards the camera: still no ghost.
+    bus.emit("input:hover", { x: 0, y: 0.3, z: -2.25 });
+    expect(renderer.cursor?.kind).toBe("none");
+    bus.emit("input:hover", { x: 0.02, y: 0.3, z: -2.24 });
+    expect(renderer.cursor?.kind).toBe("none");
+    bus.emit("input:hover", { x: 1, y: 0.3, z: -2 });
+    expect(renderer.cursor?.kind).toBe("mold");
     // Not enough sand: the ghost turns red and the stamp is refused.
     game.state.bucket.litres = 0.2;
     game.act.setMoldScale(1.2);
@@ -145,5 +154,25 @@ describe("tools and strokes", () => {
     game.act.setSetting("haptics", false);
     tap(0.5, -2);
     expect(buzz.length).toBe(1);
+  });
+
+  it("buzzes when a thing goes down or comes up, and knocks softly while patting", () => {
+    const buzz: unknown[] = [];
+    Object.defineProperty(globalThis, "navigator", { value: { vibrate: (p: unknown) => buzz.push(p) }, configurable: true });
+    game.act.startTide("dunes");
+    game.act.setThing("flag");
+    tap(1, -2);
+    expect(buzz).toEqual([22]);
+    const flag = sim.things.find((t) => t.kind === "flag")!;
+    game.act.setTool("hand");
+    tap(1, -2, flag.id);
+    expect(buzz).toEqual([22, 8]);
+    buzz.length = 0;
+    game.act.setTool("pat");
+    down(0, -1); run(game, 1); up();
+    // About three small knocks a second: felt, never a buzzing hand.
+    expect(buzz.length).toBeGreaterThanOrEqual(2);
+    expect(buzz.length).toBeLessThanOrEqual(5);
+    expect(buzz.every((b) => b === 6)).toBe(true);
   });
 });

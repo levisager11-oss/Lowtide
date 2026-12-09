@@ -12,7 +12,8 @@ import * as P from "./plants";
 import { banana, birch, bush, palm, pine } from "./trees";
 import { basalt, boulder } from "./rocks";
 import { boardwalk, driftwood, groynes, jetty, lamp, lobsterPots, perch, ropeFence, rowingBoat, signpost } from "./wood";
-import { farTrees, headland, islet, lighthouse, seaStack, volcano } from "./far";
+import { duneRidge, farTrees, headland, islet, lighthouse, seaStack, volcano } from "./far";
+import { LOOKS } from "../looks";
 import { LIFE } from "./life";
 
 export interface KitOut { name: string; base: THREE.BufferGeometry; inst: Instances; sea: boolean; }
@@ -233,11 +234,14 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   // ---- Trees and big bushes.
   for (const t of D.trees) {
     for (const [x0, z0, h0] of t.spots) {
-      // tall trees stand beyond the camera's widest orbit (it must never fly through a crown)
+      // tall trees stand beyond the camera's widest orbit (it must never fly through a crown or
+      // have a trunk fill the screen): zoomed right out and looking low over the beach it is about
+      // 34 m from a focus up to 6.7 m off the plot's centre
       let x = x0, z = z0;
       const tall = t.kind === "pine" || t.kind === "birch" || t.kind === "rowan";
       const rd = Math.hypot(x, z - 0.4);
-      if (tall && rd > 11 && rd < 25.5) { x *= 25.5 / rd; z = 0.4 + (z - 0.4) * 25.5 / rd; }
+      const ring = 42;
+      if (tall && rd > 11 && rd < ring) { x *= ring / rd; z = 0.4 + (z - 0.4) * ring / rd; }
       // and nothing big where the title's camera sits: low over the land side, looking back across
       // the castle from the right (yaw 0.55..1.3 around the castle)
       const ty = Math.atan2(x, -(z + 0.8)), tl = Math.hypot(x, z + 0.8);
@@ -397,6 +401,10 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   headland(far, new THREE.Vector2(sgn * 1300, 260), new THREE.Vector2(sgn * 330, 700), 360, beach === "nordic" ? 95 : 70, D.seed * 13, D.far, trees, q === 0 ? 50 : 80, q === 0 ? 18 : 26);
   if (q > 0) headland(far, new THREE.Vector2(-sgn * 1600, 900), new THREE.Vector2(-sgn * 520, 1500), 500, 40, D.seed * 7 + 1, D.far, trees, 50, 18);
   if (q > 0) farTrees(far, trees.slice(0, q === 2 ? 220 : 120), D.far, 14, D.seed);
+  // The dunes behind the beach, with a wood along them.
+  const wood: THREE.Vector3[] = [];
+  duneRidge(far, G, C(LOOKS[beach].sandDry), D.far, D.seed % 97, wood, q === 0 ? 70 : 120, q === 0 ? 6 : 9);
+  if (q > 0) farTrees(far, wood.filter((_w, i) => hash2(i, 3, D.seed) < (q === 2 ? 0.75 : 0.5)), D.far, 7, D.seed + 1);
   const stacks: [number, number, number, number][] = [[-58, 78, 14, 4.5], [-70, 96, 8, 2.8], [-46, 120, 10, 3.2], [64, 140, 18, 5.5], [80, 150, 7, 2.4]];
   for (const [x, z, h, rad] of stacks) seaStack(far, x * (beach === "lagoon" ? 1.6 : 1), z, h, rad, Math.round(x + z), D.far);
   let beacon: THREE.Vector3 | null = null, crater: THREE.Vector3 | null = null;

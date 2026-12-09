@@ -30,11 +30,11 @@ const RECIPES: Record<BrushKind, Recipe> = {
   pour: { grit: 0.55, gritRate: 1.7, gritF: 5200, gritQ: 0.6, hiss: 0.45, hissF: 6500, hissQ: 0.5, speed: 0, hit: "none", rate: 0, rateSpeed: 0 },
   pat: { grit: 0.08, gritRate: 0.8, gritF: 1500, gritQ: 0.7, hiss: 0.03, hissF: 900, hissQ: 0.6, speed: 0, hit: "pat", rate: 3.6, rateSpeed: 0 },
   smooth: { grit: 0.25, gritRate: 0.7, gritF: 1600, gritQ: 0.6, hiss: 0.7, hissF: 1100, hissQ: 0.5, speed: 0.8, hit: "none", rate: 0, rateSpeed: 0 },
-  carve: { grit: 0.9, gritRate: 1.4, gritF: 4200, gritQ: 1.4, hiss: 0.15, hissF: 5000, hissQ: 1, speed: 0.7, hit: "tick", rate: 3, rateSpeed: 5 },
+  carve: { grit: 0.9, gritRate: 1.4, gritF: 4200, gritQ: 1.4, hiss: 0.15, hissF: 5000, hissQ: 1, speed: 0.7, hit: "tick", rate: 3, rateSpeed: 3.5 },
   level: { grit: 0.5, gritRate: 0.8, gritF: 1400, gritQ: 0.7, hiss: 0.6, hissF: 900, hissQ: 0.6, speed: 0.7, hit: "none", rate: 0, rateSpeed: 0 },
   trench: { grit: 0.6, gritRate: 0.9, gritF: 1500, gritQ: 0.8, hiss: 0.25, hissF: 900, hissQ: 0.6, speed: 0.3, hit: "chunk", rate: 2.6, rateSpeed: 1.5 },
   wall: { grit: 0.35, gritRate: 0.8, gritF: 1300, gritQ: 0.7, hiss: 0.2, hissF: 900, hissQ: 0.6, speed: 0.3, hit: "pat", rate: 2.6, rateSpeed: 1 },
-  water: { grit: 0.5, gritRate: 1.3, gritF: 3200, gritQ: 0.7, hiss: 0.6, hissF: 6000, hissQ: 0.7, speed: 0, hit: "drop", rate: 9, rateSpeed: 0 },
+  water: { grit: 0.5, gritRate: 1.3, gritF: 3200, gritQ: 0.7, hiss: 0.6, hissF: 6000, hissQ: 0.7, speed: 0, hit: "drop", rate: 6, rateSpeed: 0 },
   drip: { grit: 0.05, gritRate: 0.9, gritF: 2000, gritQ: 0.7, hiss: 0.08, hissF: 3000, hissQ: 0.6, speed: 0, hit: "plop", rate: 4.5, rateSpeed: 0 },
   rake: { grit: 0.8, gritRate: 1.1, gritF: 2600, gritQ: 1.6, hiss: 0.3, hissF: 2000, hissQ: 0.8, speed: 0.9, hit: "none", rate: 0, rateSpeed: 0, rasp: true },
   finger: { grit: 0.7, gritRate: 1.6, gritF: 5200, gritQ: 1.4, hiss: 0.1, hissF: 4000, hissQ: 1, speed: 0.9, hit: "none", rate: 0, rateSpeed: 0 },
@@ -153,7 +153,8 @@ export function createSand(k: Kit, m: Master): Sand {
         last = tone(k, o, t, { f: 125 * dull, f1: 80, glide: 0.08, d: 0.12, level: 0.5 });
         break;
       case "drop":
-        last = tone(k, o, t, { f: k.r(2200, 3600), f1: k.r(1600, 2000), glide: 0.03, d: 0.035, level: 0.12 });
+        // A drop off the can's rose: a soft low plip, never a whistle.
+        last = tone(k, o, t, { f: k.r(1300, 2200), f1: k.r(950, 1300), glide: 0.03, d: 0.04, level: 0.12 });
         break;
       case "plop": {
         // A wet blob landing: a short rising bubble over a soft splat.
@@ -163,7 +164,8 @@ export function createSand(k: Kit, m: Master): Sand {
         break;
       }
       case "tick":
-        last = burst(k, o, t, { buf: "white", type: "bandpass", f: k.r(4200, 5600), q: 2, d: 0.018, level: 0.5 });
+        // Grains flicking off the blade: kept below the shrill band, and a little quieter.
+        last = burst(k, o, t, { buf: "white", type: "bandpass", f: k.r(3000, 4400), q: 1.6, d: 0.018, level: 0.4 });
         break;
     }
     k.voice(m0, end, last!, o, "sand");

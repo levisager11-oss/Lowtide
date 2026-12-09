@@ -146,6 +146,45 @@ describe("water", { timeout: 120_000 }, () => {
     expect(r.W.water[j * N + N - 1]).toBeGreaterThan(0.1);
   });
 
+  it("a fast flood reaching the closed landward edge does not pile up along it", () => {
+    const r = rig();
+    r.sim.setSea({ level: 0.62, rate: 0.045 });
+    // Surface at the back edge against half a metre in front of it, across the plot.
+    const surf = (x: number, z: number) => { const d = r.sim.waterAt(x, z); return d > 0.002 ? r.sim.groundAt(x, z) + d : NaN; };
+    let worst = 0, reached = false;
+    for (let s = 0; s < 60 * 40; s++) {
+      r.sim.step(1 / 60);
+      for (const x of [-3, -1, 0, 1, 3]) {
+        const back = surf(x, -5.08), front = surf(x, -4.58);
+        if (back > 0) reached = true;
+        if (back - front > worst) worst = back - front;
+      }
+    }
+    expect(reached).toBe(true);
+    expect(worst).toBeLessThan(0.05);
+    expect(badNumber(r.sim, r.W)).toBeNull();
+  });
+
+  it("foam is drawn on the water and the sand beside it, never on top of a tower", () => {
+    const r = rig();
+    const z = zAtHeight(r, -0.3);
+    r.sim.stamp({ mold: "bucket", x: 0, z, rot: 0, scale: 1, carried: Infinity });
+    const top = cellAt(0, z);
+    r.sim.setSea({ level: -0.32, rate: 0.05 });
+    run(r.sim, 3);
+    let topFoam = 0, footFoam = 0;
+    for (let n = 0; n < 3; n++) {
+      r.sim.sendWave(1);
+      for (let s = 0; s < 360; s++) {
+        r.sim.step(1 / 60);
+        topFoam = Math.max(topFoam, r.W.foam[top]);
+        footFoam = Math.max(footFoam, r.W.foam[cellAt(0, z + 0.4)]);
+      }
+    }
+    expect(footFoam).toBeGreaterThan(0.05);
+    expect(topFoam).toBe(0);
+  });
+
   it("splashes are rate-limited", () => {
     const r = rig();
     for (let i = -3; i <= 3; i++) r.sim.stamp({ mold: "wallblock", x: i * 0.3, z: zAtHeight(r, -0.25) - 0.2, rot: 0, scale: 1, carried: Infinity });
