@@ -51,7 +51,10 @@ describe("the sea part of the plot", { timeout: 600_000 }, () => {
 
   it("sand moved out there brings the simulated water out beyond it, between waves", () => {
     const r = rig();
+    // Molds don't press under water (as anywhere); brushes do.
+    expect(r.sim.stamp({ mold: "bucket", x: 0, z: 6.0, rot: 0, scale: 1, carried: Infinity }).reason).toBe("water");
     ridge(r, 6.0);
+    expect(r.sim.groundAt(0, 6.0) - r.W.base[Math.floor(6.0 / 0.04 + N / 2) * N + N / 2]).toBeGreaterThan(0.2);
     run(r.sim, 1);
     expect(r.W.edgeRow).toBeGreaterThan(WM - 1);
     expect(r.sim.sea.edge).toBeGreaterThan(6.4);
