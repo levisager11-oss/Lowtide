@@ -51,6 +51,13 @@ const FAST_LIMIT = (0.8 * C) / SIM_DT;
 /** The last water rows before the sea behave like open water going on: sideways sloshing there dies out (per second). */
 const SPONGE_ROWS = 5;
 const SPONGE_DAMP = 1.5;
+/**
+ * The plot's landward edge is closed, but the beach goes on rising behind it. Water running
+ * landward over the last rows loses its speed there (up to BACK_DAMP per second at the edge), as
+ * it would running out up the beach, instead of slamming into the edge and piling up along it.
+ */
+const BACK_ROWS = 9;
+const BACK_DAMP = 16;
 /** All moving water loses this share of its speed per second (waves and sloshing die out, and still water can rest). */
 const DAMPING = 0.12;
 /** Below this speed no depth needs limiting. */
@@ -278,7 +285,8 @@ function velocityPass(W: World, dt: number): void {
           }
           if (d > H_CAP) d = H_CAP;
           const id = 1 / d;
-          wn /= damp + dt * id * (FRICTION * (pos ? wn : -wn) + FILM_FRICTION * id);
+          const back = !pos && J <= BACK_ROWS ? dt * BACK_DAMP * (BACK_ROWS + 1 - J) / BACK_ROWS : 0;
+          wn /= damp + back + dt * id * (FRICTION * (pos ? wn : -wn) + FILM_FRICTION * id);
           if (wn > SAFE_SPEED || wn < -SAFE_SPEED) { const lim = speedLimit(d); wn = wn > lim ? lim : wn < -lim ? -lim : wn; }
           w2[f] = wn;
           dw[f] = d;
@@ -558,7 +566,8 @@ function drawPass(W: World, dt: number): void {
         const c = k0 + ox + (oz ? N : 0);
         const ex = ox ? sx : -sx, ez = oz ? sz : -sz;
         const hn = e0 + ex + ez - g[c];
-        const f = fo0 + (ox ? fx : -fx) + (oz ? fz : -fz);
+        // Foam lies on the water and on sand just above it, never up a wall or on a tower's top.
+        const f = (fo0 + (ox ? fx : -fx) + (oz ? fz : -fz)) * (hn > -FOAM_REACH ? (hn > 0 ? 1 : 1 + hn / FOAM_REACH) : 0);
         foamF[c] = f > 0 ? (f < 1 ? f : 1) : 0;
         if (!(hn > H_DRY) || (blocked && solid[c] !== 0)) {
           if (h[c] !== 0) { h[c] = 0; vxF[c] = 0; vzF[c] = 0; siltF[c] = 0; }
@@ -573,6 +582,9 @@ function drawPass(W: World, dt: number): void {
     }
   }
 }
+
+/** Foam is drawn on dry sand up to this height (m) over the water's surface (or the lowest sand where it ran off). */
+const FOAM_REACH = 0.03;
 
 /** Most sand water carries, as a fraction of its depth (far above what erosion lifts: a safety net). */
 const SED_HOLD = 0.3;
@@ -654,9 +666,13 @@ function sandWork(W: World, c: number, K: number, hn: number, hK: number, sp2: n
 function clearCell(W: World, J: number, I: number): void {
   const k0 = 2 * J * N + 2 * I;
   const fo = W.cfoam[J * WM + I];
+  const g = W.ground;
+  const low = Math.min(g[k0], g[k0 + 1], g[k0 + N], g[k0 + N + 1]);
   for (let q = 0; q < 4; q++) {
     const k = k0 + (q & 1) + (q >> 1) * N;
-    W.water[k] = 0; W.vx[k] = 0; W.vz[k] = 0; W.silt[k] = 0; W.foam[k] = fo;
+    // (The foam stays on the lowest sand, where the water was, not up a wall in the same cell.)
+    const up = g[k] - low;
+    W.water[k] = 0; W.vx[k] = 0; W.vz[k] = 0; W.silt[k] = 0; W.foam[k] = up < FOAM_REACH ? fo * (1 - up / FOAM_REACH) : 0;
   }
 }
 

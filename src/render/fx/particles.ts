@@ -5,7 +5,7 @@
 import * as THREE from "three";
 
 /** What a particle is: decides its shape, its light and how it moves. */
-export const PType = { Grain: 0, Dust: 1, Drop: 2, Clump: 3, Sparkle: 4, Mote: 5, Gull: 6, Steam: 7, Wisp: 8 } as const;
+export const PType = { Grain: 0, Dust: 1, Drop: 2, Clump: 3, Sparkle: 4, Mote: 5, Gull: 6, Steam: 7, Wisp: 8, Silt: 9 } as const;
 export type PType = (typeof PType)[keyof typeof PType];
 
 export interface Spawn {
@@ -106,6 +106,8 @@ void main() {
     float cs = cos(r), sn = sin(r);
     c = vec2(c.x * cs - c.y * sn, c.x * sn + c.y * cs);
   }
+  // Stirred-up sand lies along the bottom: a flat cloud, wider than it is tall.
+  if (vType == 9.0) c.y *= 0.5;
   mvPosition.xy += c;
   gl_Position = projectionMatrix * mvPosition;
 
@@ -156,7 +158,7 @@ void main() {
     col *= 0.55 + 0.6 * lit;
     col += vec3(0.12) * exp(-dot(p - vec2(-0.25, 0.4), p - vec2(-0.25, 0.4)) * 14.0);
     col *= 1.0 - 0.35 * smoothstep(edge - 0.3, edge, r) * (1.0 - lit);
-  } else if (vType == 1.0 || vType == 7.0) {
+  } else if (vType == 1.0 || vType == 7.0 || vType == 9.0) {
     // Dust and steam: soft round puffs.
     a = exp(-r * r * 3.0) * (1.0 - smoothstep(0.85, 1.0, r));
   } else if (vType == 2.0) {

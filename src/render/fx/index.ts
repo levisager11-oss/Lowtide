@@ -234,6 +234,27 @@ export function createFx(ctx: RenderCtx): FxSystem {
     }
   }
 
+  /**
+   * Sand stirred up under water: a low, flat, sandy haze that spreads along the bottom, drifts
+   * with the water and fades, instead of dust rising into the air.
+   */
+  function silt(x: number, y: number, z: number, depth: number, n: number) {
+    const top = Math.min(depth * 0.7, 0.05 * TOY);
+    for (let i = 0; i < n; i++) {
+      const ang = R() * TAU, r = R() * 0.05 * TOY, o = 0.05 + R() * 0.12;
+      em.sand(1, col);
+      // Wet sand seen through a little water: darker and a touch green-grey.
+      col[0] = col[0] * 0.8 + 0.02; col[1] = col[1] * 0.82 + 0.05; col[2] = col[2] * 0.8 + 0.06;
+      const sz = 0.02 + R() * 0.015;
+      em.spawn({
+        x: x + Math.cos(ang) * r, y: y + R() * top, z: z + Math.sin(ang) * r,
+        vx: Math.cos(ang) * o, vy: 0.01, vz: Math.sin(ang) * o, ay: -0.005, drag: 1.2,
+        life: 2.2 + R() * 1.6, r: col[0], g: col[1], b: col[2], a: 0.16 + R() * 0.1,
+        size: sz, size1: sz * (2.4 + R()), type: PType.Silt, ago: R() * 0.1,
+      });
+    }
+  }
+
   function sparkles(x: number, y: number, z: number, n: number, speed: number, warm = true) {
     for (let i = 0; i < n; i++) {
       const u = R() * 2 - 1, ang = R() * TAU, s = Math.sqrt(1 - u * u);
@@ -260,18 +281,24 @@ export function createFx(ctx: RenderCtx): FxSystem {
     ctx.bus.on("game:take", (e) => dust(e.x, e.y, e.z, 0.05 * TOY, burst(10), 0.28, 0.3, 0.25, 0.02)),
     ctx.bus.on("sim:collapse", (e) => {
       const y = ctx.sim.groundAt(e.x, e.z);
+      // In the surf the lump falls from a wall into the water at its foot: look round it for water.
+      const r = 0.06 * TOY;
+      const depth = Math.max(ctx.sim.waterAt(e.x, e.z), ctx.sim.waterAt(e.x + r, e.z), ctx.sim.waterAt(e.x - r, e.z), ctx.sim.waterAt(e.x, e.z + r), ctx.sim.waterAt(e.x, e.z - r));
       const n = burst(Math.min(150, Math.max(8, e.volume * 500)));
       const size = Math.min(0.026, 0.009 + e.volume * 0.06);
+      // Under water the lumps only slump: the water holds them back and they sink.
+      const wet = depth > 0.012;
       for (let i = 0; i < n; i++) {
-        const ang = R() * TAU, out = 0.2 + R() * 0.6;
+        const ang = R() * TAU, out = (0.2 + R() * 0.6) * (wet ? 0.35 : 1);
         em.sand(0.55 + R() * 0.3, col);
         em.spawn({
           x: e.x + (R() - 0.5) * 0.16, y: y + 0.03 * TOY + R() * Math.min(0.25 * TOY, e.volume * 8), z: e.z + (R() - 0.5) * 0.08,
-          vx: Math.cos(ang) * out, vy: 0.2 + R() * 0.8, vz: Math.sin(ang) * out, drag: 0.5, life: 2,
-          r: col[0], g: col[1], b: col[2], size: size * (0.4 + R()), type: PType.Clump, land: 0.5, spin: (R() - 0.5) * 12,
+          vx: Math.cos(ang) * out, vy: wet ? R() * 0.15 : 0.2 + R() * 0.8, vz: Math.sin(ang) * out, drag: wet ? 3 : 0.5, life: 2,
+          r: col[0], g: col[1], b: col[2], size: size * (0.4 + R()), type: PType.Clump, land: wet ? 0.15 : 0.5, spin: (R() - 0.5) * (wet ? 4 : 12),
         });
       }
-      dust(e.x, y, e.z, 0.06 * TOY, burst(Math.min(30, 5 + e.volume * 100)), 0.3, 0.4, 0.4, 0.05);
+      if (wet) silt(e.x, y, e.z, depth, burst(Math.min(24, 4 + e.volume * 80)));
+      else dust(e.x, y, e.z, 0.06 * TOY, burst(Math.min(30, 5 + e.volume * 100)), 0.3, 0.4, 0.4, 0.05);
     }),
     ctx.bus.on("sim:splash", (e) => splash(e.x, ctx.sim.groundAt(e.x, e.z) + ctx.sim.waterAt(e.x, e.z), e.z, e.power)),
     ctx.bus.on("sim:wave", (e) => {
@@ -290,7 +317,7 @@ export function createFx(ctx: RenderCtx): FxSystem {
       }
       // A little haze over the breaking line: fine and thin, so it reads as spray in the air and
       // never as white balls (the foam itself is on the water).
-      for (let i = 0, m = burst(6 + 14 * e.power); i < m; i++) mist((R() - 0.5) * 2 * HALF, ctx.sim.sea.level + 0.03, z, 0.045 + e.power * 0.05, 0.14);
+      for (let i = 0, m = burst(6 + 14 * e.power); i < m; i++) mist((R() - 0.5) * 2 * HALF, ctx.sim.sea.level + 0.03, z, 0.022 + e.power * 0.025, 0.12);
     }),
     ctx.bus.on("game:found", (e) => {
       const big = e.first ? 1.8 : 1;
@@ -340,7 +367,8 @@ export function createFx(ctx: RenderCtx): FxSystem {
         life: 0.9 + R() * 0.6, r: 1, g: 1, b: 1, a: 0.75, size: 0.006 + R() * 0.006, size1: 0.012, type: PType.Dust,
       });
     }
-    for (let i = 0, m = burst(4 + 16 * p); i < m; i++) mist(x + (R() - 0.5) * 0.2, y + 0.1, z + (R() - 0.5) * 0.2, 0.06 + 0.12 * p);
+    // A breath of fine spray over it: small and thin, never a cloud bigger than the splash.
+    for (let i = 0, m = burst(3 + 8 * p); i < m; i++) mist(x + (R() - 0.5) * 0.2, y + 0.04, z + (R() - 0.5) * 0.2, 0.018 + 0.03 * p, 0.1);
   }
 
   return {

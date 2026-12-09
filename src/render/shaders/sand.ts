@@ -489,7 +489,8 @@ vec3 shadeSand(Sand s) {
   if (s.depth > 0.0) col = throughWater(col, s.depth, L, V);
 
   // ---- Foam left on the sand the water just ran off, and the night sea's blue glow.
-  float foamOnSand = s.foam * (1.0 - smoothstep(0.004, 0.03, s.depth));
+  // (Not on upright faces: foam at a tower's foot would run up its wall as white streaks.)
+  float foamOnSand = s.foam * (1.0 - smoothstep(0.004, 0.03, s.depth)) * smoothstep(0.55, 0.85, s.Ns.y);
   if (foamOnSand > 0.01) {
     float lace = vnoise2(pos.xz * (34.0 / TOY)) * 0.6 + vnoise2(pos.xz * (90.0 / TOY) + 3.0) * 0.4;
     float fm = smoothstep(1.0 - foamOnSand * 0.9, 1.05 - foamOnSand * 0.6, lace);
