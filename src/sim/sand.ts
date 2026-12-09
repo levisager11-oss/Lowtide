@@ -126,6 +126,7 @@ export function soilPass(W: World): void {
   const { ground, moist, pack, water, solid, undercut, foam } = W;
   const table = W.table;
   const dryRate = DRY_RATE * W.bp.dry * dt;
+  const seaRow = 2 * W.edgeRow + 2;
   let waterChanged = false;
   for (let r = 0; r < SOIL_ROWS; r++) {
     const j = W.soilRow;
@@ -174,9 +175,11 @@ export function soilPass(W: World): void {
       }
       moist[k] = m;
 
-      // Groundwater seeps into holes below the water table...
+      // Groundwater seeps into holes below the water table... (beyond the edge of the simulated
+      // water is the open sea: it stays at the sea level, see stillBeyond in water.ts)
       const eta = g + h;
-      if (g < table - 0.004 && eta < table && W.fade[k] > 0) {
+      if (j >= seaRow) { /* the open sea */ }
+      else if (g < table - 0.004 && eta < table && W.fade[k] > 0) {
         const add = Math.min(table - eta, SEEP_RATE * dt * clamp((table - g) / 0.05, 0.2, 1));
         // A dry cell getting water: the solver has to start visiting it.
         if (h <= 0 && add > 0) waterChanged = true;

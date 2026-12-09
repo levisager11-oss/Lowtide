@@ -25,6 +25,10 @@
 // (a Flather condition); the sides behave like the beach going on, open to the sea where the
 // beach outside is below the sea level. The solver only visits rows and columns near water,
 // and rests completely once the water is still.
+// The seaward edge of the simulated water is not always the plot's: the plot reaches 2.56 m out
+// under the sea, and while nobody has moved the sand out there the water stays still over it and
+// isn't simulated at all; the waves come in at the low-tide line as they did before the plot
+// reached into the sea. Once players move sand out there, the edge moves out beyond it (edgeStep).
 import { CELL, N, NZ, cellX, cellZ } from "../core/constants";
 import { WM, WMZ, type World } from "./world";
 import {
@@ -151,17 +155,22 @@ function velocityPass(W: World, dt: number): void {
 
   // The open sea at the seaward edge (Flather): the wave comes in, anything above it goes out.
   const edge = W.edgeEta, seaG = W.seaGround;
-  const last = (WMZ - 1) * WM;
-  const lastF = (NZ - 1) * N;
+  const JE = W.edgeRow;
+  const depthCap = JE > WM - 1 ? H_CAP : Infinity;
+  const last = JE * WM;
+  const lastF = (2 * JE + 1) * N;
   for (let I = 0; I < WM; I++) {
-    const f = WMZ * WM + I;
+    const f = (JE + 1) * WM + I;
     const c = last + I;
     const hc = hv[c], ec = eta[c];
     const etaE = 0.5 * (edge[2 * I] + edge[2 * I + 1]);
     const sg = 0.5 * (seaG[2 * I] + seaG[2 * I + 1]);
     const hOut = level + etaE - sg;
     if ((hOut <= H_DRY && hc <= H_DRY) || cs[c] === 4) { w2[f] = 0; dw[f] = 0; continue; }
-    const depth = level - sg > 0.05 ? level - sg : 0.05;
+    // Out in the sea part the edge is deep: there it counts no deeper than the solver lets water
+    // act, so a wave going out leaves without reflecting. (At the low-tide line it works exactly
+    // as it always did, so the waves there run up the beach as players know them.)
+    const depth = level - sg > 0.05 ? (level - sg < depthCap ? level - sg : depthCap) : 0.05;
     let wn = Math.sqrt(GRAVITY / depth) * (ec - level - 2 * etaE);
     // Outflow carries the water above the sand at the edge.
     const s1 = g[lastF + 2 * I], s2 = g[lastF + 2 * I + 1];
@@ -175,13 +184,13 @@ function velocityPass(W: World, dt: number): void {
     dw[f] = wn === 0 ? 0 : d;
   }
 
-  for (let J = 0; J < WMZ; J++) {
+  for (let J = 0; J <= JE; J++) {
     const lo = rowLo[J], hi = rowHi[J];
     if (lo <= hi) {
       const rowK = J * WM, rowU = J * MP;
       const r0 = 2 * J * N, r1 = r0 + N;
       const damp = 1 + dt * DAMPING;
-      const sponge = J >= WMZ - SPONGE_ROWS ? damp + dt * SPONGE_DAMP * (J - (WMZ - SPONGE_ROWS) + 1) / SPONGE_ROWS : damp;
+      const sponge = J > JE - SPONGE_ROWS ? damp + dt * SPONGE_DAMP * (J - (JE - SPONGE_ROWS)) / SPONGE_ROWS : damp;
       // Faces between columns.
       for (let I = lo; I <= hi + 1; I++) {
         const f = rowU + I;
@@ -214,7 +223,7 @@ function velocityPass(W: World, dt: number): void {
         }
         const wb = 0.25 * (w[rowK + I - 1] + w[rowK + I] + w[rowK + WM + I - 1] + w[rowK + WM + I]);
         const ddx = uo > 0 ? uo - u[f - 1] : u[f + 1] - uo;
-        const ddz = wb > 0 ? (J > 0 ? uo - u[f - MP] : 0) : (J < WMZ - 1 ? u[f + MP] - uo : 0);
+        const ddz = wb > 0 ? (J > 0 ? uo - u[f - MP] : 0) : (J < JE ? u[f + MP] - uo : 0);
         const cfl = ((uo < 0 ? -uo : uo) + (wb < 0 ? -wb : wb)) * adv;
         const ka = cfl > 0.9 ? (0.9 / cfl) * adv : adv;
         let un = uo - ka * (uo * ddx + wb * ddz) - gdx * (eR - eL);
@@ -296,7 +305,7 @@ function velocityPass(W: World, dt: number): void {
     // Row J-1 now has all four faces: limit its outflow.
     if (J > 0) scaleRow(W, J - 1, dt);
   }
-  scaleRow(W, WMZ - 1, dt);
+  scaleRow(W, JE, dt);
   W.u = u2; W.u2 = u;
   W.w = w2; W.w2 = w;
 }
@@ -376,7 +385,8 @@ function updatePass(W: World, dt: number): void {
   let maxSp2 = 0;
   const wetLo = W.wetLo, wetHi = W.wetHi;
   let prevRow = -2;
-  for (let J = 0; J < WMZ; J++) {
+  const JE = W.edgeRow;
+  for (let J = 0; J <= JE; J++) {
     wetLo[J] = WM; wetHi[J] = -1;
     const lo = W.rowLo[J], hi = W.rowHi[J];
     if (lo > hi) continue;
@@ -389,7 +399,7 @@ function updatePass(W: World, dt: number): void {
     }
     prevRow = J;
     const rowK = J * WM, rowU = J * MP, rowF = 2 * J * N;
-    const lastRow = J === WMZ - 1;
+    const lastRow = J === JE;
     // Flux through the left face of the first cell.
     let FL: number, SL: number, OL: number;
     {
@@ -517,6 +527,7 @@ function drawPass(W: World, dt: number): void {
   const g = W.ground, cs = W.csolid, solid = W.solid;
   workPhase = (workPhase + 1) % WORK_EVERY;
   const workDt = dt * WORK_EVERY;
+  const JE = W.edgeRow;
   for (let J = 0; J < WMZ; J++) {
     const lo = W.rowLo[J], hi = W.rowHi[J];
     const dlo = W.drawnLo[J], dhi = W.drawnHi[J];
@@ -549,11 +560,11 @@ function drawPass(W: World, dt: number): void {
       if (a && b) sx = 0.125 * (eta[K + 1] - eta[K - 1]); else if (a) sx = 0.25 * (e0 - eta[K - 1]); else if (b) sx = 0.25 * (eta[K + 1] - e0);
       a = false; b = false;
       if (J > 0) { n = K - WM; a = hv[n] > H_DRY && (dw[K] > 0 || Math.abs(eta[n] - e0) < JOIN); }
-      if (J < WMZ - 1) { n = K + WM; b = hv[n] > H_DRY && (dw[K + WM] > 0 || Math.abs(eta[n] - e0) < JOIN); }
+      if (J < JE) { n = K + WM; b = hv[n] > H_DRY && (dw[K + WM] > 0 || Math.abs(eta[n] - e0) < JOIN); }
       if (a && b) sz = 0.125 * (eta[K + WM] - eta[K - WM]); else if (a) sz = 0.25 * (e0 - eta[K - WM]); else if (b) sz = 0.25 * (eta[K + WM] - e0);
       // Foam: the same, without asking whether the water joins (foam just spreads).
       const fx = I > 0 && I < WM - 1 ? 0.125 * (cfoam[K + 1] - cfoam[K - 1]) : 0;
-      const fz = J > 0 && J < WMZ - 1 ? 0.125 * (cfoam[K + WM] - cfoam[K - WM]) : 0;
+      const fz = J > 0 && J < JE ? 0.125 * (cfoam[K + WM] - cfoam[K - WM]) : 0;
       const uL = u[rowU + I], uR = u[rowU + I + 1], wU = w[K], wD = w[K + WM];
       const vx0 = 0.75 * uL + 0.25 * uR, vx1 = 0.25 * uL + 0.75 * uR;
       const vz0 = 0.75 * wU + 0.25 * wD, vz1 = 0.25 * wU + 0.75 * wD;
@@ -716,11 +727,13 @@ export function rebuildRanges(W: World): void {
 export function nextRanges(W: World): void {
   const wetLo = W.wetLo, wetHi = W.wetHi;
   const u = W.u, u2 = W.u2, w = W.w, w2 = W.w2, du = W.du, dw = W.dw;
+  const JE = W.edgeRow;
   for (let J = 0; J < WMZ; J++) {
     let lo = wetLo[J], hi = wetHi[J];
     if (J > 0) { if (wetLo[J - 1] < lo) lo = wetLo[J - 1]; if (wetHi[J - 1] > hi) hi = wetHi[J - 1]; }
-    if (J < WMZ - 1) { if (wetLo[J + 1] < lo) lo = wetLo[J + 1]; if (wetHi[J + 1] > hi) hi = wetHi[J + 1]; }
-    if (J >= WMZ - 1) { lo = 0; hi = WM - 1; }
+    if (J < JE) { if (wetLo[J + 1] < lo) lo = wetLo[J + 1]; if (wetHi[J + 1] > hi) hi = wetHi[J + 1]; }
+    // The edge row is the open sea: always visited. Beyond it nothing is.
+    if (J === JE) { lo = 0; hi = WM - 1; } else if (J > JE) { lo = WM; hi = -1; }
     if (hi >= lo) { lo = lo - 2 < 0 ? 0 : lo - 2; hi = hi + 2 > WM - 1 ? WM - 1 : hi + 2; } else { lo = WM; hi = -1; }
     const oLo = W.rowLo[J], oHi = W.rowHi[J];
     if (oLo <= oHi) {
@@ -753,6 +766,74 @@ export function rebuildWaterSolid(W: World): void {
     for (let I = 0; I < WM; I++) {
       const k = 2 * J * N + 2 * I;
       cs[J * WM + I] = s[k] + s[k + 1] + s[k + N] + s[k + N + 1];
+    }
+  }
+}
+
+// ---- The seaward edge of the simulated water ----------------------------------------------------
+
+/** Sand moved further than this (m) from the untouched sea bed brings the simulated water out to it. */
+const EDGE_TOUCH = 0.01;
+/** Water rows the simulated water reaches beyond the outermost such sand. */
+const EDGE_MARGIN = 6;
+/** Steps between looks at the sea part for moved sand. */
+const EDGE_SCAN = 15;
+/** Seconds the edge waits for a wave coming in at it to pass before it moves out anyway. */
+const EDGE_WAIT = 3;
+
+/** The edge row the sand under the sea part asks for: beyond the outermost sand players moved there. */
+export function wantedEdge(W: World): number {
+  const g = W.ground, base = W.base, solid = W.solid;
+  for (let j = NZ - 1; j >= N; j--) {
+    const row = j * N;
+    for (let i = 0; i < N; i++) {
+      const d = g[row + i] - base[row + i];
+      if (d > EDGE_TOUCH || d < -EDGE_TOUCH || solid[row + i]) return Math.min(WMZ - 1, (j >> 1) + EDGE_MARGIN);
+    }
+  }
+  return WM - 1;
+}
+
+/**
+ * Every step: now and then look whether players moved sand out under the sea beyond the edge of
+ * the simulated water, and if so move the edge out (between waves, so none is cut in half); keep
+ * the still water beyond the edge at the sea level over whatever sand is there.
+ */
+export function edgeStep(W: World, dt: number): void {
+  if (--W.edgeScan <= 0) {
+    W.edgeScan = EDGE_SCAN;
+    const want = wantedEdge(W);
+    if (want > W.edgeRow) {
+      W.edgeWait += dt * EDGE_SCAN;
+      if (W.pulses.length === 0 || W.edgeWait >= EDGE_WAIT) W.setEdgeRow(want);
+    } else W.edgeWait = 0;
+    stillBeyond(W);
+  } else if (!(Math.abs(W.level - W.stripLevel) <= STRIP_STEP)) stillBeyond(W);
+}
+
+/** While the tide moves, the still water beyond the edge follows it in steps of this much (m). */
+const STRIP_STEP = 0.003;
+
+/** Still water at the sea level beyond the edge of the simulated water (over every sand cell there). */
+export function stillBeyond(W: World): void {
+  const lvl = W.level;
+  if (W.edgeRow >= WMZ - 1) { W.stripLevel = lvl; return; }
+  W.stripLevel = lvl;
+  const g = W.ground, s = W.solid, h = W.water;
+  for (let J = W.edgeRow + 1; J < WMZ; J++) {
+    for (let I = 0; I < WM; I++) {
+      const K = J * WM + I, k0 = 2 * J * N + 2 * I;
+      let sum = 0;
+      for (let q = 0; q < 4; q++) {
+        const k = k0 + (q & 1) + (q >> 1) * N;
+        const d = s[k] ? 0 : lvl - g[k];
+        const v = d > 0 ? d : 0;
+        h[k] = v; sum += v;
+        W.vx[k] = 0; W.vz[k] = 0; W.foam[k] = 0; W.silt[k] = 0;
+      }
+      W.hv[K] = 0.25 * sum;
+      W.sed[K] = 0; W.cfoam[K] = 0; W.cvx[K] = 0; W.cvz[K] = 0;
+      W.eta[K] = cellSurface(W, K, k0, W.hv[K]);
     }
   }
 }

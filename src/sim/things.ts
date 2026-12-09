@@ -272,6 +272,9 @@ function fallTilt(t: SimThing, dt: number): void {
   if (t.tilt < 1) t.tilt = Math.min(1, t.tilt + dt * 2.2);
 }
 
+/** How fast the open sea beyond the simulated water carries floating things away (m/s). */
+const SEA_DRIFT = 0.3;
+
 /** Light and float things (and fallen stakes): lie on the sand, get carried by the water. */
 function loose(W: World, t: SimThing, dt: number, floats: boolean): void {
   const at = look(W, t.x, t.z);
@@ -300,6 +303,9 @@ function loose(W: World, t: SimThing, dt: number, floats: boolean): void {
     const carry = floats ? 1 : 0.75;
     t.vx += (at.ux * carry - t.vx) * k;
     t.vz += (at.uz * carry - t.vz) * k;
+    // Carried out onto the open sea beyond the simulated water, the sea takes it away (one put
+    // down on the still water out there stays where it is).
+    if (floats && t.z > W.edgeZ && t.vz > 0.02) t.vz += (SEA_DRIFT - t.vz) * k;
     // A little downhill drift under water for things rolled along the bottom.
     if (!floats) {
       const d = downhillVec(W, t.x, t.z);
@@ -354,6 +360,7 @@ function log(W: World, t: SimThing, dt: number): void {
   const k = Math.min(1, dt * 1.6);
   t.vx += (at.ux - t.vx) * k;
   t.vz += (at.uz - t.vz) * k;
+  if (t.z > W.edgeZ && t.vz > 0.02) t.vz += (SEA_DRIFT - t.vz) * k;
   t.x += t.vx * dt; t.z += t.vz * dt;
   t.y = groundAtW(W, t.x, t.z) + sampleField(W, W.water, t.x, t.z) - ht * 0.4;
   if (at.sp > 0.1) t.rot += clamp(angleDiff(-Math.atan2(at.uz, at.ux), t.rot), -1, 1) * dt * 0.4;

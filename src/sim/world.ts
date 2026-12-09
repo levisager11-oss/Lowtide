@@ -64,7 +64,7 @@ export class World {
   readonly solid = new Uint8Array(NN);
   /** Fixed random factor per cell on the angle of repose. */
   readonly jitter = new Float32Array(NN);
-  /** Ground just beyond the seaward edge (outside the plot), per column. */
+  /** Ground just beyond the seaward edge of the simulated water (the open sea there), per column. */
   readonly seaGround = new Float32Array(N);
 
   // ---- Water solver: its own grid of WM × WMZ cells, two sand cells a side (see water.ts) ----
@@ -98,6 +98,20 @@ export class World {
   readonly foamC = new Float32Array(WNN);
   /** Per sand column: wave height arriving at the seaward edge this step. */
   readonly edgeEta = new Float32Array(N);
+  /**
+   * The last water row the solver works on: the seaward edge of the simulated water, where the
+   * sea's waves come in. It stays at the low-tide line (WM - 1, as on the plot before it reached
+   * into the sea) until players move sand out under the water, and then moves out beyond what they
+   * did (see edgeStep in water.ts). Beyond it lies still water over sand nobody touched, which
+   * costs nothing to keep.
+   */
+  edgeRow = WM - 1;
+  /** Seconds the edge has wanted to move out while a wave was coming in at it. */
+  edgeWait = 0;
+  /** Steps until the next look at the sea part for sand that players moved. */
+  edgeScan = 0;
+  /** The sea level the still water beyond the edge was last drawn at. */
+  stripLevel = NaN;
   /** Water rows the solver works on: water columns lo..hi (inclusive); lo > hi means none. */
   readonly rowLo = new Int32Array(WMZ);
   readonly rowHi = new Int32Array(WMZ);
@@ -209,7 +223,8 @@ export class World {
       this.ground[k] = this.base[k];
       this.pack[k] = 0.15;
     }
-    for (let i = 0; i < N; i++) this.seaGround[i] = beachProfile(beach, cellX(i), Z_MAX + CELL * 0.5);
+    this.setEdgeRow(WM - 1);
+    this.edgeScan = 0;
     this.level = this.target = this.table = LOW_TIDE;
     this.rate = 0.02;
     this.swell = 0;
@@ -353,6 +368,21 @@ export class World {
     i0 = Math.max(1, i0 - 1); j0 = Math.max(1, j0 - 1);
     i1 = Math.min(N - 2, i1 + 1); j1 = Math.min(NZ - 2, j1 + 1);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) this.activate(j * N + i);
+  }
+
+  /** Put the seaward edge of the simulated water after water row J (see edgeRow). */
+  setEdgeRow(J: number): void {
+    this.edgeRow = J;
+    const j = 2 * J + 2;
+    for (let i = 0; i < N; i++) this.seaGround[i] = j < NZ ? this.base[j * N + i] : beachProfile(this.beach, cellX(i), Z_MAX + CELL * 0.5);
+    this.edgeWait = 0;
+    this.stripLevel = NaN;
+    this.wakeWater();
+  }
+
+  /** World z of the seaward edge of the simulated water. */
+  get edgeZ(): number {
+    return cellZ(2 * this.edgeRow + 1) + CELL * 0.5;
   }
 
   wakeWater(): void {

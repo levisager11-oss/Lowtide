@@ -23,9 +23,9 @@ import { MAX_SUBSTEPS, SIM_DT, SPLASH_GAP, SPLASH_MIN } from "./params";
 import { groundAtW, measureAroundW, measureW, raycastW, waterAtW } from "./queries";
 import { flushCollapses, processCollapses, repairFields, slumpStep, soilPass } from "./sand";
 import { decodeWorld, saveWorld } from "./save";
-import { seaStep, sendWave, setSea } from "./sea";
+import { crossTime, seaStep, sendWave, setSea } from "./sea";
 import { addThing, moveThing, rebuildSolid, removeThing, thingsStep } from "./things";
-import { freezeWater, waterStep } from "./water";
+import { edgeStep, freezeWater, wantedEdge, waterStep } from "./water";
 import { NN, World } from "./world";
 
 export function createSim(bus: Bus): Sim {
@@ -40,6 +40,8 @@ export function createSim(bus: Bus): Sim {
     get target() { return W.target; },
     get swell() { return W.swell; },
     get fronts() { return W.fronts; },
+    get toBeach() { return crossTime(W); },
+    get edge() { return W.edgeZ; },
   };
 
   /** One fixed internal step. */
@@ -48,6 +50,7 @@ export function createSim(bus: Bus): Sim {
     W.sinceEdit += dt;
     seaStep(W, dt);
     if (W.solidDirty) rebuildSolid(W);
+    edgeStep(W, dt);
     if (W.waterAwake) {
       waterStep(W, dt);
       // Rest once everything is still: no waves coming, the tide not moving, nobody digging.
@@ -173,6 +176,7 @@ export function createSim(bus: Bus): Sim {
       W.nextThingId = got.things.reduce((m, t) => Math.max(m, t.id), 0) + 1;
       W.solidDirty = true;
       W.history.clear();
+      W.setEdgeRow(wantedEdge(W));
       W.fillSea();
       W.markDirty(0, 0, N - 1, NZ - 1);
       acc = 0;
