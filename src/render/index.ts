@@ -61,7 +61,9 @@ function guessQuality(gl: THREE.WebGLRenderer): Quality {
 interface Tracked { z: number; power: number; speed: number; phase: number; }
 
 export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): Renderer {
-  const gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance", stencil: false });
+  // The scene is drawn into its own target and smoothed there (post.ts); the screen only receives
+  // the finished picture, so smoothing its buffer as well would be paid for nothing.
+  const gl = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance", stencil: false });
   gl.toneMapping = THREE.ACESFilmicToneMapping;
   gl.outputColorSpace = THREE.SRGBColorSpace;
   gl.setClearColor(0x1f5d66, 1);
