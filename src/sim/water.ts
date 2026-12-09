@@ -373,6 +373,9 @@ function splash(W: World, K: number, speed: number, depth: number): void {
 // faces from the old volumes (the cells to the right and below aren't updated yet), and takes
 // the left and upper ones from the cell before it and from the row before (carried in buffers).
 
+/** How fast carried sand spreads between neighbouring water cells in fast water (m²/s over the cell size), the share of that in still water, and the depth both cells need (m). */
+const SILT_MIX = 0.03 / C, SILT_MIX_STILL = 0.15, MIX_DEPTH = 0.02;
+
 function updatePass(W: World, dt: number): void {
   const u = W.u, w = W.w, du = W.du, dw = W.dw;
   const hv = W.hv, sed = W.sed, foam = W.cfoam, conc = W.conc, foamC = W.foamC, s = W.outScale;
@@ -443,6 +446,25 @@ function updatePass(W: World, dt: number): void {
             const up = v > 0 ? c : c + WM;
             FD = v * dw[c + WM] * s[up]; SD = FD * conc[up]; OD = FD * foamC[up];
           }
+        }
+      }
+      // Water stirs as it moves: the sand it carries also spreads into the water beside it (more
+      // the faster it runs), so a cloud of silt has soft edges instead of the outline of what was
+      // washed away. Only between two cells of standing depth that are both worked on this step.
+      if (h0 > MIX_DEPTH) {
+        const sp = Math.abs(cvx[c]) + Math.abs(cvz[c]);
+        const mix = SILT_MIX * (SILT_MIX_STILL + (sp < 1 ? sp : 1));
+        if (I < hi) {
+          const hr = hv[c + 1];
+          if (hr > MIX_DEPTH) SR += mix * (h0 < hr ? h0 : hr) * (conc[c] - conc[c + 1]);
+        }
+        if (lastRow) {
+          // (out of the last row it mixes into the clear open sea, and is gone)
+          const out = mix * h0 * conc[c];
+          SD += out; W.sandOut += out * k * 4;
+        } else if (I >= W.rowLo[J + 1] && I <= W.rowHi[J + 1]) {
+          const hd = hv[c + WM];
+          if (hd > MIX_DEPTH) SD += mix * (h0 < hd ? h0 : hd) * (conc[c] - conc[c + WM]);
         }
       }
       const FU = downFlux[I], SU = downSed[I], OU = downFoam[I];
