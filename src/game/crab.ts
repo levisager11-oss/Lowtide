@@ -115,7 +115,10 @@ export function createCrab(ctx: Ctx): Crab {
         noteLeft -= dt;
         if (noteLeft <= 0) hide();
       }
-      if (guide && !state.note) nextStep();
+      // The guide only speaks while there is building to do: not over the waves or the result.
+      const building = state.screen === "play" && (state.phase === "build" || (state.mode === "free" && state.phase === "idle"));
+      if (guide && !building) { if (state.note?.key.startsWith("crab.tut.")) hide(); }
+      else if (guide && !state.note) nextStep();
     },
   };
 
