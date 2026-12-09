@@ -2,17 +2,18 @@
 // moisture and packing, water, the smoothed ground (bicubic at twice the resolution, with its
 // slope: what the plot's mesh and shading use) and the baked shade (shadows and occlusion).
 // Ground textures update only where the simulation says something changed; water every frame
-// while it moves.
+// while it moves, and then only the rectangle of cells whose water changed (the sea bed beyond
+// the beach lies under standing water that mostly doesn't).
 import * as THREE from "three";
-import { CELL, N } from "../core/constants";
+import { CELL, CELLS, N, NZ } from "../core/constants";
 import type { Sim } from "../core/contracts";
 import type { Shared } from "./uniforms";
 import { shadeFragment, shadeVertex, smoothFragment } from "./shaders/shade";
 import { TILE_CELLS } from "./shaders/common";
 import { DRAWN_REACH, drawnHeights } from "./display";
 
-/** Tiles a side (the plot mesh is drawn tile by tile, see terrain.ts). */
-export const TILES = N / TILE_CELLS;
+/** Tiles across and along the plot (the plot mesh is drawn tile by tile, see terrain.ts). */
+export const TILES_X = N / TILE_CELLS, TILES_Z = NZ / TILE_CELLS;
 
 export interface PlotData {
   heightTex: THREE.DataTexture;
@@ -22,11 +23,11 @@ export interface PlotData {
   /** Highest ground anywhere on the plot (m). */
   readonly maxHeight: number;
   /** Pull changes from the sim into the textures. full: everything. Returns true if the ground changed. */
-  sync(full: boolean, waterEvery: number): boolean;
+  sync(gl: THREE.WebGLRenderer, full: boolean, waterEvery: number): boolean;
   /** Re-bake shadows and occlusion if the ground or the sun moved. */
   bakeShade(gl: THREE.WebGLRenderer, sunMoved: boolean): void;
   setShadeQuality(q: number): void;
-  /** The plot mesh's step per tile (in half cells: 1 full detail, 2, 4 or 16), TILES x TILES. */
+  /** The plot mesh's step per tile (in half cells: 1 full detail, 2, 4, 8 or 16), TILES_X x TILES_Z, row-major. */
   readonly tiles: Float32Array;
   /** Counts up whenever `tiles` changed. */
   readonly tilesVersion: number;
@@ -35,14 +36,16 @@ export interface PlotData {
 
 export function createPlotData(sim: Sim, u: Shared): PlotData {
   const f = sim.fields;
-  const height = new Float32Array(N * N * 2);
+  const height = new Float32Array(CELLS * 2);
   /** The ground as drawn (display.ts): the foot rings of pressed faces put back. */
-  const drawn = new Float32Array(N * N);
-  const surface = new Uint8Array(N * N * 4);
-  const water = new Float32Array(N * N * 4);
+  const drawn = new Float32Array(CELLS);
+  const surface = new Uint8Array(CELLS * 4);
+  const water = new Float32Array(CELLS * 4);
+  /** The silt as last uploaded (the sim's own array keeps changing under it). */
+  const silt = new Float32Array(CELLS);
 
   const mk = (data: ArrayBufferView, format: THREE.PixelFormat, type: THREE.TextureDataType, filter: THREE.MagnificationTextureFilter) => {
-    const t = new THREE.DataTexture(data as any, N, N, format, type);
+    const t = new THREE.DataTexture(data as any, N, NZ, format, type);
     t.magFilter = filter;
     t.minFilter = filter as THREE.MinificationTextureFilter;
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
@@ -53,14 +56,19 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
   const heightTex = mk(height, THREE.RGFormat, THREE.FloatType, THREE.NearestFilter);
   const surfaceTex = mk(surface, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter);
   const waterTex = mk(water, THREE.RGBAFormat, THREE.FloatType, THREE.NearestFilter);
-  const siltTex = mk(f.silt, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter);
+  const siltTex = mk(silt, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter);
+  // The same data again, never drawn with: the source for uploading part of a texture
+  // (copyTextureToTexture reads a texture's data from memory only while it has never been uploaded).
+  const stage = (data: ArrayBufferView, format: THREE.PixelFormat) => new THREE.DataTexture(data as any, N, NZ, format, THREE.FloatType);
+  const waterStage = stage(water, THREE.RGBAFormat), siltStage = stage(silt, THREE.RedFormat);
+  const region = new THREE.Box2(), at = new THREE.Vector2();
 
   // ---- Mesh density per tile, from what the sand holds: full (two vertices per cell) where it is
   // built, packed or steep, coarser where it is gently shaped, very coarse on untouched sand. The
   // same on every quality level (only high spends full density on gently built sand too), so a wall
   // is a wall everywhere. Recomputed for the tiles a change touches.
-  const tiles = new Float32Array(TILES * TILES).fill(16);
-  const tilesTex = new THREE.DataTexture(tiles, TILES, TILES, THREE.RedFormat, THREE.FloatType);
+  const tiles = new Float32Array(TILES_X * TILES_Z).fill(16);
+  const tilesTex = new THREE.DataTexture(tiles, TILES_X, TILES_Z, THREE.RedFormat, THREE.FloatType);
   tilesTex.magFilter = tilesTex.minFilter = THREE.NearestFilter;
   tilesTex.generateMipmaps = false;
   tilesTex.needsUpdate = true;
@@ -74,7 +82,7 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
     const g = f.ground, b = f.base, p = f.pack;
     const M = 2;   // margin (cells): the vertex snapping looks a cell or two out
     const i0 = Math.max(1, tx * TILE_CELLS - M), i1 = Math.min(N - 2, (tx + 1) * TILE_CELLS - 1 + M);
-    const j0 = Math.max(1, ty * TILE_CELLS - M), j1 = Math.min(N - 2, (ty + 1) * TILE_CELLS - 1 + M);
+    const j0 = Math.max(1, ty * TILE_CELLS - M), j1 = Math.min(NZ - 2, (ty + 1) * TILE_CELLS - 1 + M);
     let need = 16;
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
@@ -88,16 +96,16 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
     }
     if (need === 2 && tileQ === 2) need = 1;
     // The outermost ring meets the beach, whose edge has a vertex every 8 cm.
-    if (tx === 0 || ty === 0 || tx === TILES - 1 || ty === TILES - 1) need = Math.min(need, 4);
+    if (tx === 0 || ty === 0 || tx === TILES_X - 1 || ty === TILES_Z - 1) need = Math.min(need, 4);
     return need;
   }
   function updateTiles(i0: number, j0: number, i1: number, j1: number): void {
-    const t0x = Math.max(0, Math.floor((i0 - 2) / TILE_CELLS)), t1x = Math.min(TILES - 1, Math.floor((i1 + 2) / TILE_CELLS));
-    const t0y = Math.max(0, Math.floor((j0 - 2) / TILE_CELLS)), t1y = Math.min(TILES - 1, Math.floor((j1 + 2) / TILE_CELLS));
+    const t0x = Math.max(0, Math.floor((i0 - 2) / TILE_CELLS)), t1x = Math.min(TILES_X - 1, Math.floor((i1 + 2) / TILE_CELLS));
+    const t0y = Math.max(0, Math.floor((j0 - 2) / TILE_CELLS)), t1y = Math.min(TILES_Z - 1, Math.floor((j1 + 2) / TILE_CELLS));
     let changed = false;
     for (let ty = t0y; ty <= t1y; ty++) for (let tx = t0x; tx <= t1x; tx++) {
       const st = tileStepOf(tx, ty);
-      if (tiles[ty * TILES + tx] !== st) { tiles[ty * TILES + tx] = st; changed = true; }
+      if (tiles[ty * TILES_X + tx] !== st) { tiles[ty * TILES_X + tx] = st; changed = true; }
     }
     if (changed) { tilesVersion++; tilesTex.needsUpdate = true; }
   }
@@ -110,7 +118,7 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
   let maxHeight = 0;
   let shadeDirty = true;
   // Cells whose smoothed ground needs baking again (inclusive), or null.
-  let smoothDirty: { i0: number; j0: number; i1: number; j1: number } | null = { i0: 0, j0: 0, i1: N - 1, j1: N - 1 };
+  let smoothDirty: { i0: number; j0: number; i1: number; j1: number } | null = { i0: 0, j0: 0, i1: N - 1, j1: NZ - 1 };
   const markSmooth = (i0: number, j0: number, i1: number, j1: number) => {
     if (!smoothDirty) smoothDirty = { i0, j0, i1, j1 };
     else smoothDirty = { i0: Math.min(smoothDirty.i0, i0), j0: Math.min(smoothDirty.j0, j0), i1: Math.max(smoothDirty.i1, i1), j1: Math.max(smoothDirty.j1, j1) };
@@ -134,12 +142,12 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
     }
     // Normals by central differences (one-sided at the edge), with moisture and packing.
     const inv = 1 / (2 * CELL);
-    for (let j = Math.max(0, j0 - 1); j <= Math.min(N - 1, j1 + 1); j++) {
+    for (let j = Math.max(0, j0 - 1); j <= Math.min(NZ - 1, j1 + 1); j++) {
       for (let i = Math.max(0, i0 - 1); i <= Math.min(N - 1, i1 + 1); i++) {
         const k = j * N + i;
         const l = i > 0 ? g[k - 1] : g[k], r = i < N - 1 ? g[k + 1] : g[k];
-        const d = j > 0 ? g[k - N] : g[k], uu = j < N - 1 ? g[k + N] : g[k];
-        const sx = (i > 0 && i < N - 1) ? inv : inv * 2, sz = (j > 0 && j < N - 1) ? inv : inv * 2;
+        const d = j > 0 ? g[k - N] : g[k], uu = j < NZ - 1 ? g[k + N] : g[k];
+        const sx = (i > 0 && i < N - 1) ? inv : inv * 2, sz = (j > 0 && j < NZ - 1) ? inv : inv * 2;
         const nx = -(r - l) * sx, nz = -(uu - d) * sz;
         const len = Math.sqrt(nx * nx + 1 + nz * nz);
         const o = k * 4;
@@ -152,18 +160,36 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
     return moved;
   }
 
-  function syncWater(): void {
-    const w = f.water, vx = f.vx, vz = f.vz, fo = f.foam;
-    for (let k = 0, o = 0; k < N * N; k++, o += 4) {
-      water[o] = w[k]; water[o + 1] = vx[k]; water[o + 2] = vz[k]; water[o + 3] = fo[k];
+  // Changes smaller than these are not worth sending (depth m, speed m/s, foam, silt): a cell is
+  // only rewritten (and uploaded) once it has moved further than that from what was sent.
+  const EPS_D = 2e-5, EPS_V = 2e-3, EPS_F = 2e-3, EPS_S = 2e-4;
+  function syncWater(gl: THREE.WebGLRenderer, all: boolean): void {
+    const w = f.water, vx = f.vx, vz = f.vz, fo = f.foam, si = f.silt;
+    let i0 = N, i1 = -1, j0 = NZ, j1 = -1;
+    for (let j = 0, k = 0; j < NZ; j++) {
+      for (let i = 0; i < N; i++, k++) {
+        const o = k * 4;
+        if (all || Math.abs(w[k] - water[o]) > EPS_D || Math.abs(vx[k] - water[o + 1]) > EPS_V
+          || Math.abs(vz[k] - water[o + 2]) > EPS_V || Math.abs(fo[k] - water[o + 3]) > EPS_F || Math.abs(si[k] - silt[k]) > EPS_S) {
+          water[o] = w[k]; water[o + 1] = vx[k]; water[o + 2] = vz[k]; water[o + 3] = fo[k]; silt[k] = si[k];
+          if (i < i0) i0 = i;
+          if (i > i1) i1 = i;
+          if (j < j0) j0 = j;
+          j1 = j;
+        }
+      }
     }
-    waterTex.needsUpdate = true;
-    siltTex.needsUpdate = true;
+    if (all) { waterTex.needsUpdate = true; siltTex.needsUpdate = true; return; }
+    if (j1 < 0) return;
+    region.min.set(i0, j0); region.max.set(i1 + 1, j1 + 1); at.set(i0, j0);
+    gl.copyTextureToTexture(waterStage, waterTex, region, at);
+    gl.copyTextureToTexture(siltStage, siltTex, region, at);
   }
 
   // ---- The smoothed ground: a full-screen pass (scissored to what changed) into a half-float target.
+  // (Sizes are given by the plot's columns; rows follow in proportion.)
   let smoothRes = N * 2;
-  const mkSmoothRT = (res: number) => new THREE.WebGLRenderTarget(res, res, {
+  const mkSmoothRT = (res: number) => new THREE.WebGLRenderTarget(res, (res * NZ) / N, {
     type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false,
     magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping,
   });
@@ -175,7 +201,7 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
 
   // ---- The shade bake: a full-screen pass into a small texture.
   let shadeRes = N;
-  let shadeRT = new THREE.WebGLRenderTarget(shadeRes, shadeRes, { type: THREE.UnsignedByteType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
+  let shadeRT = new THREE.WebGLRenderTarget(shadeRes, (shadeRes * NZ) / N, { type: THREE.UnsignedByteType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
   const shadeMat = new THREE.ShaderMaterial({
     vertexShader: shadeVertex,
     fragmentShader: shadeFragment,
@@ -193,15 +219,15 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
     get maxHeight() { return maxHeight; },
     tiles,
     get tilesVersion() { return tilesVersion; },
-    sync(full, waterEvery) {
+    sync(gl, full, waterEvery) {
       frame++;
       let changed = false;
-      const d = full ? { i0: 0, j0: 0, i1: N - 1, j1: N - 1 } : sim.takeDirty();
+      const d = full ? { i0: 0, j0: 0, i1: N - 1, j1: NZ - 1 } : sim.takeDirty();
       if (full) sim.takeDirty();
       if (d) {
         // (A change reaches the drawn heights of the cells around it.)
         const i0 = Math.max(0, d.i0 - DRAWN_REACH), j0 = Math.max(0, d.j0 - DRAWN_REACH);
-        const i1 = Math.min(N - 1, d.i1 + DRAWN_REACH), j1 = Math.min(N - 1, d.j1 + DRAWN_REACH);
+        const i1 = Math.min(N - 1, d.i1 + DRAWN_REACH), j1 = Math.min(NZ - 1, d.j1 + DRAWN_REACH);
         const moved = updateRect(i0, j0, i1, j1);
         surfaceTex.needsUpdate = true;
         updateTiles(i0, j0, i1, j1);
@@ -209,23 +235,23 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
           markSmooth(i0, j0, i1, j1);
           heightTex.needsUpdate = true;
           let mx = -10;
-          for (let k = 0; k < N * N; k++) if (drawn[k] > mx) mx = drawn[k];
+          for (let k = 0; k < CELLS; k++) if (drawn[k] > mx) mx = drawn[k];
           maxHeight = mx;
           shadeDirty = true;
           changed = true;
         }
       }
       const active = sim.waterActive;
-      if (full || ((active || waterWas) && frame % waterEvery === 0)) syncWater();
+      if (full || ((active || waterWas) && frame % waterEvery === 0)) syncWater(gl, full);
       waterWas = active;
       return changed;
     },
     bakeShade(gl, sunMoved) {
       if (smoothDirty) {
         // Texels of the smoothed ground the changed cells reach (the bicubic looks 2 cells out).
-        const k = smoothRes / N, m = 3;
+        const k = smoothRes / N, m = 3, resZ = (smoothRes * NZ) / N;
         const x0 = Math.max(0, Math.floor((smoothDirty.i0 - m) * k)), x1 = Math.min(smoothRes, Math.ceil((smoothDirty.i1 + 1 + m) * k));
-        const y0 = Math.max(0, Math.floor((smoothDirty.j0 - m) * k)), y1 = Math.min(smoothRes, Math.ceil((smoothDirty.j1 + 1 + m) * k));
+        const y0 = Math.max(0, Math.floor((smoothDirty.j0 - m) * k)), y1 = Math.min(resZ, Math.ceil((smoothDirty.j1 + 1 + m) * k));
         smoothDirty = null;
         const prev = gl.getRenderTarget();
         quad.material = smoothMat;
@@ -246,7 +272,7 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
       gl.setRenderTarget(prev);
     },
     setShadeQuality(q) {
-      if (q !== tileQ) { tileQ = q; updateTiles(0, 0, N - 1, N - 1); }
+      if (q !== tileQ) { tileQ = q; updateTiles(0, 0, N - 1, NZ - 1); }
       // The smoothed ground at twice the grid on every level: the cut faces need it.
       const sres = N * 2;
       if (sres !== smoothRes) {
@@ -255,20 +281,20 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
         smoothRT = mkSmoothRT(sres);
         u.uSmooth.value = smoothRT.texture;
       }
-      smoothDirty = { i0: 0, j0: 0, i1: N - 1, j1: N - 1 };
+      smoothDirty = { i0: 0, j0: 0, i1: N - 1, j1: NZ - 1 };
       const res = q === 0 ? N : N * 2;
       shadeMat.uniforms.uSteps.value = q === 0 ? 18 : q === 1 ? 36 : 52;
       shadeMat.uniforms.uAoDirs.value = q === 0 ? 4 : 8;
       if (res !== shadeRes) {
         shadeRes = res;
         shadeRT.dispose();
-        shadeRT = new THREE.WebGLRenderTarget(res, res, { type: THREE.UnsignedByteType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
+        shadeRT = new THREE.WebGLRenderTarget(res, (res * NZ) / N, { type: THREE.UnsignedByteType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
         u.uShade.value = shadeRT.texture;
       }
       shadeDirty = true;
     },
     dispose() {
-      heightTex.dispose(); surfaceTex.dispose(); waterTex.dispose(); siltTex.dispose();
+      heightTex.dispose(); surfaceTex.dispose(); waterTex.dispose(); siltTex.dispose(); waterStage.dispose(); siltStage.dispose();
       shadeRT.dispose(); shadeMat.dispose(); quad.geometry.dispose();
       smoothRT.dispose(); smoothMat.dispose(); tilesTex.dispose();
     },

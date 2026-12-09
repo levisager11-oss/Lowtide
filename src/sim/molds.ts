@@ -7,7 +7,7 @@
 // cells wide under the battlements with arrow slits cut into it, steps two to three cells deep.
 // Pressing samples each cell 3 × 3 times and takes the middle value, so every cell gets one of the
 // mold's own heights: edges and battlements come out crisp at any rotation instead of blurred.
-import { CELL, CELL_AREA, MAX_HEIGHT, N, cellX, cellZ, clamp, colOf, rowOf } from "../core/constants";
+import { CELL, CELL_AREA, MAX_HEIGHT, N, NZ, cellX, cellZ, clamp, colOf, rowOf } from "../core/constants";
 import type { MoldId } from "../core/catalog";
 import type { MoldShape, StampOp, StampResult } from "../core/contracts";
 import type { World } from "./world";
@@ -436,7 +436,7 @@ export function stampImpl(W: World, op: StampOp): StampResult {
       const h = median(SAMPLES) * scale;
       work[j * w + i] = h;
       if (h === 0) continue;
-      if (ci < 0 || cj < 0 || ci >= N || cj >= N) { onEdge = true; continue; }
+      if (ci < 0 || cj < 0 || ci >= N || cj >= NZ) { onEdge = true; continue; }
       const k = cj * N + ci;
       if (W.fade[k] < 0.999) onEdge = true;
       footprint++;
@@ -503,7 +503,7 @@ export function stampImpl(W: World, op: StampOp): StampResult {
           if (!Number.isNaN(wv)) return wv;
         }
         const ci = i0 + i, cj = j0 + j;
-        return ci < 0 || cj < 0 || ci >= N || cj >= N ? Infinity : W.ground[cj * N + ci];
+        return ci < 0 || cj < 0 || ci >= N || cj >= NZ ? Infinity : W.ground[cj * N + ci];
       };
       pressed.set(work.subarray(0, w * hgt));
       for (let j = 0; j < hgt; j++) {
@@ -552,7 +552,7 @@ export function stampImpl(W: World, op: StampOp): StampResult {
       W.undercut[k] = 0;
     }
   }
-  W.activateRect(Math.max(1, i0), Math.max(1, j0), Math.min(N - 2, i1), Math.min(N - 2, j1));
+  W.activateRect(Math.max(1, i0), Math.max(1, j0), Math.min(N - 2, i1), Math.min(NZ - 2, j1));
   W.markDirty(i0, j0, i1, j1);
   W.sinceEdit = 0;
   return { ok: true, used: actual * CELL_AREA };

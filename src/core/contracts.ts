@@ -12,7 +12,11 @@ import type { Lang } from "./i18n";
 // Simulation (src/sim): sand, water, the sea, and the things lying on the beach. No DOM, no three.
 // =============================================================================================
 
-/** Live views of the simulation's grids (length N*N, row-major, never reallocated). Read-only for everyone but the sim. */
+/**
+ * Live views of the simulation's grids (length CELLS = N columns × NZ rows, row-major: index j * N + i,
+ * never reallocated). Rows 0..N-1 are the beach part, rows N..NZ-1 reach out under the sea.
+ * Read-only for everyone but the sim.
+ */
 export interface SimFields {
   /** The untouched beach surface this plot started from (m). */
   base: Float32Array;
@@ -35,7 +39,12 @@ export interface SimFields {
   silt: Float32Array;
 }
 
-/** A wave on its way in. It travels towards -z; once it reaches the plot the simulation takes over. */
+/**
+ * A wave on its way in. It travels towards -z from Z_MAX + WAVE_RUNUP; once it reaches
+ * SeaState.edge (the seaward edge of the simulated water) the simulation's water takes over and
+ * carries it onto the beach, which it reaches (z = HALF, the low-tide line) SeaState.toBeach
+ * seconds later.
+ */
 export interface WaveFront {
   /** World z of the crest. */
   z: number;
@@ -54,6 +63,20 @@ export interface SeaState {
   swell: number;
   /** Waves still outside the plot, for the far ocean and the sound of what is coming. */
   fronts: readonly WaveFront[];
+  /**
+   * World z where the simulated water ends and the open sea begins: HALF (the low-tide line)
+   * until players move sand out under the sea, then further out, at most Z_MAX. Beyond it the
+   * water fields hold still water at the sea level (the waves there are the fronts: draw them as
+   * open sea up to here). It only ever moves out, between waves, until the beach is reset or loaded.
+   */
+  readonly edge?: number;
+  /**
+   * Seconds a wave takes from `edge` to the beach (z = HALF) at the sea level now (0 while the
+   * edge is at HALF). A front that lands at the edge runs up the beach beside the plot this much later.
+   * (edge and toBeach are always there from the sim; optional only so stand-ins in tests and dev
+   * pages need not have them.)
+   */
+  readonly toBeach?: number;
 }
 
 /** What the game asks of the sea. Fields left out stay as they are. */

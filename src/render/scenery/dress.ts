@@ -1,7 +1,7 @@
 // Dressing a beach: where every plant, stone, tree, post and bird goes. Deterministic from the
 // beach's seed. Produces geometry for world.ts to wrap in meshes.
 import * as THREE from "three";
-import { HALF, LOW_TIDE } from "../../core/constants";
+import { HALF, LOW_TIDE, Z_MAX, Z_MID, HALF_Z } from "../../core/constants";
 import { beachProfile } from "../../core/beachProfile";
 import type { BeachId } from "../../core/catalog";
 import { fbm2, hash2, rng } from "../../core/noise";
@@ -55,9 +55,9 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   const segs: Seg[] = [];
   const blobs: number[] = [];
   // Soft contact shadows, only where the renderer's shadow maps don't reach: everywhere on low,
-  // beyond its wide cascade (about x -23..21, z -21..11) on medium and high.
+  // beyond its wide cascade (about x -23..21, z -21..12) on medium and high.
   const blob = (x: number, z: number, rad: number, k = 0.55, sq = 1) => {
-    if (q > 0 && x > -HALF - 17 && x < HALF + 15 && z > -HALF - 15 && z < HALF + 5) return;
+    if (q > 0 && x > -HALF - 17 && x < HALF + 15 && z > -HALF - 15 && z < Z_MAX + 3) return;
     blobs.push(x, G(x, z) + 0.012, z, rad, k, sq);
   };
   const free = (x: number, z: number, pad = 0) => {
@@ -65,8 +65,9 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
     for (const s of segs) if (distSeg(x, z, s) < s.w + pad) return false;
     return true;
   };
-  const plotDist = (x: number, z: number) => Math.hypot(Math.max(0, Math.abs(x) - HALF), Math.max(0, Math.abs(z) - HALF));
-  const inPlot = (x: number, z: number, m: number) => Math.abs(x) < HALF + m && Math.abs(z) < HALF + m;
+  // The plot reaches from z = -HALF out under the sea to Z_MAX: nothing fixed stands on it.
+  const plotDist = (x: number, z: number) => Math.hypot(Math.max(0, Math.abs(x) - HALF), Math.max(0, Math.abs(z - Z_MID) - HALF_Z));
+  const inPlot = (x: number, z: number, m: number) => Math.abs(x) < HALF + m && Math.abs(z - Z_MID) < HALF_Z + m;
 
   const near = new Geo(), far = new Geo(), glow = new Geo();
   let lava: Geo | null = null;
@@ -352,7 +353,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
     const depth = LOW_TIDE - bed;
     if (depth < 0.03 || depth > 2.7 || !free(x, z, 0.1)) continue;
     const patch = THREE.MathUtils.smoothstep(fbm2(x * 0.2, z * 0.2, 3, D.seed + 50), 0.4, 0.62);
-    const nearK = 1 - THREE.MathUtils.smoothstep(Math.hypot(x * 0.8, z - HALF), 5, 16);
+    const nearK = 1 - THREE.MathUtils.smoothstep(Math.hypot(x * 0.8, z - Z_MAX), 5, 16);
     const dens = (0.25 + 0.75 * patch) * (0.2 + 0.8 * nearK) * D.reefDensity * qk;
     if (rr < dens * 0.7) {
       let best = -1, bestV = -1;
@@ -386,6 +387,22 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
       const col = kind === 0 ? D.seabed.urchin : kind === 1 ? D.seabed.star : kind === 2 ? D.seabed.shell : D.pebble;
       litter.push(x, bed - 0.01, z, yaw, sc, sc, ph, kind, vary(col[Math.floor(tint * col.length)], r(), 0.1));
     }
+  }
+  // A loose row of stones round the part of the plot that lies under the sea, just outside it, the
+  // way the garden frames its dry part: where one may build out there reads through the water
+  // without a drawn line. Irregular (gaps, sizes, a little in and out), on every quality level.
+  const border = new Instances();
+  {
+    const c = D.pebble;
+    const stone = (x: number, z: number) => {
+      const bed = G(x, z);
+      if (LOW_TIDE - bed < 0.03 || !free(x, z, 0.05)) return;
+      const sc = (0.13 + r() * 0.17) * 1.6;
+      border.push(x, bed - 0.012, z, r() * 6.28, sc, sc, 0, 0, vary(c[Math.floor(r() * c.length)], r(), 0.12));
+    };
+    const off = () => 0.3 + r() * 0.22;
+    for (const side of [-1, 1]) for (let z = HALF - 1.2; z < Z_MAX; z += 0.34 + r() * 0.2) if (r() < 0.78) stone(side * (HALF + off()), z);
+    for (let x = -HALF - 0.4; x < HALF + 0.4; x += 0.34 + r() * 0.2) if (r() < 0.78) stone(x, Z_MAX + off());
   }
   // a few shells on the wet sand beside the plot
   for (let i = 0; i < 26 * qk; i++) {
@@ -444,8 +461,8 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
 
   // ---- Kits (one base geometry per kind of plant, two shape variants each).
   const kits: KitOut[] = [];
-  const build = (name: string, inst: Instances, sea: boolean, make: (g: Geo, rr: () => number, v: number) => void, variants = 2) => {
-    if (keep < 1) inst.thin((i) => hash2(i, 7, D.seed + name.length) < keep);
+  const build = (name: string, inst: Instances, sea: boolean, make: (g: Geo, rr: () => number, v: number) => void, variants = 2, thin = true) => {
+    if (keep < 1 && thin) inst.thin((i) => hash2(i, 7, D.seed + name.length) < keep);
     if (!inst.count) return;
     const g = new Geo();
     const rr = rng(D.seed + name.length * 97);
@@ -457,6 +474,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   species.forEach((s, i) => build(`plant-${s.kind}-${i}`, flowerInst[i], false, (g, rr) => plantShape(s.kind, g, rr, s.leaf), 1));
   reef.forEach((s, i) => build(`reef-${s.kind}-${i}`, reefInst[i], true, (g, rr) => seaShape(s.kind, g, rr, s.leaf ?? C(0x5a9a4a)), 1));
   build("pebbles", pebbles, false, (g, rr, v) => P.pebble(g, rr, v === 1 ? D.mossyPebbles : undefined));
+  build("plot-border", border, true, (g, rr) => P.pebble(g, rr, C(0x5a8a3a)), 1, false);
   build("seabed", litter, true, (g, rr, v) => (v === 0 ? P.urchin(g, rr) : v === 1 ? P.starfish(g, rr) : v === 2 ? P.shell(g, rr) : P.pebble(g, rr, C(0x5a8a3a))), 4);
 
   return {

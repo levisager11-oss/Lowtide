@@ -13,7 +13,7 @@
 //   shaders/      GLSL, one file per material family
 import * as THREE from "three";
 import type { Bus } from "../core/bus";
-import { HALF, MAX_HEIGHT } from "../core/constants";
+import { HALF, MAX_HEIGHT, WAVE_RUNUP, Z_MAX, Z_MIN } from "../core/constants";
 import { thingDef, type BeachId, type CrabShellId, type MoldId, type ThingKind } from "../core/catalog";
 import { createPacer, SCALES } from "./pacer";
 import type { CameraMode, CursorSpec, FxSystem, PropSystem, Quality, RenderCtx, RenderEnv, Renderer, Sim } from "../core/contracts";
@@ -122,8 +122,10 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     cam.layers.set(SHADOW_LAYER);
     return { size: 0, rt: null, cam, box };
   };
-  const nearC = mkCascade(new THREE.Box3(new THREE.Vector3(-HALF - 1.4, -0.8, -HALF - 1.4), new THREE.Vector3(HALF + 1.4, MAX_HEIGHT + 2.6, HALF + 1.4)));
-  const wideC = mkCascade(new THREE.Box3(new THREE.Vector3(-HALF - 18, -1, -HALF - 16), new THREE.Vector3(HALF + 16, 12, HALF + 6)));
+  // (The near one ends a metre beyond the plot's seaward edge: out there everything stands in water,
+  // where shadows are soft anyway.)
+  const nearC = mkCascade(new THREE.Box3(new THREE.Vector3(-HALF - 1.4, -1.2, Z_MIN - 1.4), new THREE.Vector3(HALF + 1.4, MAX_HEIGHT + 2.6, Z_MAX + 1.0)));
+  const wideC = mkCascade(new THREE.Box3(new THREE.Vector3(-HALF - 18, -1.2, Z_MIN - 16), new THREE.Vector3(HALF + 16, 12, Z_MAX + 4)));
   let wideDirty = true;
   const depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
   const cutMats = new WeakMap<THREE.Material, THREE.Material>();
@@ -274,6 +276,8 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   const lastSun = new THREE.Vector3();
   const tracked: Tracked[] = [];
   const landed: { t0: number; power: number; phase: number }[] = [];
+  /** Fronts the sim has taken over at the plot's seaward edge, still rolling on beside the plot. */
+  const rolling: Tracked[] = [];
   let runupMem = 0;
   let perfLast = 0, wasIdle = false;
   // Last step of auto quality: low and still slow drops the pixel ratio to 1.
@@ -399,6 +403,10 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   function updateSea(dt: number): void {
     const sea = sim.sea;
     u.uSeaLevel.value = sea.level;
+    // Where the simulated water ends: beyond it the plot's water is drawn as open sea.
+    const edge = sea.edge ?? HALF;
+    u.uEdge.value = edge;
+    terrain.setEdge(edge);
     u.uSwell.value = 0.025 + sea.swell * 0.11 + look.chop * 0.03;
     // Follow fronts from frame to frame to give each a stable wobble, and catch the ones that land.
     const now: Tracked[] = [];
@@ -413,21 +421,34 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       if (best >= 0) { used.add(best); now.push({ ...tracked[best], z: f.z, speed: f.speed }); }
       else now.push({ z: f.z, power: f.power, speed: f.speed, phase: Math.random() * 6.28 });
     }
+    // The sim takes a front over at the edge of its water (sea.edge). Beside the plot the sea is
+    // still drawn here: the front rolls on there until it reaches the beach (z = HALF), in the
+    // sea.toBeach seconds the sim's water takes for it, then lands and runs up. (With the edge at
+    // HALF it lands at once.)
+    const toBeach = sea.toBeach ?? 0;
     tracked.forEach((t, i) => {
-      if (!used.has(i) && t.z < HALF + 4) {
-        landed.push({ t0: time, power: t.power, phase: t.phase });
-        runupMem = Math.max(runupMem, t.power * 0.3);
-      }
+      if (used.has(i) || t.z > edge + 4) return;
+      if (edge > HALF + 0.01 && toBeach > 0) rolling.push({ ...t, z: Math.min(t.z, edge), speed: (edge - HALF) / toBeach });
+      else rolling.push({ ...t, z: HALF });
     });
+    for (let i = rolling.length - 1; i >= 0; i--) {
+      const r = rolling[i];
+      r.z -= r.speed * dt;
+      if (r.z <= HALF) {
+        landed.push({ t0: time, power: r.power, phase: r.phase });
+        runupMem = Math.max(runupMem, r.power * 0.3);
+        rolling.splice(i, 1);
+      }
+    }
     tracked.length = 0;
     tracked.push(...now);
     while (landed.length > 4 || (landed.length && time - landed[0].t0 > 12)) landed.shift();
     const fr = u.uFronts.value;
     for (let i = 0; i < 8; i++) {
-      const t = tracked[i];
+      const t = i < tracked.length ? tracked[i] : rolling[i - tracked.length];
       if (t) {
         // Grow in from where the sim spawns them, so they never pop up.
-        const grow = THREE.MathUtils.smoothstep(HALF + 14.5 - t.z, 0, 5);
+        const grow = THREE.MathUtils.smoothstep(Z_MAX + WAVE_RUNUP + 0.5 - t.z, 0, 5);
         fr[i].set(t.z, t.power * grow, t.speed, t.phase);
       } else fr[i].set(0, 0, 0, 0);
     }
@@ -586,7 +607,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
 
       if (first && sim.beach && sim.beach !== beach) setBeach(sim.beach);
       const first0 = first;
-      plotData.sync(first, q === 0 ? 2 : 1);
+      plotData.sync(gl, first, q === 0 ? 2 : 1);
       terrain.setTiles(plotData.tiles, plotData.tilesVersion);
       u.uPlotTop.value = plotData.maxHeight + 0.02;
       first = false;

@@ -87,6 +87,18 @@ export const FILM_FRICTION = 2.5e-5;
 
 /** Wave height at the plot's edge per unit of wave power (m), before per-beach scaling. */
 export const WAVE_HEIGHT = 0.15;
+/**
+ * Waves enter at the seaward edge, 2.56 m out beyond the low-tide line over water about a metre
+ * deep. Big ones lose more of their height on the way to the beach than small ones (friction and
+ * damping grow with the speed of the water), most of all over the shallower water at low tide:
+ * their height at the edge is raised by WAVE_ENTRY_GAIN per unit of power above WAVE_ENTRY_FROM
+ * at low tide, and by WAVE_ENTRY_GAIN_HIGH from WAVE_ENTRY_HIGH above it on, so a wave of a given
+ * power runs as far up the beach as it did when it entered right at the low-tide line.
+ */
+export const WAVE_ENTRY_GAIN = 0.25;
+export const WAVE_ENTRY_GAIN_HIGH = 0.1;
+export const WAVE_ENTRY_FROM = 0.4;
+export const WAVE_ENTRY_HIGH = 0.6;
 /** Fraction of a wave's duration spent rising (the rest is the slower fall). */
 export const WAVE_RISE = 0.28;
 /** How unevenly a wave arrives along the shore: delay (fraction of its duration) and height. */

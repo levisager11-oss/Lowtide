@@ -4,7 +4,7 @@
 // sliding sand need that ring; drawn, it would show as a pleated skirt, because a ring of whole
 // cells is one cell wide along the grid and two across it. So the picture puts those cells back
 // to the height of the sand behind them: the tower is drawn as the mold pressed it.
-import { N } from "../core/constants";
+import { CELLS, N, NZ } from "../core/constants";
 
 /** A packed cell this far (m) above the sand in front of it is the foot ring of a pressed face. */
 const RING_LO = 0.44, RING_HI = 0.49;
@@ -23,7 +23,7 @@ const DIAG = [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const;
  */
 function lifted(g: Float32Array, behind: Float32Array, pack: Float32Array, i: number, j: number, put: Float32Array | null): number {
   const k = j * N + i, v = g[k];
-  if (pack[k] < 0.5 || i < 1 || j < 1 || i > N - 2 || j > N - 2) return v;
+  if (pack[k] < 0.5 || i < 1 || j < 1 || i > N - 2 || j > NZ - 2) return v;
   const lo = put ? RING2_LO : RING_LO, hi = put ? RING2_HI : RING_HI;
   for (const dirs of [AXIS, DIAG]) {
     let to = put ? -Infinity : Infinity, w = 0;
@@ -44,7 +44,7 @@ function lifted(g: Float32Array, behind: Float32Array, pack: Float32Array, i: nu
   return v;
 }
 
-const bufA = new Float32Array(N * N), bufB = new Float32Array(N * N);
+const bufA = new Float32Array(CELLS), bufB = new Float32Array(CELLS);
 
 /** How far (cells) a change in the ground reaches in the drawn heights. */
 export const DRAWN_REACH = 5;
@@ -56,7 +56,7 @@ export const DRAWN_REACH = 5;
 export function drawnHeights(g: Float32Array, pack: Float32Array, out: Float32Array, i0: number, j0: number, i1: number, j1: number): void {
   // One pass: every cell of the rectangle grown by n, from `src` (the heights behind) into `dst`.
   const pass = (n: number, src: Float32Array, dst: Float32Array, second: boolean): void => {
-    const a0 = Math.max(0, i0 - n), b0 = Math.max(0, j0 - n), a1 = Math.min(N - 1, i1 + n), b1 = Math.min(N - 1, j1 + n);
+    const a0 = Math.max(0, i0 - n), b0 = Math.max(0, j0 - n), a1 = Math.min(N - 1, i1 + n), b1 = Math.min(NZ - 1, j1 + n);
     for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) {
       const k = j * N + i;
       const h = lifted(g, src, pack, i, j, second ? src : null);

@@ -3,7 +3,7 @@
 // and moved, and treasures collected. Each gesture is one undo step. Also keeps the bucket and
 // the cursor right.
 import { BRUSHES, THINGS, type BrushKind, type ThingDef, type ThingKind, type ToolId } from "../core/catalog";
-import { CELL, EDGE_FADE, HALF, N, TOY, clamp, lerp } from "../core/constants";
+import { CELL, EDGE_FADE, HALF, N, NZ, TOY, Z_MAX, Z_MIN, clamp, lerp } from "../core/constants";
 import type { CursorSpec, Events } from "../core/contracts";
 import type { Ctx } from "./ctx";
 import { BRUSH_FEEL, ENDLESS_LITRES, MALLET_STRENGTH, SPADE_RADIUS, STILL_AFTER, STROKE_FULL_RATE, WATER_THINGS, TOY_LITRE } from "./tables";
@@ -90,7 +90,8 @@ export function createTools(ctx: Ctx): Tools {
     return s;
   }
 
-  const nearEdge = (x: number, z: number, r: number) => Math.abs(x) > HALF - EDGE - r || Math.abs(z) > HALF - EDGE - r;
+  const nearEdge = (x: number, z: number, r: number) =>
+    Math.abs(x) > HALF - EDGE - r || z < Z_MIN + EDGE + r || z > Z_MAX - EDGE - r;
 
   // ---- Bucket ------------------------------------------------------------------------------
 
@@ -176,7 +177,7 @@ export function createTools(ctx: Ctx): Tools {
     const vol = taken + placed;
     const amount = vol > 0 ? clamp(vol / (area * STROKE_FULL_RATE * Math.max(dt, 1e-3)), 0.05, 1) : (TAKES.includes(kind) || GIVES.includes(kind) ? 0 : strength * 0.6);
     const i = Math.floor((ptr.x + HALF) / CELL), j = Math.floor((ptr.z + HALF) / CELL);
-    const cellMoist = i >= 0 && j >= 0 && i < N && j < N ? sim.fields.moist[j * N + i] ?? b.moist : b.moist;
+    const cellMoist = i >= 0 && j >= 0 && i < N && j < NZ ? sim.fields.moist[j * N + i] ?? b.moist : b.moist;
     emit(amount, kind === "scoop" || kind === "carve" ? (taken > 0 ? res.takenMoist : cellMoist) : GIVES.includes(kind) ? b.moist : cellMoist);
     // Patting moves no sand: the crab counts the seconds of it instead.
     P().crab.did(kind, kind === "pat" ? dt : ptr.moved);

@@ -1,8 +1,9 @@
 // Saving and loading: a castle round-trips, stays small, and bad bytes are refused without harm.
 import { describe, expect, it } from "vitest";
 import { MOLDS } from "../../src/core/catalog";
-import { N } from "../../src/core/constants";
+import { CELLS, N, NZ } from "../../src/core/constants";
 import { op, rig, run } from "./helpers";
+import oldSave from "./fixtures/old-save-v1.json";
 
 /** A busy castle: molds of every kind, walls, a moat, things. */
 function buildCastle(r: ReturnType<typeof rig>): void {
@@ -33,7 +34,7 @@ describe("save and load", { timeout: 120_000 }, () => {
     b.sim.load(bytes);
     expect(b.sim.beach).toBe("dunes");
     let dg = 0, dm = 0, dp = 0;
-    for (let k = 0; k < N * N; k++) {
+    for (let k = 0; k < CELLS; k++) {
       dg = Math.max(dg, Math.abs(a.W.ground[k] - b.W.ground[k]));
       dm = Math.max(dm, Math.abs(a.W.moist[k] - b.W.moist[k]));
       dp = Math.max(dp, Math.abs(a.W.pack[k] - b.W.pack[k]));
@@ -57,7 +58,7 @@ describe("save and load", { timeout: 120_000 }, () => {
     const r = rig();
     let s = 1;
     const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-    for (let k = 0; k < N * N; k++) {
+    for (let k = 0; k < CELLS; k++) {
       r.W.ground[k] = Math.min(1.8, Math.max(r.W.bed[k], r.W.ground[k] + (rnd() - 0.5) * 0.3));
       r.W.moist[k] = rnd();
       r.W.pack[k] = rnd();
@@ -67,8 +68,57 @@ describe("save and load", { timeout: 120_000 }, () => {
     const b = rig();
     b.sim.load(bytes);
     let dg = 0;
-    for (let k = 0; k < N * N; k++) dg = Math.max(dg, Math.abs(r.W.ground[k] - b.W.ground[k]));
+    for (let k = 0; k < CELLS; k++) dg = Math.max(dg, Math.abs(r.W.ground[k] - b.W.ground[k]));
     expect(dg).toBeLessThan(0.05);
+  });
+
+  it("loads a save from the game before the plot reached into the sea into the beach rows, with untouched sea bed beyond", () => {
+    // Written by the old game (256 x 256 cells, commit 95f8af4), with what that game loaded from it.
+    const old = oldSave as {
+      save: string; beach: string; groundHash: number; moistHash: number; packHash: number; built: number;
+      samples: { k: number; ground: number; moist: number; pack: number }[];
+      things: { kind: string; variant: number; state: string; x: number; y: number; z: number }[];
+    };
+    const bytes = Uint8Array.from(atob(old.save), (ch) => ch.charCodeAt(0));
+    expect(bytes[3]).toBe(1);
+    const b = rig();
+    b.sim.stamp({ mold: "dome", x: 1, z: 6.5, rot: 0, scale: 1, carried: Infinity }); // something in the new rows to be cleared
+    b.sim.load(bytes);
+    expect(b.sim.beach).toBe(old.beach);
+    // The old plot's rows hold exactly what the old game loaded.
+    const hash = (a: Float32Array, n: number) => {
+      const u = new Uint8Array(a.buffer, a.byteOffset, n * 4);
+      let h = 0x811c9dc5;
+      for (let i = 0; i < u.length; i++) { h ^= u[i]; h = Math.imul(h, 0x01000193); }
+      return h >>> 0;
+    };
+    expect(hash(b.W.ground, N * N)).toBe(old.groundHash);
+    expect(hash(b.W.moist, N * N)).toBe(old.moistHash);
+    expect(hash(b.W.pack, N * N)).toBe(old.packHash);
+    for (const s of old.samples) {
+      expect(b.W.ground[s.k]).toBe(s.ground);
+      expect(b.W.moist[s.k]).toBe(s.moist);
+      expect(b.W.pack[s.k]).toBe(s.pack);
+    }
+    // Beyond them: the untouched sea bed, wet and loose as on a fresh beach.
+    const fresh = rig(old.beach as never);
+    for (let k = N * N; k < CELLS; k++) {
+      expect(b.W.ground[k]).toBe(b.W.base[k]);
+      expect(b.W.moist[k]).toBe(fresh.W.moist[k]);
+      expect(b.W.pack[k]).toBe(fresh.W.pack[k]);
+    }
+    // (old.built: sand above minus sand below the untouched beach, m³, over the whole old plot)
+    let net = 0;
+    for (let k = 0; k < CELLS; k++) net += b.W.ground[k] - b.W.base[k];
+    expect(net * 0.04 * 0.04).toBeCloseTo(old.built, 5);
+    expect(b.sim.things.map((t) => ({ kind: t.kind, variant: t.variant, state: t.state, x: t.x, y: t.y, z: t.z }))).toEqual(old.things);
+    // It saves again in the new form (all NZ rows) and comes back the same.
+    const again = b.sim.save();
+    expect(again[3]).toBe(2);
+    const c = rig();
+    c.sim.load(again);
+    for (let k = 0; k < CELLS; k++) expect(Math.abs(c.W.ground[k] - b.W.ground[k])).toBeLessThan(0.0006);
+    expect(NZ).toBeGreaterThan(N);
   });
 
   it("refuses bad bytes and leaves the beach as it was", () => {
@@ -90,7 +140,7 @@ describe("save and load", { timeout: 120_000 }, () => {
     for (const bytes of bad) {
       expect(() => b.sim.load(bytes)).toThrow();
       let same = true;
-      for (let k = 0; k < N * N; k++) if (b.W.ground[k] !== before[k]) { same = false; break; }
+      for (let k = 0; k < CELLS; k++) if (b.W.ground[k] !== before[k]) { same = false; break; }
       expect(same).toBe(true);
       expect(b.sim.things.length).toBe(1);
     }
