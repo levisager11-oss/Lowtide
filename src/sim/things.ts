@@ -5,7 +5,7 @@
 //   heavy  never moves; water and sand go round it
 //   log    blocks like heavy until the water around it is deep, then floats away
 //   piece  molded sand on two feet; crumbles back into sand when a foot loses its ground or the water wears it
-import { CELL, HALF, N, colOf, rowOf, cellX, cellZ, clamp } from "../core/constants";
+import { CELL, HALF, N, NZ, Z_MAX, Z_MIN, colOf, rowOf, cellX, cellZ, clamp } from "../core/constants";
 import { THINGS, type ThingClass, type ThingDef, type ThingKind } from "../core/catalog";
 import type { Thing, ThingSpec, ThingState } from "../core/contracts";
 import type { World } from "./world";
@@ -65,7 +65,7 @@ export function isThingKind(kind: unknown): kind is ThingKind {
 export function addThing(W: World, spec: ThingSpec): number {
   if (!spec || !isThingKind(spec.kind)) return -1;
   const x = clamp(Number.isFinite(spec.x) ? spec.x : 0, -HALF + 0.01, HALF - 0.01);
-  const z = clamp(Number.isFinite(spec.z) ? spec.z : 0, -HALF + 0.01, HALF - 0.01);
+  const z = clamp(Number.isFinite(spec.z) ? spec.z : 0, Z_MIN + 0.01, Z_MAX - 0.01);
   W.history.thingsChanging();
   const t = new SimThing(W.nextThingId++, spec.kind, Math.max(0, Math.floor(spec.variant ?? 0)) || 0);
   t.x = x; t.z = z;
@@ -118,7 +118,7 @@ export function moveThing(W: World, id: number, x: number, z: number, rot?: numb
   if (!t || !Number.isFinite(x) || !Number.isFinite(z)) return;
   W.history.thingsChanging();
   t.x = clamp(x, -HALF + 0.01, HALF - 0.01);
-  t.z = clamp(z, -HALF + 0.01, HALF - 0.01);
+  t.z = clamp(z, Z_MIN + 0.01, Z_MAX - 0.01);
   if (rot !== undefined && Number.isFinite(rot)) t.rot = rot;
   t.y = groundAtW(W, t.x, t.z);
   t.state = "ok";
@@ -149,7 +149,7 @@ export function rebuildSolid(W: World): void {
       for (let dj = -reach; dj <= reach; dj++) {
         for (let di = -reach; di <= reach; di++) {
           const i = Math.floor(ci) + di, j = Math.floor(cj) + dj;
-          if (i < 1 || j < 1 || i > N - 2 || j > N - 2) continue;
+          if (i < 1 || j < 1 || i > N - 2 || j > NZ - 2) continue;
           const px = cellX(i) - t.x, pz = cellZ(j) - t.z;
           const along = px * ax + pz * az, across = -px * az + pz * ax;
           if (Math.abs(along) <= len && Math.abs(across) <= wid) { solid[j * N + i] = 1; any = true; }
@@ -161,7 +161,7 @@ export function rebuildSolid(W: World): void {
       for (let dj = -reach; dj <= reach; dj++) {
         for (let di = -reach; di <= reach; di++) {
           const i = Math.floor(ci) + di, j = Math.floor(cj) + dj;
-          if (i < 1 || j < 1 || i > N - 2 || j > N - 2) continue;
+          if (i < 1 || j < 1 || i > N - 2 || j > NZ - 2) continue;
           const px = cellX(i) - t.x, pz = cellZ(j) - t.z;
           if (px * px + pz * pz <= r * r) { solid[j * N + i] = 1; any = true; }
         }
@@ -196,7 +196,7 @@ export function thingsStep(W: World, dt: number): void {
       case "log": log(W, t, dt); break;
       case "piece": piece(W, t, dt); break;
     }
-    if ((t.state as ThingState) !== "gone" && (Math.abs(t.x) > HALF || Math.abs(t.z) > HALF)) {
+    if ((t.state as ThingState) !== "gone" && (Math.abs(t.x) > HALF || t.z < Z_MIN || t.z > Z_MAX)) {
       t.state = "gone";
       tell(W, t, "lost");
     }
@@ -403,7 +403,7 @@ export function depositBlob(W: World, x: number, z: number, vol: number, radius:
   const ci = colOf(x), cj = rowOf(z);
   const reach = Math.ceil(radius / CELL) + 1;
   const i0 = Math.max(1, Math.floor(ci - reach)), i1 = Math.min(N - 2, Math.ceil(ci + reach));
-  const j0 = Math.max(1, Math.floor(cj - reach)), j1 = Math.min(N - 2, Math.ceil(cj + reach));
+  const j0 = Math.max(1, Math.floor(cj - reach)), j1 = Math.min(NZ - 2, Math.ceil(cj + reach));
   let sum = 0;
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const k = j * N + i;

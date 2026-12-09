@@ -14,7 +14,7 @@
 //   params.ts   tunable constants; beaches.ts the five beaches' differences
 import type { Bus } from "../core/bus";
 import { BEACHES, type BeachId, type MoldId } from "../core/catalog";
-import { N } from "../core/constants";
+import { N, NZ } from "../core/constants";
 import type { BrushOp, DirtyRect, MoldShape, SeaState, Sim, StampOp, ThingSpec } from "../core/contracts";
 import { applyBrush } from "./brushes";
 import { History } from "./history";
@@ -149,9 +149,9 @@ export function createSim(bus: Bus): Sim {
       if (W.dirtyI1 < W.dirtyI0 || W.dirtyJ1 < W.dirtyJ0) return null;
       const r: DirtyRect = {
         i0: Math.max(0, W.dirtyI0), j0: Math.max(0, W.dirtyJ0),
-        i1: Math.min(N - 1, W.dirtyI1), j1: Math.min(N - 1, W.dirtyJ1),
+        i1: Math.min(N - 1, W.dirtyI1), j1: Math.min(NZ - 1, W.dirtyJ1),
       };
-      W.dirtyI0 = N; W.dirtyJ0 = N; W.dirtyI1 = -1; W.dirtyJ1 = -1;
+      W.dirtyI0 = N; W.dirtyJ0 = NZ; W.dirtyI1 = -1; W.dirtyJ1 = -1;
       return r;
     },
 
@@ -161,8 +161,10 @@ export function createSim(bus: Bus): Sim {
       const got = decodeWorld(data); // throws before anything changes
       W.resetBeach(got.beach);
       W.ground.set(got.ground);
-      W.moist.set(got.moist);
-      W.pack.set(got.pack);
+      // Rows the save didn't hold (an older, shorter plot) keep the fresh beach's moisture and packing.
+      const cells = got.rows * N;
+      W.moist.set(got.moist.subarray(0, cells));
+      W.pack.set(got.pack.subarray(0, cells));
       for (let k = 0; k < NN; k++) {
         W.reposeKey[k] = W.reposeIndex(k);
         W.moistSeen[k] = (W.moist[k] * 31.99) | 0;
@@ -172,7 +174,7 @@ export function createSim(bus: Bus): Sim {
       W.solidDirty = true;
       W.history.clear();
       W.fillSea();
-      W.markDirty(0, 0, N - 1, N - 1);
+      W.markDirty(0, 0, N - 1, NZ - 1);
       acc = 0;
     },
   };

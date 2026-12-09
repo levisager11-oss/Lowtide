@@ -1,17 +1,21 @@
 // Saving a beach as compact bytes: "LTB" + version, a zlib stream, and a checksum of what it holds:
-//   beach, precision, ground, moisture, packing (each predicted from its neighbours and
+//   beach, precision, rows, ground, moisture, packing (each predicted from its neighbours and
 //   written as small variable-length numbers, so untouched sand costs next to nothing), things.
+// Version 1 (the plot before it reached into the sea) has no row count: it always held the N
+// rows of the beach part. Such a save loads into those rows, with untouched sea bed beyond.
 // Loading reads everything into scratch space and checks it before anything is changed, so a
 // bad file throws and leaves the simulation as it was.
 import { unzlibSync, zlibSync } from "fflate";
 import { BEACHES, THINGS, type BeachId, type ThingKind } from "../core/catalog";
-import { HALF, MAX_HEIGHT, N } from "../core/constants";
+import { DIG_DEPTH, HALF, MAX_HEIGHT, N, NZ, Z_MAX } from "../core/constants";
 import type { ThingState } from "../core/contracts";
 import { NN, computeBase, type World } from "./world";
 import { SimThing, isThingKind } from "./things";
 
 const MAGIC = [0x4c, 0x54, 0x42]; // "LTB"
-const VERSION = 1;
+const VERSION = 2;
+/** Rows a version 1 save holds (the old square plot). */
+const V1_ROWS = N;
 /** Stay below this (bytes): beyond it, the ground is stored coarser. */
 const SIZE_LIMIT = 70 * 1024;
 const STATES: ThingState[] = ["ok", "buried", "floating", "fallen", "gone"];
@@ -83,11 +87,12 @@ function predict(q: Int32Array, i: number, j: number): number {
 }
 
 function writeGrid(w: Writer, q: Int32Array): void {
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) w.int(q[j * N + i] - predict(q, i, j));
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < N; i++) w.int(q[j * N + i] - predict(q, i, j));
 }
 
-function readGrid(r: Reader, q: Int32Array, lo: number, hi: number): void {
-  for (let j = 0; j < N; j++) {
+/** Read the first `rows` rows of a grid. */
+function readGrid(r: Reader, q: Int32Array, rows: number, lo: number, hi: number): void {
+  for (let j = 0; j < rows; j++) {
     for (let i = 0; i < N; i++) {
       const v = r.int() + predict(q, i, j);
       if (v < lo || v > hi) throw new Error("sim: value out of range in save data");
@@ -101,6 +106,7 @@ function encode(W: World, shift: number, levels: number, effort: 6 | 9 = 9): Uin
   w.uint(BEACHES.indexOf(W.beach));
   w.uint(shift);
   w.uint(levels);
+  w.uint(NZ);
   const quant = 0.001 * (1 << shift);
   const q = new Int32Array(NN);
   for (let k = 0; k < NN; k++) q[k] = Math.round((W.ground[k] - W.base[k]) / quant);
@@ -156,6 +162,8 @@ export interface Loaded {
   ground: Float32Array;
   moist: Float32Array;
   pack: Float32Array;
+  /** Rows the save held (the rest of ground is the untouched beach; moist and pack there are 0 and to be filled in fresh). */
+  rows: number;
   things: SimThing[];
 }
 
@@ -163,7 +171,8 @@ export interface Loaded {
 export function decodeWorld(data: Uint8Array): Loaded {
   if (!(data instanceof Uint8Array) || data.length < 10) throw new Error("sim: not a Lowtide beach");
   if (data[0] !== MAGIC[0] || data[1] !== MAGIC[1] || data[2] !== MAGIC[2]) throw new Error("sim: not a Lowtide beach");
-  if (data[3] !== VERSION) throw new Error(`sim: unknown save version ${data[3]}`);
+  const version = data[3];
+  if (version !== VERSION && version !== 1) throw new Error(`sim: unknown save version ${version}`);
   let raw: Uint8Array;
   try { raw = unzlibSync(data.subarray(4, data.length - 4)); } catch { throw new Error("sim: damaged save data"); }
   const n = data.length;
@@ -177,21 +186,24 @@ export function decodeWorld(data: Uint8Array): Loaded {
   if (shift > 6) throw new Error("sim: bad precision in save data");
   const levels = r.uint();
   if (levels < 1 || levels > LEVELS) throw new Error("sim: bad precision in save data");
+  const rows = version === 1 ? V1_ROWS : r.uint();
+  if (rows < 1 || rows > NZ) throw new Error("sim: bad size in save data");
   const quant = 0.001 * (1 << shift);
   const base = new Float32Array(NN);
   computeBase(beach, base);
   const q = new Int32Array(NN);
-  readGrid(r, q, -Math.round(1 / quant), Math.round(4 / quant));
+  const cells = rows * N;
+  readGrid(r, q, rows, -Math.round(1 / quant), Math.round(4 / quant));
   const ground = new Float32Array(NN);
   for (let k = 0; k < NN; k++) {
-    const g = base[k] + q[k] * quant;
-    ground[k] = Math.min(MAX_HEIGHT, Math.max(base[k] - 0.45, g));
+    const g = base[k] + (k < cells ? q[k] * quant : 0);
+    ground[k] = Math.min(MAX_HEIGHT, Math.max(base[k] - DIG_DEPTH, g));
   }
   const moist = new Float32Array(NN), pack = new Float32Array(NN);
-  readGrid(r, q, 0, levels);
-  for (let k = 0; k < NN; k++) moist[k] = q[k] / levels;
-  readGrid(r, q, 0, levels);
-  for (let k = 0; k < NN; k++) pack[k] = q[k] / levels;
+  readGrid(r, q, rows, 0, levels);
+  for (let k = 0; k < cells; k++) moist[k] = q[k] / levels;
+  readGrid(r, q, rows, 0, levels);
+  for (let k = 0; k < cells; k++) pack[k] = q[k] / levels;
   const nk = r.uint();
   if (nk > 200) throw new Error("sim: bad things in save data");
   const kinds: ThingKind[] = [];
@@ -203,13 +215,13 @@ export function decodeWorld(data: Uint8Array): Loaded {
   const nt = r.uint();
   if (nt > 5000) throw new Error("sim: too many things in save data");
   const things: SimThing[] = [];
-  const lim = HALF * 1000;
+  const lim = HALF * 1000, zMax = Z_MAX * 1000;
   for (let n = 0; n < nt; n++) {
     const ki = r.uint();
     if (ki >= kinds.length) throw new Error("sim: bad thing in save data");
     const variant = r.uint();
     const x = r.int(), y = r.int(), z = r.int();
-    if (Math.abs(x) > lim || Math.abs(z) > lim || Math.abs(y) > 5000) throw new Error("sim: thing out of place in save data");
+    if (Math.abs(x) > lim || z < -lim || z > zMax || Math.abs(y) > 5000) throw new Error("sim: thing out of place in save data");
     const t = new SimThing(n + 1, kinds[ki], variant);
     t.x = x / 1000; t.y = y / 1000; t.z = z / 1000;
     t.rot = (r.uint() / 1024) * 2 * Math.PI;
@@ -225,5 +237,5 @@ export function decodeWorld(data: Uint8Array): Loaded {
   }
   if (!r.done) throw new Error("sim: unexpected data at the end of the save");
   void THINGS;
-  return { beach, base, ground, moist, pack, things };
+  return { beach, base, ground, moist, pack, rows, things };
 }

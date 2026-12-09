@@ -1,7 +1,7 @@
 // The sea: its level (the tide), the water table under the beach, waves rolling in from far out,
 // and the background swell. A wave is a front outside the plot until it reaches the seaward edge;
 // from then on it is a pulse of water height at the edge that the water solver lets in.
-import { HALF, LOW_TIDE, N, WAVE_RUNUP, clamp } from "../core/constants";
+import { LOW_TIDE, N, WAVE_RUNUP, Z_MAX, clamp } from "../core/constants";
 import { noise2 } from "../core/noise";
 import type { SeaDrive } from "../core/contracts";
 import type { Pulse, World } from "./world";
@@ -27,7 +27,7 @@ export function sendWave(W: World, power: number): void {
   if (!Number.isFinite(power)) return;
   const p = clamp(power, 0, 1.5);
   if (p <= 0) return;
-  W.fronts.push({ z: HALF + WAVE_RUNUP, power: p, speed: W.bp.waveSpeed + 0.9 * p });
+  W.fronts.push({ z: Z_MAX + WAVE_RUNUP, power: p, speed: W.bp.waveSpeed + 0.9 * p });
 }
 
 /** Advance the sea by dt: tide, water table, fronts, swell, and the wave height along the edge. */
@@ -57,7 +57,7 @@ export function seaStep(W: World, dt: number): void {
   for (let f = W.fronts.length - 1; f >= 0; f--) {
     const fr = W.fronts[f];
     fr.z -= fr.speed * dt;
-    if (fr.z <= HALF) {
+    if (fr.z <= Z_MAX) {
       W.fronts.splice(f, 1);
       W.pulses.push({
         t0: W.time,

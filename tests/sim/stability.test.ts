@@ -1,7 +1,7 @@
 // Long, rough runs on every beach: never a NaN, never sand lost or made, every mold presses.
 import { describe, expect, it } from "vitest";
 import { BEACHES, BRUSHES, MOLDS } from "../../src/core/catalog";
-import { CELL, MAX_HEIGHT, N } from "../../src/core/constants";
+import { CELL, MAX_HEIGHT, CELLS, N } from "../../src/core/constants";
 import { getMoldShape } from "../../src/sim";
 import { pieceVolume } from "../../src/sim/things";
 import { badNumber, op, rig, run, sandVolume } from "./helpers";
@@ -41,7 +41,7 @@ describe("stability", { timeout: 600_000 }, () => {
       const crumbled = (r.events["sim:thing"] ?? []).filter((e) => e.what === "crumbled").reduce((v, e) => v + pieceVolume(e.kind, 1), 0);
       expect(Math.abs(v1 - v0 - stamped - crumbled), beach).toBeLessThan(0.08);
       let hi = -Infinity;
-      for (let k = 0; k < N * N; k++) { hi = Math.max(hi, r.W.ground[k]); expect(r.W.water[k] >= 0).toBe(true); }
+      for (let k = 0; k < CELLS; k++) { hi = Math.max(hi, r.W.ground[k]); expect(r.W.water[k] >= 0).toBe(true); }
       expect(hi).toBeLessThanOrEqual(MAX_HEIGHT + 1e-6);
     }
   });
