@@ -427,6 +427,8 @@ vec3 shadeSand(Sand s) {
 
   // ---- Light: a warm sun with soft wrap, sky from above, warm bounce from the beach, occlusion.
   float vis = s.sunVis * (1.0 - pshadow * 0.75);
+  // Under water a shadow is soft: light scattered in the water reaches into it.
+  vis = mix(vis, 1.0, 0.4 * smoothstep(0.01, 0.12, s.depth));
   float ndl = dot(Nb, L);
   float diff = clamp((ndl + 0.12) / 1.12, 0.0, 1.0);
   diff = mix(diff, diff * diff * (3.0 - 2.0 * diff), 0.35);   // a slightly rounder terminator
@@ -437,14 +439,15 @@ vec3 shadeSand(Sand s) {
   // Bounce: light the sunlit beach throws back up, strongest on faces turned down and sideways.
   vec3 bounce = uBounce * dot(uSunColor, vec3(0.3333)) * max(L.y, 0.05) * 0.75;
   vec3 sky = uAmbient * (0.55 + 0.45 * up);
-  vec3 amb = (sky + bounce * (1.0 - up) * 1.6) * mix(0.42, 1.0, ao * ao * 0.6 + ao * 0.4);
+  vec3 amb = (sky + bounce * (1.0 - up) * 1.6) * mix(0.5, 1.0, ao * ao * 0.6 + ao * 0.4);
   // In the shade the sky's blue lifts the colour: cool, never black.
   vec3 col = albedo * (direct + amb);
   col += albedo * pointLights(pos, Nb) * (0.4 + 0.6 * ao);
   // Shade stays cool: a breath of the sky's blue where the sun doesn't reach.
   // (A soft blue-violet: the sky's colour pushed a little towards violet, never grey.)
   vec3 shadeTint = uAmbient * vec3(0.92, 0.9, 1.12);
-  col += shadeTint * (1.0 - diff * vis) * (0.06 + 0.05 * dot(albedo, vec3(0.333))) * mix(0.6, 1.0, ao);
+  // (In the sand's own colour: dark damp sand in shade stays brown, it doesn't turn navy.)
+  col += shadeTint * (1.0 - diff * vis) * (albedo * 0.085 + 0.035) * mix(0.7, 1.0, ao);
 
   // ---- Underwater: the caustic net from the rippled surface.
   if (s.depth > 0.0004) {

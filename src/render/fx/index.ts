@@ -297,7 +297,16 @@ export function createFx(ctx: RenderCtx): FxSystem {
           r: col[0], g: col[1], b: col[2], size: size * (0.4 + R()), type: PType.Clump, land: wet ? 0.15 : 0.5, spin: (R() - 0.5) * (wet ? 4 : 12),
         });
       }
-      if (wet) silt(e.x, y, e.z, depth, burst(Math.min(24, 4 + e.volume * 80)));
+      if (wet) { silt(e.x, y, e.z, depth, burst(Math.min(24, 4 + e.volume * 80))); return; }
+      // A tower standing in water is wet through: what falls off it raises no dust, it plops into
+      // the water at its foot.
+      let wx = 0, wz = 0, wd = 0;
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * TAU, px = e.x + Math.cos(ang) * 0.45, pz = e.z + Math.sin(ang) * 0.45;
+        const d = ctx.sim.waterAt(px, pz);
+        if (d > wd) { wd = d; wx = px; wz = pz; }
+      }
+      if (wd > 0.02) splash(wx, ctx.sim.groundAt(wx, wz) + wd, wz, Math.min(0.3, 0.05 + e.volume * 4));
       else dust(e.x, y, e.z, 0.06 * TOY, burst(Math.min(30, 5 + e.volume * 100)), 0.3, 0.4, 0.4, 0.05);
     }),
     ctx.bus.on("sim:splash", (e) => splash(e.x, ctx.sim.groundAt(e.x, e.z) + ctx.sim.waterAt(e.x, e.z), e.z, e.power)),
