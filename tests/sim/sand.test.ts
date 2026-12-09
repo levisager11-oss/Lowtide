@@ -1,7 +1,7 @@
 // Sand: volume is kept, dry sand makes ~33° cones, damp packed sand stands, wet sand sags.
 import { describe, expect, it } from "vitest";
 import { BRUSHES } from "../../src/core/catalog";
-import { CELL, MAX_HEIGHT, N } from "../../src/core/constants";
+import { CELL, MAX_HEIGHT, CELLS, N } from "../../src/core/constants";
 import { cellAt, op, rig, run, sandVolume } from "./helpers";
 import { moistFloor } from "../../src/sim/sand";
 
@@ -93,7 +93,7 @@ describe("sand", { timeout: 120_000 }, () => {
     for (let f = 0; f < 400; f++) r.sim.brush(op("scoop", 1, -2, { radius: 0.2, dt: 0.2 }));
     for (let f = 0; f < 50; f++) r.sim.brush(op("scoop", -5.1, -2, { radius: 0.3, dt: 0.2 }));
     let hi = -Infinity, belowBed = 0;
-    for (let k = 0; k < N * N; k++) {
+    for (let k = 0; k < CELLS; k++) {
       hi = Math.max(hi, r.W.ground[k]);
       if (r.W.ground[k] < r.W.bed[k] - 1e-6) belowBed++;
     }
@@ -139,7 +139,7 @@ describe("sand", { timeout: 120_000 }, () => {
     for (let n = 0; n < 3; n++) r.sim.settle(60);
     // Molded sand (the loose spoil from the moat may dry and run, as it should).
     let moved = 0, cells = 0;
-    for (let k = 0; k < N * N; k++) {
+    for (let k = 0; k < CELLS; k++) {
       if (built[k] - r.W.base[k] < 0.05 || packed[k] < 0.5) continue;
       cells++;
       moved = Math.max(moved, Math.abs(r.W.ground[k] - built[k]));

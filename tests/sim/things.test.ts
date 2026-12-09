@@ -27,7 +27,8 @@ describe("things", { timeout: 120_000 }, () => {
     const id = r.sim.addThing({ kind: "flag", x: -1, z: -2 });
     run(r.sim, 1);
     expect(r.sim.thing(id)?.state).toBe("ok");
-    for (let f = 0; f < 40; f++) r.sim.brush(op("scoop", -1, -2, { radius: 0.15, dt: 0.1 }));
+    // A hole about 45 cm deep under it (deeper holes fill back in over a fallen flag and bury it).
+    for (let f = 0; f < 10; f++) r.sim.brush(op("scoop", -1, -2, { radius: 0.15, dt: 0.1 }));
     run(r.sim, 1);
     expect(r.sim.thing(id)?.state).toBe("fallen");
     expect(whats(r, id)).toEqual(["fell"]);

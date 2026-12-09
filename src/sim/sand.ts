@@ -6,7 +6,7 @@
 // how much each one is too low. Sand is only moved, never made or lost. Cells that moved, and
 // their neighbours, go on the list for the next step; cells that are fine drop off. A quiet
 // beach has an empty list and costs nothing.
-import { CELL, MAX_HEIGHT, N, cellX, cellZ, clamp } from "../core/constants";
+import { CELL, MAX_HEIGHT, N, NZ, cellX, cellZ, clamp } from "../core/constants";
 import { NN, REPOSE_MQ, WM, WNN, type World } from "./world";
 import {
   CAPILLARY_HEIGHT, COLLAPSE_MIN, DRAIN_MOIST_RATE, DRAIN_RATE, DRAIN_TO, DRY_RATE, PACK_FLOOR_START, PACK_MOIST_FLOOR,
@@ -14,7 +14,7 @@ import {
 } from "./params";
 
 const DIAG = CELL * Math.SQRT2;
-/** Rows the soil pass visits per step: the whole plot every N / SOIL_ROWS steps. */
+/** Rows the soil pass visits per step: the whole plot every NZ / SOIL_ROWS steps. */
 const SOIL_ROWS = 16;
 /** Above this many listed cells, a step only works through this many (the rest wait). */
 const SLUMP_BUDGET = 24000;
@@ -122,14 +122,14 @@ function give(W: World, k: number, amt: number, moist: number): void {
  * - A cell whose moisture or packing changed enough to change its angle goes on the slide list.
  */
 export function soilPass(W: World): void {
-  const dt = SIM_DT * (N / SOIL_ROWS);
+  const dt = SIM_DT * (NZ / SOIL_ROWS);
   const { ground, moist, pack, water, solid, undercut, foam } = W;
   const table = W.table;
   const dryRate = DRY_RATE * W.bp.dry * dt;
   let waterChanged = false;
   for (let r = 0; r < SOIL_ROWS; r++) {
     const j = W.soilRow;
-    W.soilRow = (j + 1) % N;
+    W.soilRow = (j + 1) % NZ;
     const row = j * N;
     for (let i = 0; i < N; i++) {
       const k = row + i;
@@ -146,7 +146,7 @@ export function soilPass(W: World): void {
         if (i > 0) { const hn = water[k - 1]; if (hn > 0.002) target = Math.max(target, 1 - Math.max(0, g - ground[k - 1] - hn - 0.02) / WICK_HEIGHT); }
         if (i < N - 1) { const hn = water[k + 1]; if (hn > 0.002) target = Math.max(target, 1 - Math.max(0, g - ground[k + 1] - hn - 0.02) / WICK_HEIGHT); }
         if (j > 0) { const hn = water[k - N]; if (hn > 0.002) target = Math.max(target, 1 - Math.max(0, g - ground[k - N] - hn - 0.02) / WICK_HEIGHT); }
-        if (j < N - 1) { const hn = water[k + N]; if (hn > 0.002) target = Math.max(target, 1 - Math.max(0, g - ground[k + N] - hn - 0.02) / WICK_HEIGHT); }
+        if (j < NZ - 1) { const hn = water[k + N]; if (hn > 0.002) target = Math.max(target, 1 - Math.max(0, g - ground[k + N] - hn - 0.02) / WICK_HEIGHT); }
         if (target > 1) target = 1;
         if (m < target) {
           m += (target - m) * Math.min(1, dt * WICK_RATE);
@@ -157,7 +157,7 @@ export function soilPass(W: World): void {
         }
         // A face standing in soaked sand is weakened from below (the wet foot seeps into it); otherwise it heals.
         let seep = 0;
-        if (i > 0 && i < N - 1 && j > 0 && j < N - 1) {
+        if (i > 0 && i < N - 1 && j > 0 && j < NZ - 1) {
           const lim = g - FACE_MIN;
           if (moist[k - 1] > 0.97 && ground[k - 1] < lim) seep++;
           if (moist[k + 1] > 0.97 && ground[k + 1] < lim) seep++;
@@ -194,7 +194,7 @@ export function soilPass(W: World): void {
       const key = W.reposeIndex(k);
       if (key !== W.reposeKey[k]) {
         W.reposeKey[k] = key;
-        if (W.fade[k] > 0 && i > 0 && i < N - 1 && j > 0 && j < N - 1) W.activate(k);
+        if (W.fade[k] > 0 && i > 0 && i < N - 1 && j > 0 && j < NZ - 1) W.activate(k);
       }
       const seen = (m * 31.99) | 0;
       if (seen !== W.moistSeen[k]) {
@@ -225,7 +225,7 @@ export function processCollapses(W: World): void {
     if (undercut[c] < 1) continue;
     undercut[c] = 0;
     const i = c & (N - 1), j = c >> 8;
-    if (i < 2 || j < 2 || i > N - 3 || j > N - 3 || solid[c]) continue;
+    if (i < 2 || j < 2 || i > N - 3 || j > NZ - 3 || solid[c]) continue;
     // The wet neighbour the face leans over: the one with the most water at its foot.
     let best = -1, bestDepth = 0, dir = 0;
     for (let d = 0; d < 4; d++) {
@@ -268,7 +268,7 @@ export function processCollapses(W: World): void {
     for (let t = 0; t < 5; t++) {
       const k = LUMP_TARGETS[t];
       const ti = k & (N - 1), tj = k >> 8;
-      if (ti < 1 || tj < 1 || ti > N - 2 || tj > N - 2 || solid[k] || fade[k] === 0) continue;
+      if (ti < 1 || tj < 1 || ti > N - 2 || tj > NZ - 2 || solid[k] || fade[k] === 0) continue;
       const amt = heap * LUMP_SHARES[t];
       if (H.rec) H.touch(k, 2);
       ground[k] += amt;
@@ -297,7 +297,7 @@ export function processCollapses(W: World): void {
     // Thin spikes and fins left standing round the hole topple.
     for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
       const ti = i + di, tj = j + dj;
-      if (ti < 2 || tj < 2 || ti > N - 3 || tj > N - 3) continue;
+      if (ti < 2 || tj < 2 || ti > N - 3 || tj > NZ - 3) continue;
       const v = topple(W, tj * N + ti);
       if (v > 0) W.collapses.push(cellX(ti), cellZ(tj), v * CELL * CELL);
     }
