@@ -1,5 +1,5 @@
 // Questions about the beach: heights at a point, where a ray meets the sand, what has been built.
-import { CELL, CELL_AREA, HALF, MAX_HEIGHT, N, cellX, cellZ, colOf, rowOf } from "../core/constants";
+import { CELL, CELL_AREA, CELLS, HALF, MAX_HEIGHT, N, NZ, Z_MAX, Z_MIN, cellX, cellZ, colOf, rowOf } from "../core/constants";
 import { beachProfile } from "../core/beachProfile";
 import type { LocalMetrics, Metrics } from "../core/contracts";
 import type { World } from "./world";
@@ -8,10 +8,10 @@ import type { World } from "./world";
 export function sampleField(W: World, f: Float32Array, x: number, z: number): number {
   let fx = colOf(x) - 0.5, fz = rowOf(z) - 0.5;
   if (!(fx >= 0)) fx = 0; else if (fx > N - 1) fx = N - 1;
-  if (!(fz >= 0)) fz = 0; else if (fz > N - 1) fz = N - 1;
+  if (!(fz >= 0)) fz = 0; else if (fz > NZ - 1) fz = NZ - 1;
   let i = Math.floor(fx), j = Math.floor(fz);
   if (i > N - 2) i = N - 2;
-  if (j > N - 2) j = N - 2;
+  if (j > NZ - 2) j = NZ - 2;
   const tx = fx - i, tz = fz - j;
   const k = j * N + i;
   const a = f[k], b = f[k + 1], c = f[k + N], d = f[k + N + 1];
@@ -21,13 +21,14 @@ export function sampleField(W: World, f: Float32Array, x: number, z: number): nu
 /** Sand height at world (x, z); the untouched beach outside the plot. */
 export function groundAtW(W: World, x: number, z: number): number {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
-  if (x < -HALF || x > HALF || z < -HALF || z > HALF) return beachProfile(W.beach, x, z);
+  if (x < -HALF || x > HALF || z < Z_MIN || z > Z_MAX) return beachProfile(W.beach, x, z);
   return sampleField(W, W.ground, x, z);
 }
 
 export function waterAtW(W: World, x: number, z: number): number {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
-  if (x < -HALF || x > HALF || z < -HALF || z > HALF) {
+  if (x < -HALF || x > HALF || z < Z_MIN || z > Z_MAX) {
+    // Beside the beach part of the plot the sand is above the sea; beyond it, the sea.
     if (z <= HALF) return 0;
     return Math.max(0, W.level - beachProfile(W.beach, x, z));
   }
@@ -59,7 +60,7 @@ export function raycastW(W: World, ox: number, oy: number, oz: number, dx: numbe
   while (t < maxT) {
     const x = ox + dx * t, z = oz + dz * t, y = oy + dy * t;
     if (y < -5 && dy <= 0) return null;
-    const inside = Math.abs(x) <= HALF + 0.5 && Math.abs(z) <= HALF + 0.5;
+    const inside = Math.abs(x) <= HALF + 0.5 && z >= Z_MIN - 0.5 && z <= Z_MAX + 0.5;
     // Small steps over the plot; outside, bigger ones while far above the sand.
     const step = inside ? CELL * 0.5 : Math.max(0.05, Math.min(0.5, prevD * 0.5));
     t += step;
@@ -88,7 +89,7 @@ export function measureW(W: World): Metrics {
   const { ground, base, water } = W;
   let built = 0, dug = 0, tallest = 0, ti = N >> 1, tj = N >> 1, moat = 0, wet = 0;
   const lvl = W.level;
-  for (let j = 0; j < N; j++) {
+  for (let j = 0; j < NZ; j++) {
     for (let i = 0; i < N; i++) {
       const k = j * N + i;
       const d = ground[k] - base[k];
@@ -108,7 +109,7 @@ export function measureW(W: World): Metrics {
   return {
     built: built * CELL_AREA, dug: dug * CELL_AREA,
     tallest, tallestX: cellX(ti), tallestZ: cellZ(tj),
-    moat: moat * CELL_AREA, flooded: wet / (N * N),
+    moat: moat * CELL_AREA, flooded: wet / CELLS,
   };
 }
 
@@ -117,7 +118,7 @@ export function measureAroundW(W: World, x: number, z: number, radius: number): 
   if (!Number.isFinite(x) || !Number.isFinite(z) || !(radius > 0)) return out;
   const ci = colOf(x), cj = rowOf(z), rc = radius / CELL;
   const i0 = Math.max(0, Math.floor(ci - rc)), i1 = Math.min(N - 1, Math.ceil(ci + rc));
-  const j0 = Math.max(0, Math.floor(cj - rc)), j1 = Math.min(N - 1, Math.ceil(cj + rc));
+  const j0 = Math.max(0, Math.floor(cj - rc)), j1 = Math.min(NZ - 1, Math.ceil(cj + rc));
   const r2 = radius * radius;
   for (let j = j0; j <= j1; j++) {
     for (let i = i0; i <= i1; i++) {

@@ -1,6 +1,6 @@
 // Water: the shallow-water equations, and what moving water does to the sand.
 //
-// The water runs on its own grid of 8 cm cells, two sand cells a side (WM × WM, see WATER_CELL),
+// The water runs on its own grid of 8 cm cells, two sand cells a side (WM × WMZ, see WATER_CELL),
 // which costs a quarter of solving it on the sand grid. It still sees the sand cell by cell:
 //   - a water cell holds a volume of water; its surface height comes from the four sand heights
 //     under it, so a little water fills its low corners first (a trench one sand cell wide holds
@@ -25,8 +25,8 @@
 // (a Flather condition); the sides behave like the beach going on, open to the sea where the
 // beach outside is below the sea level. The solver only visits rows and columns near water,
 // and rests completely once the water is still.
-import { CELL, N, cellX, cellZ } from "../core/constants";
-import { WM, type World } from "./world";
+import { CELL, N, NZ, cellX, cellZ } from "../core/constants";
+import { WM, WMZ, type World } from "./world";
 import {
   ERODE_LOOSE, ERODE_PACK_RESIST, ERODE_RATE, ERODE_SPEED, FACE_MIN, FACE_PACK_LOSS, FACE_SOAK, FILM_FRICTION, FOAM_BREAK, FOAM_FRONT, FOAM_LIFE, FOAM_LIFE_DRY,
   FRICTION, GRAVITY, H_CAP, H_DRY, H_SOAK, PACK_FLOW_LOSS, PACK_SOAK_LOSS, SETTLE_SPEED, SILT_MAX, SILT_VISIBLE,
@@ -132,7 +132,7 @@ function cellSurface(W: World, K: number, k: number, hv: number): number {
 /** Surface heights of the water cells the solver visits. */
 function surfaces(W: World): void {
   const hv = W.hv, eta = W.eta;
-  for (let J = 0; J < WM; J++) {
+  for (let J = 0; J < WMZ; J++) {
     const lo = W.rowLo[J], hi = W.rowHi[J];
     if (lo > hi) continue;
     const rowK = J * WM, rowF = 2 * J * N;
@@ -151,10 +151,10 @@ function velocityPass(W: World, dt: number): void {
 
   // The open sea at the seaward edge (Flather): the wave comes in, anything above it goes out.
   const edge = W.edgeEta, seaG = W.seaGround;
-  const last = (WM - 1) * WM;
-  const lastF = (N - 1) * N;
+  const last = (WMZ - 1) * WM;
+  const lastF = (NZ - 1) * N;
   for (let I = 0; I < WM; I++) {
-    const f = WM * WM + I;
+    const f = WMZ * WM + I;
     const c = last + I;
     const hc = hv[c], ec = eta[c];
     const etaE = 0.5 * (edge[2 * I] + edge[2 * I + 1]);
@@ -175,13 +175,13 @@ function velocityPass(W: World, dt: number): void {
     dw[f] = wn === 0 ? 0 : d;
   }
 
-  for (let J = 0; J < WM; J++) {
+  for (let J = 0; J < WMZ; J++) {
     const lo = rowLo[J], hi = rowHi[J];
     if (lo <= hi) {
       const rowK = J * WM, rowU = J * MP;
       const r0 = 2 * J * N, r1 = r0 + N;
       const damp = 1 + dt * DAMPING;
-      const sponge = J >= WM - SPONGE_ROWS ? damp + dt * SPONGE_DAMP * (J - (WM - SPONGE_ROWS) + 1) / SPONGE_ROWS : damp;
+      const sponge = J >= WMZ - SPONGE_ROWS ? damp + dt * SPONGE_DAMP * (J - (WMZ - SPONGE_ROWS) + 1) / SPONGE_ROWS : damp;
       // Faces between columns.
       for (let I = lo; I <= hi + 1; I++) {
         const f = rowU + I;
@@ -214,7 +214,7 @@ function velocityPass(W: World, dt: number): void {
         }
         const wb = 0.25 * (w[rowK + I - 1] + w[rowK + I] + w[rowK + WM + I - 1] + w[rowK + WM + I]);
         const ddx = uo > 0 ? uo - u[f - 1] : u[f + 1] - uo;
-        const ddz = wb > 0 ? (J > 0 ? uo - u[f - MP] : 0) : (J < WM - 1 ? u[f + MP] - uo : 0);
+        const ddz = wb > 0 ? (J > 0 ? uo - u[f - MP] : 0) : (J < WMZ - 1 ? u[f + MP] - uo : 0);
         const cfl = ((uo < 0 ? -uo : uo) + (wb < 0 ? -wb : wb)) * adv;
         const ka = cfl > 0.9 ? (0.9 / cfl) * adv : adv;
         let un = uo - ka * (uo * ddx + wb * ddz) - gdx * (eR - eL);
@@ -296,7 +296,7 @@ function velocityPass(W: World, dt: number): void {
     // Row J-1 now has all four faces: limit its outflow.
     if (J > 0) scaleRow(W, J - 1, dt);
   }
-  scaleRow(W, WM - 1, dt);
+  scaleRow(W, WMZ - 1, dt);
   W.u = u2; W.u2 = u;
   W.w = w2; W.w2 = w;
 }
@@ -376,7 +376,7 @@ function updatePass(W: World, dt: number): void {
   let maxSp2 = 0;
   const wetLo = W.wetLo, wetHi = W.wetHi;
   let prevRow = -2;
-  for (let J = 0; J < WM; J++) {
+  for (let J = 0; J < WMZ; J++) {
     wetLo[J] = WM; wetHi[J] = -1;
     const lo = W.rowLo[J], hi = W.rowHi[J];
     if (lo > hi) continue;
@@ -389,7 +389,7 @@ function updatePass(W: World, dt: number): void {
     }
     prevRow = J;
     const rowK = J * WM, rowU = J * MP, rowF = 2 * J * N;
-    const lastRow = J === WM - 1;
+    const lastRow = J === WMZ - 1;
     // Flux through the left face of the first cell.
     let FL: number, SL: number, OL: number;
     {
@@ -517,7 +517,7 @@ function drawPass(W: World, dt: number): void {
   const g = W.ground, cs = W.csolid, solid = W.solid;
   workPhase = (workPhase + 1) % WORK_EVERY;
   const workDt = dt * WORK_EVERY;
-  for (let J = 0; J < WM; J++) {
+  for (let J = 0; J < WMZ; J++) {
     const lo = W.rowLo[J], hi = W.rowHi[J];
     const dlo = W.drawnLo[J], dhi = W.drawnHi[J];
     W.drawnLo[J] = lo; W.drawnHi[J] = hi;
@@ -549,11 +549,11 @@ function drawPass(W: World, dt: number): void {
       if (a && b) sx = 0.125 * (eta[K + 1] - eta[K - 1]); else if (a) sx = 0.25 * (e0 - eta[K - 1]); else if (b) sx = 0.25 * (eta[K + 1] - e0);
       a = false; b = false;
       if (J > 0) { n = K - WM; a = hv[n] > H_DRY && (dw[K] > 0 || Math.abs(eta[n] - e0) < JOIN); }
-      if (J < WM - 1) { n = K + WM; b = hv[n] > H_DRY && (dw[K + WM] > 0 || Math.abs(eta[n] - e0) < JOIN); }
+      if (J < WMZ - 1) { n = K + WM; b = hv[n] > H_DRY && (dw[K + WM] > 0 || Math.abs(eta[n] - e0) < JOIN); }
       if (a && b) sz = 0.125 * (eta[K + WM] - eta[K - WM]); else if (a) sz = 0.25 * (e0 - eta[K - WM]); else if (b) sz = 0.25 * (eta[K + WM] - e0);
       // Foam: the same, without asking whether the water joins (foam just spreads).
       const fx = I > 0 && I < WM - 1 ? 0.125 * (cfoam[K + 1] - cfoam[K - 1]) : 0;
-      const fz = J > 0 && J < WM - 1 ? 0.125 * (cfoam[K + WM] - cfoam[K - WM]) : 0;
+      const fz = J > 0 && J < WMZ - 1 ? 0.125 * (cfoam[K + WM] - cfoam[K - WM]) : 0;
       const uL = u[rowU + I], uR = u[rowU + I + 1], wU = w[K], wD = w[K + WM];
       const vx0 = 0.75 * uL + 0.25 * uR, vx1 = 0.25 * uL + 0.75 * uR;
       const vz0 = 0.75 * wU + 0.25 * wD, vz1 = 0.25 * wU + 0.75 * wD;
@@ -633,7 +633,7 @@ function sandWork(W: World, c: number, K: number, hn: number, hK: number, sp2: n
     if (net > 2e-5 || net < -2e-5) {
       W.markDirtyCell(c);
       const i = c & (N - 1), j = c >> 8;
-      if (i > 0 && i < N - 1 && j > 0 && j < N - 1) {
+      if (i > 0 && i < N - 1 && j > 0 && j < NZ - 1) {
         const d1 = ng - g[c - 1], d2 = ng - g[c + 1], d3 = ng - g[c - N], d4 = ng - g[c + N];
         if (d1 > STEEP_STEP || d2 > STEEP_STEP || d3 > STEEP_STEP || d4 > STEEP_STEP ||
           -d1 > STEEP_STEP || -d2 > STEEP_STEP || -d3 > STEEP_STEP || -d4 > STEEP_STEP) W.activate(c);
@@ -646,7 +646,7 @@ function sandWork(W: World, c: number, K: number, hn: number, hK: number, sp2: n
   // Water at the foot of a steep face wears it: standing water soaks it, flowing water scours it.
   if (hn > 0.004) {
     const i = c & (N - 1), j = c >> 8;
-    if (i > 0 && i < N - 1 && j > 0 && j < N - 1) {
+    if (i > 0 && i < N - 1 && j > 0 && j < NZ - 1) {
       const gg = g[c];
       const lim = gg + FACE_MIN;
       if (g[c - 1] > lim || g[c + 1] > lim || g[c - N] > lim || g[c + N] > lim) {
@@ -697,7 +697,7 @@ function undercutNb(W: World, nb: number, gc: number, hn: number, dmg: number, u
 /** Find the wet water cells from scratch (after something outside the solver changed the water). */
 export function rebuildRanges(W: World): void {
   const hv = W.hv;
-  for (let J = 0; J < WM; J++) {
+  for (let J = 0; J < WMZ; J++) {
     let lo = WM, hi = -1;
     const row = J * WM;
     for (let I = 0; I < WM; I++) if (hv[row + I] > 0) { if (I < lo) lo = I; hi = I; }
@@ -716,11 +716,11 @@ export function rebuildRanges(W: World): void {
 export function nextRanges(W: World): void {
   const wetLo = W.wetLo, wetHi = W.wetHi;
   const u = W.u, u2 = W.u2, w = W.w, w2 = W.w2, du = W.du, dw = W.dw;
-  for (let J = 0; J < WM; J++) {
+  for (let J = 0; J < WMZ; J++) {
     let lo = wetLo[J], hi = wetHi[J];
     if (J > 0) { if (wetLo[J - 1] < lo) lo = wetLo[J - 1]; if (wetHi[J - 1] > hi) hi = wetHi[J - 1]; }
-    if (J < WM - 1) { if (wetLo[J + 1] < lo) lo = wetLo[J + 1]; if (wetHi[J + 1] > hi) hi = wetHi[J + 1]; }
-    if (J >= WM - 1) { lo = 0; hi = WM - 1; }
+    if (J < WMZ - 1) { if (wetLo[J + 1] < lo) lo = wetLo[J + 1]; if (wetHi[J + 1] > hi) hi = wetHi[J + 1]; }
+    if (J >= WMZ - 1) { lo = 0; hi = WM - 1; }
     if (hi >= lo) { lo = lo - 2 < 0 ? 0 : lo - 2; hi = hi + 2 > WM - 1 ? WM - 1 : hi + 2; } else { lo = WM; hi = -1; }
     const oLo = W.rowLo[J], oHi = W.rowHi[J];
     if (oLo <= oHi) {
@@ -749,7 +749,7 @@ export function freezeWater(W: World): void {
 /** Count the heavy things' sand cells under each water cell (after the solid mask changed). */
 export function rebuildWaterSolid(W: World): void {
   const s = W.solid, cs = W.csolid;
-  for (let J = 0; J < WM; J++) {
+  for (let J = 0; J < WMZ; J++) {
     for (let I = 0; I < WM; I++) {
       const k = 2 * J * N + 2 * I;
       cs[J * WM + I] = s[k] + s[k + 1] + s[k + N] + s[k + N + 1];

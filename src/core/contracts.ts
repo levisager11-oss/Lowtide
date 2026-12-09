@@ -12,7 +12,11 @@ import type { Lang } from "./i18n";
 // Simulation (src/sim): sand, water, the sea, and the things lying on the beach. No DOM, no three.
 // =============================================================================================
 
-/** Live views of the simulation's grids (length N*N, row-major, never reallocated). Read-only for everyone but the sim. */
+/**
+ * Live views of the simulation's grids (length CELLS = N columns × NZ rows, row-major: index j * N + i,
+ * never reallocated). Rows 0..N-1 are the beach part, rows N..NZ-1 reach out under the sea.
+ * Read-only for everyone but the sim.
+ */
 export interface SimFields {
   /** The untouched beach surface this plot started from (m). */
   base: Float32Array;

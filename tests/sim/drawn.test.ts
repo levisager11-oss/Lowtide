@@ -3,7 +3,7 @@
 import { describe, expect, test } from "vitest";
 import { createSim } from "../../src/sim";
 import { createBus } from "../../src/core/bus";
-import { N } from "../../src/core/constants";
+import { CELLS, N, NZ } from "../../src/core/constants";
 import { DRAWN_REACH, drawnHeights } from "../../src/render/display";
 
 function press(mold: "bucket" | "keep" | "wallblock" | "stairs", scale: number) {
@@ -14,7 +14,7 @@ function press(mold: "bucket" | "keep" | "wallblock" | "stairs", scale: number) 
   expect(r.ok).toBe(true);
   const g = sim.fields.ground as Float32Array;
   const drawn = Float32Array.from(g);
-  drawnHeights(g, sim.fields.pack as Float32Array, drawn, 0, 0, N - 1, N - 1);
+  drawnHeights(g, sim.fields.pack as Float32Array, drawn, 0, 0, N - 1, NZ - 1);
   return { sim, base, g, drawn };
 }
 
@@ -36,8 +36,8 @@ describe("drawn heights", () => {
     for (const [mold, scale] of [["bucket", 1], ["keep", 1.4], ["wallblock", 1.6], ["stairs", 1.4]] as const) {
       const { base, g, drawn } = press(mold, scale);
       let top = 0;
-      for (let k = 0; k < N * N; k++) if (g[k] > top) top = g[k];
-      for (let k = 0; k < N * N; k++) {
+      for (let k = 0; k < CELLS; k++) if (g[k] > top) top = g[k];
+      for (let k = 0; k < CELLS; k++) {
         expect(drawn[k]).toBeGreaterThanOrEqual(g[k]);
         expect(drawn[k]).toBeLessThanOrEqual(top + 1e-6);
         if (g[k] <= base[k] + 1e-4) expect(drawn[k]).toBe(g[k]);
@@ -50,6 +50,6 @@ describe("drawn heights", () => {
     const part = Float32Array.from(g);
     const c = N / 2, j = Math.round(-2.6 / 0.04) + c;
     drawnHeights(g, sim.fields.pack as Float32Array, part, c - 30 - DRAWN_REACH, j - 30 - DRAWN_REACH, c + 30 + DRAWN_REACH, j + 30 + DRAWN_REACH);
-    for (let k = 0; k < N * N; k++) expect(part[k]).toBe(drawn[k]);
+    for (let k = 0; k < CELLS; k++) expect(part[k]).toBe(drawn[k]);
   });
 });

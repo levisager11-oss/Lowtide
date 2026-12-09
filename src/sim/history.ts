@@ -4,12 +4,14 @@
 // While a stroke is open, every change to the sand is recorded (brushes, stamps, and whatever the
 // water does in the meantime). After endStroke, sliding sand caused by the stroke is still
 // recorded until it has settled, so undo puts back exactly what the stroke started.
-import { N } from "../core/constants";
+import { N, NZ } from "../core/constants";
 import type { World } from "./world";
 import { cloneThing, type SimThing } from "./things";
 
 const TILE = 16;
+/** Tiles per row of tiles (across the plot), and rows of tiles (from land to sea). */
 const TILES = N / TILE;
+const TILE_ROWS = NZ / TILE;
 const TILE_CELLS = TILE * TILE;
 /** Undo steps kept. */
 const MAX_STEPS = 20;
@@ -36,7 +38,7 @@ export class History {
   private pos = 0;
   private open: Step | null = null;
   /** Which tiles the open step has copied (by tile number). */
-  private readonly saved = new Uint8Array(TILES * TILES);
+  private readonly saved = new Uint8Array(TILES * TILE_ROWS);
 
   constructor(W: World) {
     this.W = W;
@@ -82,7 +84,7 @@ export class History {
   /** Remember every tile of a cell rectangle. */
   touchRect(i0: number, j0: number, i1: number, j1: number): void {
     if (this.rec < 2) return;
-    i0 = Math.max(0, i0); j0 = Math.max(0, j0); i1 = Math.min(N - 1, i1); j1 = Math.min(N - 1, j1);
+    i0 = Math.max(0, i0); j0 = Math.max(0, j0); i1 = Math.min(N - 1, i1); j1 = Math.min(NZ - 1, j1);
     for (let tj = j0 >> 4; tj <= j1 >> 4; tj++) {
       for (let ti = i0 >> 4; ti <= i1 >> 4; ti++) {
         const t = tj * TILES + ti;
