@@ -25,6 +25,14 @@ const LUMP_BREAK = 0.8;
 const LUMP_BREAK_DEPTH = 0.04;
 /** A face soaked from below (no water at its foot) keeps this share of its height when it gives way. */
 const DRY_FALL_KEEP = 0.4;
+/** Loose sand dries out to this moisture; packed sand from PACK_FLOOR_START on keeps from this up to PACK_MOIST_FLOOR. */
+export const MOIST_FLOOR_LOOSE = 0.02;
+export const MOIST_FLOOR_PACK_START = 0.12;
+
+/** The moisture sand of a packing dries down to in the sun (packed sand holds its water). */
+export function moistFloor(p: number): number {
+  return p > PACK_FLOOR_START ? MOIST_FLOOR_PACK_START + (PACK_MOIST_FLOOR - MOIST_FLOOR_PACK_START) * (p - PACK_FLOOR_START) / (1 - PACK_FLOOR_START) : MOIST_FLOOR_LOOSE;
+}
 
 /** One round of sliding for every cell on the list. */
 export function slumpStep(W: World): void {
@@ -143,8 +151,7 @@ export function soilPass(W: World): void {
         if (m < target) {
           m += (target - m) * Math.min(1, dt * WICK_RATE);
         } else {
-          const p = pack[k];
-          const floor = Math.max(target, p > PACK_FLOOR_START ? 0.12 + (PACK_MOIST_FLOOR - 0.12) * (p - PACK_FLOOR_START) / (1 - PACK_FLOOR_START) : 0.02);
+          const floor = Math.max(target, moistFloor(pack[k]));
           if (m > DRAIN_TO && m > floor) m = Math.max(floor, DRAIN_TO, m - DRAIN_MOIST_RATE * dt);
           else if (m > floor) m = Math.max(floor, m - dryRate);
         }

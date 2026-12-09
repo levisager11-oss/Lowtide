@@ -23,6 +23,8 @@ interface MoldDef {
 }
 
 const TAU = Math.PI * 2;
+/** Moisture of freshly molded sand (wetter than the 0.58 packed sand dries to). */
+const MOLD_MOIST = 0.72;
 
 /** 0..1 position within the current one of n equal parts of the circle (part 0 centred on angle a0). */
 function ringPhase(a: number, n: number, a0 = 0): number {
@@ -539,8 +541,10 @@ export function stampImpl(W: World, op: StampOp): StampResult {
       actual += stored - g;
       W.ground[k] = stored;
       if (stored > g + 1e-4) {
-        // Molded sand: damp and packed hard.
-        W.moist[k] = clamp(Math.max(W.moist[k], 0.6), 0, 0.8);
+        // Molded sand: wet from the bucket and packed hard. Its surface then dries in the sun to
+        // the floor packed sand keeps (about a minute), which shows as a tower turning paler.
+        // (Moisture from 0.4 to 0.75 gives packed sand the same angle: drying changes nothing else.)
+        W.moist[k] = clamp(Math.max(W.moist[k], MOLD_MOIST), 0, 0.8);
         W.pack[k] = 1;
       } else if (def.dent) {
         W.pack[k] = Math.max(W.pack[k], 0.8);

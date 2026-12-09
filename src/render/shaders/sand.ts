@@ -9,6 +9,10 @@
 // pebbles and shell crumbs on untouched sand. Under water: the sea's colour by depth and a bright
 // caustic net.
 import { FOG, GLOBALS, LIGHTS, NOISE, PLOT, SEA, SKY } from "./common";
+import { PACK_FLOOR_START, PACK_MOIST_FLOOR } from "../../sim/params";
+import { MOIST_FLOOR_LOOSE, MOIST_FLOOR_PACK_START } from "../../sim/sand";
+
+const glf = (x: number) => x.toFixed(4);
 
 /** Visibility of the sun over the plot's ground: march towards the sun and keep the highest horizon. */
 export const SUN_MARCH = /* glsl */ `
@@ -91,6 +95,11 @@ uniform vec4 uCursor;         // x, z, radius, strength
 uniform vec3 uCursorColor;
 uniform vec3 uHutMin;         // the lifeguard hut's cabin, for its shadow on the beach
 uniform vec3 uHutMax;
+// The moisture sand dries down to by its packing (sim/sand.ts moistFloor).
+const float PACK_FLOOR_START = ${glf(PACK_FLOOR_START)};
+const float PACK_MOIST_FLOOR = ${glf(PACK_MOIST_FLOOR)};
+const float MOIST_FLOOR_LOOSE = ${glf(MOIST_FLOOR_LOOSE)};
+const float MOIST_FLOOR_PACK_START = ${glf(MOIST_FLOOR_PACK_START)};
 
 // Shadows of things (flags, rocks, the crab, palms, the hut) from a depth map looking down the
 // sun: bilinear percentage-closer taps on a small disc, soft and clean.
@@ -316,7 +325,14 @@ vec3 shadeSand(Sand s) {
 
   // (A little noise on the thresholds: wet patches get organic edges, never the grid's cells.)
   float mj = (vnoise2(pos.xz * (11.0 / TOY)) - 0.5) * 0.12;
-  float wet = smoothstep(0.25, 0.85, s.moist + mj) * mix(1.0, 0.7, s.pack);
+  // Packed sand holds its water inside (the simulation keeps it at a floor), but its surface dries
+  // in the sun: built sand reads damp and dark while it is fresh (just molded or patted), and
+  // turns paler as it dries towards that floor. Loose sand simply by its moisture.
+  float pk = smoothstep(0.2, 0.6, s.pack);
+  float mFloor = s.pack > PACK_FLOOR_START ? MOIST_FLOOR_PACK_START + (PACK_MOIST_FLOOR - MOIST_FLOOR_PACK_START) * (s.pack - PACK_FLOOR_START) / (1.0 - PACK_FLOOR_START) : MOIST_FLOOR_LOOSE;
+  float fresh = smoothstep(mFloor + 0.012, mFloor + 0.12, s.moist + mj * 0.25);
+  // (Loose sand reads damp from about 0.1 on: sand the simulation lets stand steep looks it.)
+  float wet = mix(smoothstep(0.06, 0.75, s.moist + mj), 0.32 + 0.66 * fresh, pk);
   float soak = smoothstep(0.82, 0.98, s.moist + mj * 0.7);
   float film = smoothstep(0.0003, 0.004, s.depth);
   float made = max(s.pack, smoothstep(0.01, 0.06, abs(s.built)) * 0.6);   // built, molded or dug
@@ -339,11 +355,26 @@ vec3 shadeSand(Sand s) {
   vec3 dry = mix(uSandDry, uSandPacked, made);
   vec3 albedo = mix(dry, uSandDamp * mix(1.0, 0.94, made), wet);
   albedo = mix(albedo, uSandWet, soak);
+  // (Fresh packed sand is full of water to its surface: a shade deeper than damp loose sand.)
+  albedo *= 1.0 - 0.1 * fresh * pk * (1.0 - soak);
   albedo *= 1.0 + grain;
-  // Dark mineral specks up close; at a distance they average into the colour.
+  // Loose grains up close: dark mineral specks and a few pale ones, little round dots of mixed
+  // sizes (a ball in a 3D cell, cut by the surface: round on any face). Edges smoothed by the
+  // pixel's size; at a distance they average into the colour.
   float fs = 1.0 - smoothstep(0.0015 * TOY, 0.006 * TOY, fw);
-  float speck = step(0.972, hash13(floor(tp * (420.0 / TOY)))) * fs;
-  albedo = mix(albedo, uSandSpeck * mix(1.0, 0.6, wet), speck * 0.4);
+  if (fs > 0.0) {
+    const float GS = 420.0 / TOY;
+    vec3 gq = tp * GS;
+    vec3 gh = hash33(floor(gq));
+    if (gh.x < 0.05) {
+      float gd = length(fract(gq) - 0.3 - 0.4 * gh.zyx);
+      float gr = 0.24 + 0.18 * gh.y;
+      float ga = 0.35 * fw * GS + 0.03;
+      float gc = (1.0 - smoothstep(gr - ga, gr + ga, gd)) * fs;
+      vec3 gcol = gh.x < 0.032 ? uSandSpeck * mix(1.0, 0.6, wet) : albedo * 1.22 + 0.04;
+      albedo = mix(albedo, gcol, gc * (gh.x < 0.032 ? 0.7 : 0.55));
+    }
+  }
 
   // Thin layers on steep packed faces, like a cut through a mold (3D noise: no stretching).
   float steep = 1.0 - smoothstep(0.45, 0.85, s.Ns.y);
@@ -636,6 +667,7 @@ void main() {
   // instead: sun where either its foot or the top beside it is lit (a face turned from the sun is
   // dark by N.L anyway), occlusion from its foot, opening up towards the top.
   float faceK = smoothstep(1.5, 4.0, length(sm.gb));
+  float faceWet = 0.0;
   if (faceK > 0.0) {
     vec2 nh = -normalize(sm.gb);   // outward, downhill
     vec2 xf = vWorld.xz + nh * 0.8 * PLOT_CELL, xt = vWorld.xz - nh * 0.8 * PLOT_CELL;
@@ -645,10 +677,13 @@ void main() {
     float fr = clamp((vWorld.y - hF) / max(hT - hF, 1e-3), 0.0, 1.0);
     vec4 shFace = vec4(max(shF.r, shT.r), mix(shF.g, 1.0, 0.6 * fr), shF.b, shF.a);
     sh = mix(sh, shFace, faceK);
+    // Water drains down through built sand: a face stays damper near its foot and dries first at
+    // its top (seen while it is fresh, and as a faint darker foot afterwards).
+    faceWet = faceK * (0.05 * (1.0 - smoothstep(0.0, 0.3, vWorld.y - hF)) - 0.03 * fr);
   }
   vec4 w = plotSample(uWater, vWorld.xz);
   Sand s;
-  s.pos = vWorld; s.Ns = Ns; s.moist = sf.b; s.pack = sf.a;
+  s.pos = vWorld; s.Ns = Ns; s.moist = sf.b + faceWet * smoothstep(0.3, 0.7, sf.a); s.pack = sf.a;
   s.sunVis = sh.r * propShadow(vWorld);
   s.ao = sh.g; s.disturbed = sh.b; s.built = sm.a;
   // Depth from the level of the wet cells over the smoothed ground: shorelines follow the sand's
