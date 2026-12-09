@@ -96,7 +96,7 @@ function readGrid(r: Reader, q: Int32Array, lo: number, hi: number): void {
   }
 }
 
-function encode(W: World, shift: number, levels: number): Uint8Array {
+function encode(W: World, shift: number, levels: number, effort: 6 | 9 = 9): Uint8Array {
   const w = new Writer();
   w.uint(BEACHES.indexOf(W.beach));
   w.uint(shift);
@@ -129,7 +129,7 @@ function encode(W: World, shift: number, levels: number): Uint8Array {
     w.int(mm(t.plantY)); w.int(mm(t.footA)); w.int(mm(t.footB));
   }
   const raw = w.bytes();
-  const packed = zlibSync(raw, { level: 9 });
+  const packed = zlibSync(raw, { level: effort });
   const out = new Uint8Array(packed.length + 8);
   out.set(MAGIC, 0);
   out[3] = VERSION;
@@ -141,8 +141,11 @@ function encode(W: World, shift: number, levels: number): Uint8Array {
 }
 
 export function saveWorld(W: World): Uint8Array {
-  // Too big: store it coarser rather than refuse.
-  let bytes = encode(W, PRECISION[0][0], PRECISION[0][1]);
+  // Packed quickly first (saving happens while someone is playing; the hardest packing takes about
+  // twice as long for a few percent); only a castle that is too big gets the hardest packing.
+  let bytes = encode(W, PRECISION[0][0], PRECISION[0][1], 6);
+  if (bytes.length > SIZE_LIMIT) bytes = encode(W, PRECISION[0][0], PRECISION[0][1]);
+  // Still too big: store it coarser rather than refuse.
   for (let p = 1; bytes.length > SIZE_LIMIT && p < PRECISION.length; p++) bytes = encode(W, PRECISION[p][0], PRECISION[p][1]);
   return bytes;
 }
