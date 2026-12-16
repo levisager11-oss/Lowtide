@@ -1,4 +1,5 @@
 // Lowtide: puts the modules together and runs the frame loop.
+import { recording } from "./seed";
 import { createBus } from "./core/bus";
 import { createSim } from "./sim";
 import { createRenderer } from "./render";
@@ -41,7 +42,7 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 // Recording mode for promo videos (?record=1, see record.ts) draws the frames itself; players never load it.
-if (new URLSearchParams(location.search).get("record") === "1") void import("./record").then((m) => m.film({ bus, sim, renderer, canvas }));
+if (recording) void import("./record").then((m) => m.film({ bus, sim, renderer, canvas }));
 else requestAnimationFrame(frame);
 
 // For tests and tinkering in the console.

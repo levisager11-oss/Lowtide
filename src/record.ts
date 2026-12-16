@@ -11,6 +11,7 @@ import type { Quality, Renderer, Sim } from "./core/contracts";
 import { createBuilder, type Builder } from "./game/builder";
 import { pickById } from "./game/picks";
 import type { CameraRig } from "./render/input";
+import { mulberry32, recordSeed as seed } from "./seed";
 
 interface SceneInfo { id: number; name: string; about: string }
 interface Moment { t: number; kind: string; text: string }
@@ -27,16 +28,6 @@ export interface Started { bus: Bus; sim: Sim; renderer: Renderer; canvas: HTMLC
 
 const DEG = Math.PI / 180;
 const smooth = (v: number) => { const t = clamp(v, 0, 1); return t * t * (3 - 2 * t); };
-
-/** A small seeded random number generator, so a seed always gives the same video. */
-function mulberry32(a: number) {
-  return () => {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** One step of a build: what it does, where, and how long it takes (s, before the build is fitted into its time). */
 interface Step { x: number; z: number; cost: number; run(): void }
@@ -87,11 +78,9 @@ function planner(sim: Sim, bus: Bus, say: (kind: string, text: string) => void):
   return { builder, steps };
 }
 
-/** Films the scene named in the address. Everything random from here on comes from the seed. */
+/** Films the scene named in the address. Everything random comes from the seed (seed.ts). */
 export function film({ bus, sim, renderer, canvas }: Started): void {
   const q = new URLSearchParams(location.search);
-  const seed = Math.floor(Number(q.get("seed") ?? 1)) || 1;
-  Math.random = mulberry32(seed * 7919 + 13);
   const rnd = mulberry32(seed * 104729 + 7);
   const one = <T>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)];
   const scene = SCENES[clamp(Number(q.get("scene") ?? 0) || 0, 0, SCENES.length - 1)];
@@ -168,15 +157,15 @@ export function film({ bus, sim, renderer, canvas }: Started): void {
     const [id, b, tod, mid] = one([["classic_keep", "dunes", 0.72, -1.7], ["harbour_town", "dunes", 0.6, -1.1], ["spire_garden", "lagoon", 0.4, -1.7]] as const);
     beach(b, tod);
     sim.setSea({ level: LOW_TIDE, rate: 1, swell: 0.2, period: 8 });
-    const build = plan(id, 52), y0 = side * (0.95 + rnd() * 0.25);
-    const roll = waves(storm(62, 96, 4.2, 0.65, 1.4));
+    const build = plan(id, 40), y0 = side * (0.95 + rnd() * 0.25);
+    const roll = waves(storm(47, 96, 4.2, 0.7, 1.4));
     let bell = false;
     script = (t, dt) => {
       build.step(dt);
-      if (build.done && !bell && t > 55) { bell = true; bus.emit("game:bell", {}); say("tide", "the tide starts to come in"); sim.setSea({ level: 0.82, rate: 0.034, swell: 0.5, period: 5 }); }
+      if (build.done && !bell && t > 41) { bell = true; bus.emit("game:bell", {}); say("tide", "the tide starts to come in"); sim.setSea({ level: 0.82, rate: 0.045, swell: 0.5, period: 5 }); }
       roll(t);
-      cam.yaw = y0 - side * smooth(t / 96) * 0.75; cam.pitch = 28 - 10 * smooth(t / 60);
-      cam.dist = 10.4 - 1.1 * smooth(t / 30) + 0.7 * smooth((t - 60) / 14); cam.z = mid;
+      cam.yaw = y0 - side * smooth(t / 96) * 0.75; cam.pitch = 28 - 10 * smooth(t / 46);
+      cam.dist = 10.4 - 1.1 * smooth(t / 30) + 0.7 * smooth((t - 46) / 14); cam.z = mid;
     };
   } else if (scene.id === 1) {
     beach("dunes", 0.8 + rnd() * 0.12);
