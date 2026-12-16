@@ -40,7 +40,9 @@ function frame(now: number) {
   ui.update(dt);
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+// Recording mode for promo videos (?record=1, see record.ts) draws the frames itself; players never load it.
+if (new URLSearchParams(location.search).get("record") === "1") void import("./record").then((m) => m.film({ bus, sim, renderer, canvas }));
+else requestAnimationFrame(frame);
 
 // For tests and tinkering in the console.
 (window as unknown as Record<string, unknown>).lowtide = { bus, sim, renderer, game, audio };
