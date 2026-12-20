@@ -343,14 +343,14 @@ const MOLDS: Record<MoldId, MoldDef> = {
     },
   },
 
-  // A clay brick (Desert Delta): a small sharp block 0.32 m long, 0.16 m wide and 0.12 m high,
+  // A clay brick (Desert Delta): a small sharp block 0.32 m long, 0.16 m wide and 0.14 m high,
   // to lay walls course by course.
   brick: {
     size: 0.34, dent: false, snap: true,
     h(u, v) {
       if (Math.abs(u) >= 0.16 || Math.abs(v) >= 0.08) return 0;
       // A shallow frog (the maker's dip) on top.
-      return Math.abs(u) < 0.08 && Math.abs(v) < 0.03 ? 0.1 : 0.12;
+      return Math.abs(u) < 0.08 && Math.abs(v) < 0.03 ? 0.12 : 0.14;
     },
   },
 

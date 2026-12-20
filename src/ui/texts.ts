@@ -207,6 +207,7 @@ const T: Record<string, [string, string]> = {
   "ui.shop.short": ["{n} more shells", "noch {n} Muscheln"],
   "ui.shop.milestone": ["Logbook: {name}", "Logbuch: {name}"],
   "ui.shop.gift": ["Comes with the logbook", "Gibt es im Logbuch"],
+  "ui.shop.after": ["Once you own {name}", "Sobald du {name} hast"],
   "ui.shop.fly": ["Fly it", "Hissen"],
   "ui.shop.flying": ["Flying", "Weht"],
   "ui.shop.wear": ["Wear it", "Anziehen"],
