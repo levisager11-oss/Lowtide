@@ -4,7 +4,7 @@
 import { BOTTLES, THINGS, treasuresOf, type BeachId, type Rarity, type ThingDef, type ThingKind } from "../core/catalog";
 import { HALF, LOW_TIDE, N, clamp } from "../core/constants";
 import type { Ctx } from "./ctx";
-import { BOTTLE_CHANCE, BOTTLE_SHELLS, BURY_DEPTH, CRAB_DIG_EVERY, RARITY_WEIGHT, TREASURE_SHELLS } from "./tables";
+import { BOTTLE_CHANCE, BOTTLE_SHELLS, BURY_DEPTH, CRAB_DIG_EVERY, RARITY_WEIGHT, SIFT_SECONDS, TREASURE_SHELLS } from "./tables";
 
 export interface Treasures {
   /** Bury this many finds (treasures, now and then a bottle) for this round. */
@@ -14,6 +14,8 @@ export interface Treasures {
   collectible(id: number): boolean;
   collect(id: number): void;
   update(dt: number): void;
+  /** The sieve worked this spot for dt seconds: finds buried under it come up once sifted long enough. */
+  sift(x: number, z: number, radius: number, dt: number): void;
   /** Forget every find (a new beach). */
   clear(): void;
 }
@@ -38,6 +40,8 @@ export function createTreasures(ctx: Ctx): Treasures {
   const { sim, bus, state } = ctx;
   const P = () => ctx.parts;
   let digIn = CRAB_DIG_EVERY[0];
+  /** Seconds the sieve has worked over each buried find. */
+  const sifted = new Map<number, number>();
 
   const minDistOk = (x: number, z: number, d: number) =>
     sim.things.every((t) => t.state === "gone" || Math.hypot(t.x - x, t.z - z) > d);
@@ -116,7 +120,6 @@ export function createTreasures(ctx: Ctx): Treasures {
         first = !prof.bottles.includes(variant);
         if (first) { prof.bottles.push(variant); prof.bottles.sort((a, b) => a - b); }
         shells = BOTTLE_SHELLS[first ? 0 : 1];
-        P().progress.event("bottle_found");
       } else {
         const had = prof.treasures[kind] ?? 0;
         first = had === 0;
@@ -143,9 +146,19 @@ export function createTreasures(ctx: Ctx): Treasures {
       const t = buried[Math.floor(ctx.random() * buried.length) % buried.length]!;
       const a = ctx.random() * Math.PI * 2, d = 0.15 + ctx.random() * 0.2;
       bus.emit("game:crab", { mood: "dig", x: t.x + Math.cos(a) * d, z: t.z + Math.sin(a) * d });
-      P().crab.tip("crab.tip.dig");
+      if (!P().crab.tip("crab.tip.dig") && state.tools.includes("sieve")) P().crab.tip("crab.tip.sieve");
     },
-    clear() { /* the book forgets with the beach */ },
+    sift(x, z, radius, dt) {
+      for (const id of P().book.ids("wild")) {
+        const t = sim.thing(id);
+        if (!t || t.state !== "buried") continue;
+        if (Math.hypot(t.x - x, t.z - z) > radius + 0.08) continue;
+        const s = (sifted.get(id) ?? 0) + dt;
+        sifted.set(id, s);
+        if (s >= SIFT_SECONDS) { sifted.delete(id); sim.unbury(id); }
+      }
+    },
+    clear() { sifted.clear(); },
   };
 
   bus.on("sim:thing", (e) => {

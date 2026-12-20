@@ -13,6 +13,7 @@ import type { Treasures } from "./treasures";
 import type { Crab } from "./crab";
 import type { FreeBuild } from "./free";
 import type { Gallery } from "./gallery";
+import type { First } from "./first";
 
 /** The parts of the game, so they can call each other. */
 export interface Parts {
@@ -24,6 +25,7 @@ export interface Parts {
   crab: Crab;
   free: FreeBuild;
   gallery: Gallery;
+  first: First;
 }
 
 export interface Ctx {

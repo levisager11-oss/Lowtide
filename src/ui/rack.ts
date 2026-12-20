@@ -20,6 +20,7 @@ const SHELF_OF: Partial<Record<ThingKind, Shelf>> = {
   marram: "garden", thrift: "garden", daisies: "garden", sea_lavender: "garden", poppies: "garden", shrub: "garden", little_pine: "garden",
   kelp: "sea", coral_fan: "sea", coral_dome: "sea", seaweed: "sea", shell_small: "sea", pebbles: "sea", driftwood: "sea", plank: "sea",
   rock: "sea", paper_boat: "sea", beach_ball: "sea",
+  clay_pot: "castle", reeds: "garden", cactus: "garden", coral_bits: "sea", urchin: "sea",
 };
 const shelfOf = (k: ThingKind): Shelf => SHELF_OF[k] ?? "finds";
 const ORDER = Object.keys(SHELF_OF) as ThingKind[];
@@ -262,7 +263,7 @@ export function createRack(ctx: Ctx) {
       const key = s.tools.join() + "|" + s.mode;
       if (key !== toolsKey) { toolsKey = key; buildPegs(s); lastTool = null; }
       // The crab's guide names a tool: its peg swings and glows until it is in hand.
-      const want = s.note ? GUIDE_TOOL[s.note.key] ?? null : null;
+      const want = s.guide ? s.guide.tool : s.note ? GUIDE_TOOL[s.note.key] ?? null : null;
       for (const [tool, b] of pegs) toggle(b, "is-hint", tool === want && s.tool !== tool);
       if (s.tool !== lastTool) {
         for (const [tool, b] of pegs) { const on = tool === s.tool; b.setAttribute("aria-pressed", String(on)); toggle(b, "is-active", on); }

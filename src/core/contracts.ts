@@ -254,6 +254,8 @@ export interface Sim {
 
   addThing(spec: ThingSpec): number;
   removeThing(id: number): void;
+  /** Bring a buried thing up to just under the surface, where it shows at the next step (the sieve). */
+  unbury(id: number): void;
   moveThing(id: number, x: number, z: number, rot?: number): void;
   thing(id: number): Thing | undefined;
 
@@ -628,6 +630,18 @@ export type GalleryState = "ready" | "login" | "off";
 /** Why sharing failed; the interface shows "gallery.error.<code>". */
 export type GalleryError = "login" | "off" | "too_big" | "limit" | "name" | "busy" | "error";
 
+/** The guided first castle (see src/game/first.ts): its steps, and where on the beach the current one is done. */
+export interface GuideState {
+  /** Index of the current step (steps.length once all are done). */
+  step: number;
+  /** Text key ("first.<step>") per step. */
+  steps: { key: string; done: boolean; progress: number }[];
+  /** Where to do it: a circle on the sand (y: the sand's height there), or a ring between r0 and r. */
+  target: { x: number; y: number; z: number; r: number; r0?: number } | null;
+  /** The tool it asks for (its peg is hinted), or null. */
+  tool: ToolId | null;
+}
+
 export interface GameState {
   screen: "title" | "play";
   mode: Mode | null;
@@ -668,11 +682,15 @@ export interface GameState {
   gallery: GalleryState;
   /** What the crab wants to say (text key), or null. */
   note: { key: string; vars?: Record<string, string | number> } | null;
+  /** The guided first castle while it runs, or null. */
+  guide: GuideState | null;
   profile: Profile;
 }
 
 export interface Actions {
   toTitle(): void;
+  /** The guided first castle: one tap from the title onto the dunes, step by step to the first tide. */
+  startFirst(): void;
   startTide(beach: BeachId): void;
   startDaily(): void;
   startChallenge(id: string): void;

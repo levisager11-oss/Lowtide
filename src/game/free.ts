@@ -85,6 +85,7 @@ export function createFree(ctx: Ctx): FreeBuild {
     bus.emit("game:phase", { phase: "idle", tide: 0 });
     bus.emit("game:screen", { screen: "play", mode: "free", beach: state.beach });
     P().progress.event("free_build");
+    if (state.beach === "coral" || state.beach === "delta") P().crab.tip("crab.tip.beach." + state.beach);
     ctx.store.changed();
   }
 

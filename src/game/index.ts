@@ -12,8 +12,9 @@ import { createCrab } from "./crab";
 import { vibrate, type Ctx, type Parts } from "./ctx";
 import { createFree } from "./free";
 import { createGallery } from "./gallery";
+import { createFirst } from "./first";
 import { pickById } from "./picks";
-import { createProgress, itemDef } from "./progress";
+import { createProgress, itemDef, MILESTONES } from "./progress";
 import { createRound } from "./round";
 import { createSaver, loadProfile } from "./save";
 import { createState, createStore, defaultProfile } from "./state";
@@ -49,6 +50,7 @@ export function createGame(deps: { sim: Sim; bus: Bus; renderer: GameRenderer })
   parts.round = createRound(ctx);
   parts.free = createFree(ctx);
   parts.gallery = createGallery(ctx);
+  parts.first = createFirst(ctx);
   const { progress, book, tools, crab, treasures, round, free, gallery } = parts;
 
   // The sim's history is cleared at every new phase and screen: the bucket's goes with it.
@@ -81,6 +83,7 @@ export function createGame(deps: { sim: Sim; bus: Bus; renderer: GameRenderer })
     round.leave();
     tools.cancel();
     crab.stopGuide();
+    parts.first.stop();
     state.screen = "title";
     state.mode = null;
     state.phase = "idle";
@@ -122,6 +125,7 @@ export function createGame(deps: { sim: Sim; bus: Bus; renderer: GameRenderer })
   const act: Actions = {
     toTitle,
     startTide: (beach) => round.startTide(beach),
+    startFirst: () => round.startFirst(),
     startDaily: () => round.startDaily(),
     startChallenge: (id) => {
       const i = CHALLENGES.findIndex((c) => c.id === id);
@@ -249,6 +253,11 @@ export function createGame(deps: { sim: Sim; bus: Bus; renderer: GameRenderer })
   applySettings(state.profile.settings);
   // Achievements earned outside Toki (or before an older Toki knew them): telling it again is free.
   for (const id of state.profile.milestonesDone) toki.achievement(id);
+  // Gifts added to a milestone after a player earned it (the sieve, 2.0) are theirs too.
+  for (const m of MILESTONES) {
+    if (!state.profile.milestonesDone.includes(m.id)) continue;
+    for (const g of m.gives) if (!state.profile.owned.includes(g)) state.profile.owned.push(g);
+  }
   progress.check();
   titleBackdrop();
   gallery.init();
@@ -264,6 +273,7 @@ export function createGame(deps: { sim: Sim; bus: Bus; renderer: GameRenderer })
         tools.update(step);
         round.update(step);
         treasures.update(step);
+        parts.first.update(step);
         free.update(step);
         sim.step(step);
       }

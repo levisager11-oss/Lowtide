@@ -179,6 +179,8 @@ export function createTools(ctx: Ctx): Tools {
     const i = Math.floor((ptr.x + HALF) / CELL), j = Math.floor((ptr.z + HALF) / CELL);
     const cellMoist = i >= 0 && j >= 0 && i < N && j < NZ ? sim.fields.moist[j * N + i] ?? b.moist : b.moist;
     emit(amount, kind === "scoop" || kind === "carve" ? (taken > 0 ? res.takenMoist : cellMoist) : GIVES.includes(kind) ? b.moist : cellMoist);
+    if (kind === "sieve") P().treasures.sift(ptr.x, ptr.z, r, dt);
+    P().first.brush(kind, taken, placed, dt);
     // Patting moves no sand: the crab counts the seconds of it instead.
     P().crab.did(kind, kind === "pat" ? dt : ptr.moved);
     // Patting is felt in the hand: a small knock a few times a second while it packs sand.
@@ -210,6 +212,7 @@ export function createTools(ctx: Ctx): Tools {
       P().progress.check();
     }
     P().crab.did("mold");
+    if (mold !== "door" && mold !== "window") P().first.stamped(x, z, info.radius);
     justDone = { x, z, r: info.radius, tool: "mold", anchored: false };
     refreshCursor();
   }
@@ -234,6 +237,7 @@ export function createTools(ctx: Ctx): Tools {
       P().progress.add("flags");
       P().progress.check();
       P().crab.did("flag");
+      P().first.flagPlanted(x, z);
     }
     justDone = { x, z, r: def.radius, tool: "place", anchored: false };
     refreshCursor();

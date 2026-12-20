@@ -139,6 +139,10 @@ export function createSim(bus: Bus): Sim {
 
     addThing(spec: ThingSpec) { return addThing(W, spec); },
     removeThing(id: number) { removeThing(W, id); },
+    unbury(id: number) {
+      const t = W.things.find((o) => o.id === id);
+      if (t && t.state === "buried") t.y = Math.max(t.y, groundAtW(W, t.x, t.z) - 0.005);
+    },
     moveThing(id: number, x: number, z: number, rot?: number) { moveThing(W, id, x, z, rot); },
     thing(id: number) { return W.things.find((t) => t.id === id); },
 

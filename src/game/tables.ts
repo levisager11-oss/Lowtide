@@ -89,6 +89,13 @@ export const THING_LOOKS: Partial<Record<ThingKind, number>> = {
   shell_small: 4, pebbles: 4, seaweed: 3, driftwood: 3, rock: 3, pinwheel: 2, parasol: 3,
   coral_bits: 3, urchin: 2, reeds: 3, cactus: 3, clay_pot: 3,
 };
+/** Things that lie about on a beach for anyone to use there (how many per round), owned or not. */
+export const BEACH_THINGS: Partial<Record<BeachId, Partial<Record<ThingKind, number>>>> = {
+  coral: { coral_bits: 10, shell_small: 12, urchin: 4 },
+  delta: { reeds: 6, cactus: 2, clay_pot: 2 },
+};
+/** Seconds between looks at how much river water stands in the player's holes on the delta. */
+export const RIVER_LITRES_EVERY = 1;
 /** In free build every owned decoration is (nearly) unlimited. */
 export const FREE_ALLOWANCE = 99;
 /** Each found treasure can be put down this many times at most per round. */
@@ -209,6 +216,8 @@ export const WASHED = { min: 1, max: 3 };
 export const BOTTLE_CHANCE = 0.14;
 /** Depth (m) treasures are buried at. */
 export const BURY_DEPTH = [0.04 * TOY, 0.12 * TOY];
+/** Seconds of sieving over a buried find that bring it up. */
+export const SIFT_SECONDS = 1.2;
 /** Seconds between the crab's scratching at a buried treasure (random in this range). */
 export const CRAB_DIG_EVERY = [25, 45];
 

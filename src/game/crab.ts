@@ -58,7 +58,6 @@ export function createCrab(ctx: Ctx): Crab {
       guide = false;
       if (!seen().includes("crab.tut.done")) {
         markSeen("crab.tut.done");
-        ctx.parts.progress.event("tutorial_done");
         show("crab.tut.done", undefined, TIP_SECONDS);
       }
       return;
@@ -83,7 +82,7 @@ export function createCrab(ctx: Ctx): Crab {
       nextStep();
     },
     tip(key, vars) {
-      if (seen().includes(key) || guide) return false;
+      if (seen().includes(key) || guide || state.guide) return false;
       if (state.note || sinceTip < TIP_GAP) return false;
       if (state.screen !== "play") return false;
       markSeen(key);

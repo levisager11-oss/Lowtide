@@ -152,17 +152,22 @@ export function utcDate(ms: number): string {
 export function dailyPlan(date: string): { seed: number; beach: BeachId; forecasts: Forecast[] } {
   const seed = seedOf("lowtide-daily-" + date);
   const r = rng(seed);
-  // Every beach can come up (the daily lends it to everyone); the dunes a little more often.
-  const weights = BEACHES.map((b) => (b === "dunes" ? 2 : 1));
+  // Every beach can come up (the daily lends it to everyone); the dunes a little more often. The
+  // beaches added in 2.0 join from NEW_BEACHES_FROM on, so no day changes its beach half way.
+  const pool = dayNumber(date) >= NEW_BEACHES_FROM ? BEACHES : BEACHES.filter((b) => b !== "coral" && b !== "delta");
+  const weights = pool.map((b) => (b === "dunes" ? 2 : 1));
   let pick = r() * weights.reduce((a, b) => a + b, 0);
   let beach: BeachId = "dunes";
-  for (let i = 0; i < BEACHES.length; i++) {
+  for (let i = 0; i < pool.length; i++) {
     pick -= weights[i];
-    if (pick < 0) { beach = BEACHES[i]; break; }
+    if (pick < 0) { beach = pool[i]; break; }
   }
   const forecasts = DAILY_LEVELS.map((lvl, i) => forecastFor(lvl, beach, seed + i * 7919));
   return { seed, beach, forecasts };
 }
+
+/** The first day (UTC) the tide of the day can fall on Coral Cove or the Desert Delta. */
+export const NEW_BEACHES_FROM = 20261223;
 
 /** A date as a number (20261208) for the stats. */
 export const dayNumber = (date: string): number => Number(date.replace(/-/g, "")) || 0;

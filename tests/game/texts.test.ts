@@ -36,7 +36,7 @@ describe("texts", () => {
     need(PICKS.map((p) => `pick.${p.id}.name`));
     need([...GUIDE.map((g) => g.key), ...LESSONS, "crab.tut.done"]);
     need(["rogue", "long", "double", "storm"].flatMap((s) => [`forecast.special.${s}`, `crab.tip.special.${s}`]));
-    expect(TREASURES.length).toBe(40);
+    expect(TREASURES.length).toBe(56);
     expect(BRUSHES.length).toBe(12);
   });
 

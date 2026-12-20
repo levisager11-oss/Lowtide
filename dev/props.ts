@@ -92,6 +92,7 @@ const sim = {
     return t.id;
   },
   removeThing(id: number) { const i = things.findIndex((t) => t.id === id); if (i >= 0) things.splice(i, 1); },
+  unbury() { },
   thing(id: number) { return things.find((t) => t.id === id); },
 } as unknown as Sim & { addThing(s: object): number };
 

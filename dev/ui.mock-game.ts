@@ -100,7 +100,7 @@ export function createMockGame(bus: Bus, opts: MockOpts = {}): Game {
     bucket: { litres: 0, capacity: 20, moist: 0.3, endless: false },
     stock: {}, tools: toolsOwned(), molds: moldsOwned(),
     tide: null, challenge: null, free: null, visit: null, summary: null,
-    canUndo: false, canRedo: false, gallery: opts.gallery ?? "ready", note: null, profile,
+    canUndo: false, canRedo: false, gallery: opts.gallery ?? "ready", note: null, guide: null, profile,
   };
 
   let surgeT = 0;
@@ -158,6 +158,7 @@ export function createMockGame(bus: Bus, opts: MockOpts = {}): Game {
   };
 
   const act: Actions = {
+    startFirst() { act.startTide("dunes"); },
     toTitle() {
       Object.assign(state, { screen: "title", mode: null, phase: "idle", tide: null, challenge: null, free: null, visit: null, summary: null, paused: false, note: null });
       bus.emit("game:screen", { screen: "title", mode: null, beach: state.beach });

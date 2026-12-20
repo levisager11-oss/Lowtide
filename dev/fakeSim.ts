@@ -241,7 +241,7 @@ export function createFakeSim(beach0: BeachId = "dunes"): FakeSim {
       return id;
     },
     removeThing(id) { const i = things.findIndex((t) => t.id === id); if (i >= 0) things.splice(i, 1); },
-    moveThing() { }, thing(id) { return things.find((t) => t.id === id); },
+    moveThing() { }, unbury() { }, thing(id) { return things.find((t) => t.id === id); },
     groundAt(x, z) {
       const ci = (x + HALF) / CELL - 0.5, cj = (z + HALF) / CELL - 0.5;
       if (ci < 0 || cj < 0 || ci > N - 1 || cj > N - 1) return beachProfile(beach, x, z);

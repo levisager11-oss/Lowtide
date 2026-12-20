@@ -155,6 +155,7 @@ export function createFakeSim(bus: Bus): FakeSim {
       return t.id;
     },
     removeThing(id) { things = things.filter((t) => t.id !== id); },
+    unbury(id) { const t = things.find((o) => o.id === id); if (t && t.state === "buried") t.state = "ok"; },
     moveThing(id, x, z, rot) { const t = things.find((o) => o.id === id); if (t) { t.x = x; t.z = z; if (rot !== undefined) t.rot = rot; } },
     thing(id) { return things.find((t) => t.id === id); },
     groundAt(x, z) { return beachProfile(beach, x, z); },

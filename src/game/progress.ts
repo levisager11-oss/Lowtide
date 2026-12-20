@@ -25,11 +25,13 @@ export const ITEM_DEFS: ItemDef[] = [
   it("tool:smooth", null, "first_mold"), it("tool:trench", null, "first_tide"), it("tool:water", null, "digger"),
   it("tool:wall", null, "three_tides"), it("tool:carve", null, "tall_30"), it("tool:level", null, "moat_keeper"),
   it("tool:drip", null, "early_bird"), it("tool:rake", null, "tides_10"), it("tool:finger", null, "star_pupil"),
+  it("tool:sieve", null, "first_find"),
   // Molds.
   it("mold:bucket", null), it("mold:square", null, "mold_maker"), it("mold:keep", null, "stars_20"), it("mold:turtle", null, "all_bottles"),
   it("mold:wallblock", 60), it("mold:door", 40), it("mold:window", 40), it("mold:star", 70), it("mold:shell", 70),
   it("mold:spire", 80), it("mold:dome", 90, "first_tide"), it("mold:fish", 90, "first_find"),
   it("mold:stairs", 100, "three_tides"), it("mold:pyramid", 120, "three_tides"),
+  it("mold:brick", 50, "beach:delta"), it("mold:conch", null, "coral_tide"), it("mold:mesa", null, "delta_tide"),
   // Decorations.
   it("thing:pebbles", 25), it("thing:shell_small", 25), it("thing:seaweed", 30), it("thing:rock", 60),
   it("thing:driftwood", 60, "first_tide"), it("thing:plank", 70, "first_tide"), it("thing:lantern", 90),
@@ -41,6 +43,9 @@ export const ITEM_DEFS: ItemDef[] = [
   it("thing:poppies", 35), it("thing:fence", 45), it("thing:shrub", 55), it("thing:sea_lavender", 45, "first_tide"),
   it("thing:kelp", 50, "first_tide"), it("thing:coral_dome", 70, "first_find"), it("thing:coral_fan", 85, "first_find"),
   it("thing:beach_ball", 60, "first_tide"), it("thing:little_pine", 110, "three_tides"), it("thing:torch", 140, "three_tides"),
+  // Coral Cove's and the Desert Delta's things: free to use on their own beach (see round.ts), to own for everywhere else.
+  it("thing:coral_bits", null, "coral_tide"), it("thing:urchin", 50, "beach:coral"),
+  it("thing:reeds", null, "river_keeper"), it("thing:cactus", 70, "beach:delta"), it("thing:clay_pot", null, "delta_tide"),
   // Flags.
   it("flag:red", null), it("flag:stripes", null, "first_flag"), it("flag:checker", 50), it("flag:wave", 60), it("flag:crab", 80),
   it("flag:skull", 150, "three_tides"), it("flag:sun", null, "score_1000"), it("flag:star", null, "legend"),
@@ -48,6 +53,7 @@ export const ITEM_DEFS: ItemDef[] = [
   // Beaches.
   it("beach:dunes", null), it("beach:lagoon", 400, "first_tide"), it("beach:nordic", 700, "three_tides"),
   it("beach:moonlit", 1000, "three_tides"), it("beach:volcanic", 1500, "five_tides"),
+  it("beach:coral", 550, "first_tide"), it("beach:delta", 1250, "three_tides"),
   // Crab shells.
   it("crabshell:spiral", null), it("crabshell:striped", null, "first_find"), it("crabshell:tin_can", 100),
   it("crabshell:pearly", null, "collector"), it("crabshell:teacup", null, "daily_7"), it("crabshell:crown", null, "stars_all"),
@@ -88,7 +94,7 @@ export const MILESTONES: MilestoneDef[] = [
   ms("mold_maker", "stamps", 30, ["mold:square"], 30, "🪣"),
   ms("tall_30", "tallest", 30, ["tool:carve"], 30, "📏"),
   ms("moat_keeper", "moatBest", 40, ["tool:level"], 40, "💧"),
-  ms("first_find", "treasuresTotal", 1, ["crabshell:striped"], 15, "🐚"),
+  ms("first_find", "treasuresTotal", 1, ["crabshell:striped", "tool:sieve"], 15, "🐚"),
   ms("early_bird", "earlyBells", 3, ["tool:drip"], 40, "🔔"),
   ms("tides_10", "tidesTotal", 10, ["tool:rake"], 40, "🌀"),
   ms("star_pupil", "stars", 6, ["tool:finger"], 40, "⭐"),
@@ -106,7 +112,11 @@ export const MILESTONES: MilestoneDef[] = [
   ms("legend", "legendary", 1, ["flag:star"], 100, "✨"),
   ms("all_bottles", "bottles", 10, ["mold:turtle"], 150, "📜"),
   ms("twelve_tides", "bestTides", 12, [], 300, "🏆"),
-  ms("explorer", "beachesOwned", 5, [], 200, "🗺️"),
+  ms("explorer", "beachesOwned", 7, [], 200, "🗺️"),
+  // 2.0: the two new beaches.
+  ms("coral_tide", "tides.coral", 1, ["mold:conch", "thing:coral_bits"], 40, "🪸"),
+  ms("delta_tide", "tides.delta", 1, ["mold:mesa", "thing:clay_pot"], 50, "🏜️"),
+  ms("river_keeper", "riverMoat", 25, ["thing:reeds"], 120, "🏞️"),
 ];
 
 /** The numbers milestones count: kept ones from profile.stats, the rest worked out. */
@@ -128,9 +138,14 @@ export function statValue(p: Profile, stat: string): number {
 // ---- Toki events: the moments counted on Toki's stats page (at most about 20 names) ----------
 
 export const TOKI_EVENTS = [
-  "first_castle", "tide_1", "tide_3", "tide_5", "tide_10", "run_over", "daily_played", "challenge_done",
-  "challenge_3stars", "free_build", "shared", "visited", "remixed", "treasure_found", "bottle_found",
-  "bought", "beach_bought", "tutorial_done",
+  // The guided first castle, step by step (first_castle: the first tower pressed).
+  "guide_start", "guide_scoop", "guide_pour", "guide_pat", "first_castle", "guide_moat", "guide_flag", "guide_bell",
+  // How far runs get, and the other modes.
+  "tide_1", "tide_3", "tide_5", "run_over", "daily_played", "challenge_done", "free_build",
+  // Sharing.
+  "shared", "visited", "remixed",
+  // Finds and the beaches.
+  "treasure_found", "beach_bought", "new_beach",
 ] as const;
 export type TokiEvent = (typeof TOKI_EVENTS)[number];
 
@@ -196,7 +211,7 @@ export function createProgress(ctx: Ctx): Progress {
       prof.shells -= d.price;
       ctx.bus.emit("game:shells", { delta: -d.price, total: prof.shells });
       self.give([id], null);
-      self.event(id.startsWith("beach:") ? "beach_bought" : "bought");
+      if (id.startsWith("beach:")) self.event("beach_bought");
       self.check();
       return true;
     },
