@@ -364,7 +364,7 @@ export const en: Texts = {
   "milestone.delta_tide.name": "Red river",
   "milestone.delta_tide.desc": "Survive a tide on the Desert Delta.",
   "milestone.river_keeper.name": "River keeper",
-  "milestone.river_keeper.desc": "Lead the river into a moat of your own on the Desert Delta: 25 litres of it.",
+  "milestone.river_keeper.desc": "Lead the river into a moat of your own on the Desert Delta: 12 litres of it.",
 
   // ---- Challenges ----
   "challenge.three_towers.name": "Three towers",

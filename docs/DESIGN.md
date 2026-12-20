@@ -166,7 +166,7 @@ the time of day, endless sand, six save slots, photo mode, share to the gallery.
 - Milestones are also Toki achievements; scores go to Toki's high-score lists.
 - 2.0: Coral Cove (550 shells after the first tide) and the Desert Delta (1250 after three
   tides in a run); "Pink tide" and "Red river" (a tide survived on each) give the spiral tower and
-  coral bits, the mesa and clay pots; "River keeper" (25 litres of river in a moat of your own)
+  coral bits, the mesa and clay pots; "River keeper" (12 litres of river in a moat of your own)
   gives reeds; the clay brick is sold once the delta is owned. A gift added to a milestone later
   (the sieve) is handed to keepers who earned it before, when the game starts.
 

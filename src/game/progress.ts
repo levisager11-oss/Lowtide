@@ -116,7 +116,7 @@ export const MILESTONES: MilestoneDef[] = [
   // 2.0: the two new beaches.
   ms("coral_tide", "tides.coral", 1, ["mold:conch", "thing:coral_bits"], 40, "🪸"),
   ms("delta_tide", "tides.delta", 1, ["mold:mesa", "thing:clay_pot"], 50, "🏜️"),
-  ms("river_keeper", "riverMoat", 25, ["thing:reeds"], 120, "🏞️"),
+  ms("river_keeper", "riverMoat", 12, ["thing:reeds"], 120, "🏞️"),
 ];
 
 /** The numbers milestones count: kept ones from profile.stats, the rest worked out. */

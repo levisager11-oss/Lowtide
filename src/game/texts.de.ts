@@ -362,7 +362,7 @@ export const de: Texts = {
   "milestone.delta_tide.name": "Roter Fluss",
   "milestone.delta_tide.desc": "Übersteh eine Flut im Wüstendelta.",
   "milestone.river_keeper.name": "Flusswart",
-  "milestone.river_keeper.desc": "Leite den Fluss im Wüstendelta in einen eigenen Graben: 25 Liter davon.",
+  "milestone.river_keeper.desc": "Leite den Fluss im Wüstendelta in einen eigenen Graben: 12 Liter davon.",
 
   // ---- Herausforderungen ----
   "challenge.three_towers.name": "Drei Türme",

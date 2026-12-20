@@ -115,3 +115,21 @@ describe("tide of the day", () => {
     expect(game.state.profile.milestonesDone).toContain("daily_first");
   });
 });
+
+describe("the tide of the day on the new beaches", () => {
+  it("can fall on Coral Cove or the Desert Delta only from the day they joined", async () => {
+    const { dailyPlan, NEW_BEACHES_FROM } = await import("../../src/game/forecast");
+    const day = (n: number) => { const d = new Date(Date.UTC(2026, 11, 1) + n * 86400000); return d.toISOString().slice(0, 10); };
+    const before = new Set<string>(), after = new Set<string>();
+    for (let n = 0; n < 400; n++) {
+      const date = day(n);
+      const num = Number(date.replace(/-/g, ""));
+      (num < NEW_BEACHES_FROM ? before : after).add(dailyPlan(date).beach);
+    }
+    expect(before.has("coral") || before.has("delta")).toBe(false);
+    expect(after.has("coral")).toBe(true);
+    expect(after.has("delta")).toBe(true);
+    // The same for everyone: the plan is a pure function of the date.
+    expect(dailyPlan("2027-01-05")).toEqual(dailyPlan("2027-01-05"));
+  });
+});
