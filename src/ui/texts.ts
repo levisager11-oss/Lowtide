@@ -19,7 +19,7 @@ const T: Record<string, [string, string]> = {
   "ui.title.hut": ["The hut", "Die Hütte"],
   "ui.menu.tides": ["Rising tides", "Steigende Flut"],
   "ui.menu.tides.sub": ["Build. Ring. Hold.", "Bauen. Läuten. Halten."],
-  "ui.menu.first": ["Your first castle", "Deine erste Burg"],
+  "ui.menu.first": ["First castle", "Erste Burg"],
   "ui.result.share": ["Share it", "Teilen"],
   "ui.menu.first.sub": ["Start here · one minute", "Hier anfangen · eine Minute"],
   "ui.menu.daily": ["Tide of the day", "Flut des Tages"],

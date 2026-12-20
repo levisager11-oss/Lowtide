@@ -122,7 +122,7 @@ bonus), treasures have washed up, and the next low tide begins with a stronger f
 run ends when the flag falls. From tide 4 on, tides can be special: a rogue wave, a long tide,
 a double surge, a storm.
 
-**The first castle** (2.0). A new keeper's title shows "Your first castle" in place of Rising tides:
+**The first castle** (2.0). A new keeper's title shows "First castle" in place of Rising tides:
 one tap starts a rising-tides run on the dunes whose first low tide is guided (`src/game/first.ts`).
 Seven steps, each with the tool put in hand, a chalk circle on the sand where to do it and a slate
 with the step and its progress: scoop wet sand by the water, pour a heap up the beach, pat it, press
