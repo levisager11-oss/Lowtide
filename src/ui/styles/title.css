@@ -43,7 +43,7 @@
   -webkit-mask: var(--tex-peel) 10px 70px / 200px; mask: var(--tex-peel) 10px 70px / 200px;
   box-shadow: 0 0 0 0.06em var(--sun-dark);
 }
-.logo-sub-hang { width: fit-content; max-width: 70%; margin-left: 5%; z-index: 1; }
+.logo-sub-hang { width: fit-content; max-width: 92%; margin-left: 5%; z-index: 1; }
 .logo-sub-hang .eye { display: none; }
 .logo-sub {
   --thick: 4px; --peel-size: 260px; --keep-w: 60%; --keep-h: 70%;
@@ -153,6 +153,7 @@
   .arrow__sub { font-size: 14px; }
   .hutrow { right: auto; width: min(54vw, 470px); left: calc(var(--sa-l) + 8px); }
   .plate { width: 76px; height: 70px; }
+  .logo-sub { font-size: 13px; }
 }
 
 /* ---------- Desktop and big tablets ---------- */
@@ -202,11 +203,18 @@
 
 /* ---------- Toki's small box on a phone: everything smaller so the signpost and plates fit ---------- */
 @media (max-height: 480px) and (max-width: 560px) {
-  .title__sign { width: 50vw; top: 8px; }
-  .signpost { top: 6px; gap: 4px; width: 46vw; right: calc(var(--sa-r) + 14px); }
+  .title__sign { width: 46vw; top: 8px; left: calc(var(--sa-l) + 8px); }
+  .logo { font-size: clamp(26px, 8.4vw, 36px); }
+  .signpost { top: 6px; gap: 4px; width: 49vw; right: calc(var(--sa-r) + 10px); }
   .arrow { height: 40px; filter: drop-shadow(0 3px 0 var(--wood-dark)) drop-shadow(0 4px 4px rgba(20,10,0,.3)); }
-  .arrow__label { font-size: 15px; }
+  .arrow__label { font-size: 12px; line-height: 1; }
   .arrow__sub { display: none; }
+  .arrow--r { transform: translateX(4px) rotate(-1.6deg); }
+  .arrow--l { transform: translateX(-4px) rotate(1.4deg); }
+  .arrow:nth-of-type(3) { transform: translateX(3px) rotate(0.8deg); }
+  .arrow__board { padding: 0 24px 0 28px; }
+  .arrow--l .arrow__board { padding: 0 28px 0 28px; }
+  .logo-sub-hang { display: none; }
   .hutrow { width: 64vw; bottom: calc(var(--sa-b) + 6px); }
   .plate { width: 52px; height: 48px; padding: 3px 2px; gap: 1px; }
   .plate__icon { width: 20px; height: 20px; }

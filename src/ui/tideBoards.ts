@@ -110,7 +110,7 @@ export function createTideBoards(ctx: Ctx) {
       action = paddle(t("ui.result.see"), { paint: "white", size: "big", onClick: () => { ctx.sound("tap"); resultShownFor = r.tide; showEnd(game.state); }, cls: "res__go" });
     }
     const fell = !r.survived ? chalkLine(t("ui.result.fell"), { cls: "res__fell chalk--pink", delay: after + 1.1, write: 0.7 }) : null;
-    const firstSub = r.first && r.survived ? chalkLine(t("first.held.sub"), { cls: "res__fell chalk--y chalk--brush", delay: after + 1.1, write: 0.7 }) : null;
+    const firstSub = r.first && r.survived ? chalkLine(t("first.held.sub"), { cls: "res__firstsub chalk--y chalk--brush", delay: after + 1.1, write: 0.7 }) : null;
     // A castle worth showing: a share paddle right here (only where sharing works).
     const share = r.survived && (r.first || r.tide >= 3) && game.state.gallery === "ready"
       ? paddle(t("ui.result.share"), { paint: "white", icon: "share", onClick: () => { ctx.sound("open"); ctx.open("share"); }, cls: "res__share" })
