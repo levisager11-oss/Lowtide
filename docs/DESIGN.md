@@ -89,13 +89,15 @@ Brushes (`BrushKind`), all with a radius and strength, applied every frame while
 | drip | Dribbles wet sand: little blobs that stack into drip-castle spires. |
 | rake | Combs parallel lines along the stroke. |
 | finger | A thin groove, for writing and drawing. |
+| sieve | Sifts the top layer fine and loose (a gentle smoothing); buried finds under it come up after about a second of sifting (`sim.unbury`). Comes with the first find. |
 
 Other tools: **mold** (press a shape: needs enough sand in the bucket; molded sand is damp and
 packed), **place** (put down a thing), **hand** (pick things up, collect treasures).
 
 Molds (`MoldId`): bucket (round crenellated tower), square (square tower), spire (tall cone
 roof), wallblock (a length of crenellated wall), keep (big square keep), dome, pyramid, stairs,
-star, shell, fish, turtle; door and window press a dent.
+star, shell, fish, turtle; door and window press a dent; since 2.0 conch (a spiral tower), mesa
+(a flat-topped butte on a terrace) and brick (a small clay brick to lay walls course by course).
 
 The player's sand is counted in litres. Digging fills the bucket, building empties it.
 Free build can switch to endless sand.
@@ -120,7 +122,17 @@ bonus), treasures have washed up, and the next low tide begins with a stronger f
 run ends when the flag falls. From tide 4 on, tides can be special: a rogue wave, a long tide,
 a double surge, a storm.
 
-**Tide of the day.** One beach and three fixed tides, the same for everyone that day (UTC).
+**The first castle** (2.0). A new keeper's title shows "Your first castle" in place of Rising tides:
+one tap starts a rising-tides run on the dunes whose first low tide is guided (`src/game/first.ts`).
+Seven steps, each with the tool put in hand, a chalk circle on the sand where to do it and a slate
+with the step and its progress: scoop wet sand by the water, pour a heap up the beach, pat it, press
+a bucket tower on it, dig a moat round it, plant the flag, ring the bell. No clock and no forecast
+board while it runs; the first tide is a gentle fixed one whose waves fill the moat. Then the run
+goes on like any other. Done once (`profile.seen` "first.done"), or skipped by anyone who already
+survived a tide.
+
+**Tide of the day.** One beach and three fixed tides, the same for everyone that day (UTC). Coral
+Cove and the Desert Delta join the beaches it can fall on from 23 December 2026.
 
 **Challenges.** About 15 short hand-made rounds with one to three stars: keep the chest dry
 with little sand, build 60 cm tall and keep it standing, fill a moat without flooding the keep,
@@ -140,6 +152,8 @@ the time of day, endless sand, six save slots, photo mode, share to the gallery.
 | nordic | Grey sky, coarse dark sand and pebbles, cold heavy sea, wind. | Coarse sand holds well; fast hard waves, blowing sand. |
 | moonlit | Night, silver light, blue glow where the water moves, lanterns. | Calm water, long tides. |
 | volcanic | Black glittering sand, steam, a red evening sky. | Holds the steepest walls; tides come in two surges. |
+| coral (2.0) | Pale pink sand flecked with coral, the clearest aqua water over a pink coral garden, palms, birdsong. | Fine sand that holds a little less; the gentlest sea: low, long, slow waves. Its coral bits, shells and urchins lie about for anyone to use there. |
+| delta (2.0) | Red-orange clay under a hot sky, red cliffs, date palms and reeds, cicadas, a river. | Clay: packed clay dries further and the sun bakes it harder (`bake` in `sim/beaches.ts`), so it keeps its steep sides dry and holds against water better. A river comes in through the plot's left side (`riverAt` in `core/beachProfile.ts`, `riverL` in the sim) and runs over its own hard bed into the sea: dig it a channel and it fills a moat. Its reeds, cacti and pots lie about for anyone to use there. |
 
 ## 8. Progress
 
@@ -150,10 +164,15 @@ the time of day, endless sand, six save slots, photo mode, share to the gallery.
   day; spent in the hut's shop on molds, flags, decorations, crab shells, bigger buckets and
   beaches.
 - Milestones are also Toki achievements; scores go to Toki's high-score lists.
+- 2.0: Coral Cove (550 shells after the first tide) and the Desert Delta (1250 after three
+  tides in a run); "Pink tide" and "Red river" (a tide survived on each) give the spiral tower and
+  coral bits, the mesa and clay pots; "River keeper" (25 litres of river in a moat of your own)
+  gives reeds; the clay brick is sold once the delta is owned. A gift added to a milestone later
+  (the sieve) is handed to keepers who earned it before, when the game starts.
 
 ## 9. Treasures
 
-40 treasures, eight per beach (common, uncommon, rare, one legendary), and 10 messages in
+56 treasures, eight per beach (common, uncommon, rare, one legendary), and 10 messages in
 bottles. **Buried**: a few lie under the sand each round; a faint glint now and then, and the
 crab sometimes scratches at the spot. Dig down to them. **Washed ashore**: every tide leaves a
 few behind. Tap to pick up. They fill the hut's lost-and-found shelf, give shells, and each
@@ -191,6 +210,12 @@ toki.shareState                                // the same, null until Toki said
 Outside Toki (and in tests) the gallery works from a local stand-in, and "picks" (castles that
 come with the game, built by code) are always there.
 
+Since 2.0 sharing is out in the open: on wide screens the title hangs the three newest shared
+castles (the picks when there are none), the gallery opens on the newest inside Toki, a survived
+tide worth showing (the first castle, every tide from the third) has a Share paddle on its
+chalkboard, free build has a share knob, and visiting says what Remix does. Share buttons show only
+when Toki says sharing is ready.
+
 ## 12. Interface: the painted lifeguard hut
 
 Everything looks hand-painted on wood by someone who has run this hut for thirty summers.
@@ -217,7 +242,8 @@ Everything is made live with the Web Audio API: no audio files. Surf that follow
 waves (hiss of the run-up, thump of the break, the drag back), wind, sand under the tools
 (scrape, pat, pour, the "fwump" of a mold), crumbling, splashes, the brass bell, wood and rope
 for the interface, a chime for treasure, the crab's clicks, far gulls, and a soft generative
-music layer per beach that can be turned off.
+music layer per beach that can be turned off. Coral Cove adds birdsong from the trees, the Desert
+Delta the babble of its river and cicadas in the heat.
 
 ## 14. Saving
 

@@ -32,7 +32,7 @@ describe("the crab's notes", () => {
     game.act.ringBell();
     game.update(1 / 30); seenNote();
     expect(notes).toEqual([...GUIDE.map((g) => g.key), "crab.tut.done"]);
-    expect(toki.log.events).toContain("tutorial_done");
+    // The old step-by-step notes no longer send a stats moment of their own (the first castle's steps do).
 
     // A second run: no guide.
     game.act.startTide("dunes");

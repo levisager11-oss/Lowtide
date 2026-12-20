@@ -39,7 +39,7 @@ describe("items and the shop", () => {
     expect(game.state.profile.owned).toContain("mold:star");
     expect(game.act.buy("mold:star")).toBe(false); // owned
     expect(game.items().find((i) => i.id === "mold:star")!.owned).toBe(true);
-    expect(toki.log.events).toContain("bought");
+    // Purchases are not a stats moment any more (2.0 keeps the list at 20 names).
   });
 
   it("only sells things once their milestone is done", () => {
@@ -113,7 +113,7 @@ describe("milestones", () => {
 });
 
 describe("toki.json", () => {
-  it("lists every milestone as an achievement and the four lists", async () => {
+  it("lists every milestone as an achievement and the six lists", async () => {
     const json = (await import("../../toki.json")).default as unknown as {
       title: string; achievements: { id: string; name: string; description: string; icon: string }[]; boards: { id: string; day_list?: boolean }[];
     };
@@ -124,7 +124,7 @@ describe("toki.json", () => {
       expect(a.description.length).toBeLessThanOrEqual(120);
       expect(a.icon).toBeTruthy();
     }
-    expect(json.boards.map((b) => b.id)).toEqual(["", "tides", "tallest", "daily"]);
+    expect(json.boards.map((b) => b.id)).toEqual(["", "tides", "tallest", "daily", "coral", "delta"]);
     expect(json.boards[3].day_list).toBe(true);
   });
 });

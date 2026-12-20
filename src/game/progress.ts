@@ -145,7 +145,7 @@ export const TOKI_EVENTS = [
   // Sharing.
   "shared", "visited", "remixed",
   // Finds and the beaches.
-  "treasure_found", "beach_bought", "new_beach",
+  "treasure_found", "new_beach",
 ] as const;
 export type TokiEvent = (typeof TOKI_EVENTS)[number];
 
@@ -211,7 +211,6 @@ export function createProgress(ctx: Ctx): Progress {
       prof.shells -= d.price;
       ctx.bus.emit("game:shells", { delta: -d.price, total: prof.shells });
       self.give([id], null);
-      if (id.startsWith("beach:")) self.event("beach_bought");
       self.check();
       return true;
     },

@@ -1,8 +1,21 @@
 {
   "title": "Lowtide",
   "slug": "lowtide",
-  "description": "Build sandcastles with real-feeling sand at low tide, then watch the sea come in. Scoop, pour, pat and press towers, dig moats, plant your flag and ring the bell: the tide rises higher every time. Find buried treasure, earn new tools and beaches, try the challenges and the tide of the day, or build in peace and share your castle in the gallery.",
-  "description_de": "Bau Sandburgen aus Sand, der sich echt anfühlt, bei Ebbe, und schau zu, wie das Meer kommt. Schaufeln, schütten, festklopfen und Türme formen, Gräben ziehen, die Fahne aufstellen und die Glocke läuten: Jede Flut steigt höher. Finde vergrabene Schätze, verdien neue Werkzeuge und Strände, versuch die Herausforderungen und die Flut des Tages, oder bau in Ruhe und teil deine Burg in der Galerie.",
+  "version": "2.0",
+  "update_title": "Your first castle, two new beaches and a sieve",
+  "notes": [
+    "New here? Tap \"Your first castle\" on the title: the crab shows you, step by step, how to build a tower, dig a moat round it and plant your flag, and the first tide is a gentle one.",
+    "Coral Cove: fine pink sand, shells and coral bits lying about to decorate with, and the gentlest waves of all.",
+    "The Desert Delta: red clay that bakes hard in the sun, and a river that runs across the beach into the sea. Dig it a channel and lead it into your moat.",
+    "Sixteen new treasures to find on the two new beaches, from a rose scallop to a golden scarab.",
+    "The sieve: shake it over the sand and small buried finds come up. You get it with your first find.",
+    "New molds: the spiral tower, the mesa and the clay brick. New things: coral bits, sea urchins, reeds, cacti and clay pots.",
+    "The newest castles other players shared hang on the title, and the gallery opens on them. After a good tide you can share your castle straight from the chalkboard.",
+    "Visiting a castle now says what Remix does, and your copy remembers where it came from.",
+    "Three new achievements and two new high-score lists, one for each new beach."
+  ],
+  "description": "Build sandcastles with real-feeling sand at low tide, then watch the sea come in. Start with a guided first castle, then scoop, pour, pat and press towers, dig moats, plant your flag and ring the bell: the tide rises higher every time. Seven beaches, from pink coral sand to a clay delta with a river, buried treasure, challenges, the tide of the day, and a gallery to share your castles.",
+  "description_de": "Bau Sandburgen aus Sand, der sich echt anfühlt, bei Ebbe, und schau zu, wie das Meer kommt. Fang mit einer geführten ersten Burg an, dann schaufeln, schütten, festklopfen und Türme formen, Gräben ziehen, die Fahne aufstellen und die Glocke läuten: Jede Flut steigt höher. Sieben Strände, von rosa Korallensand bis zum Lehmdelta mit Fluss, vergrabene Schätze, Herausforderungen, die Flut des Tages und eine Galerie für deine Burgen.",
   "controls": "Drag on the sand to use a tool (hold still to keep working one spot). Tap to press a mold, put down a thing or pick up a treasure. Two fingers or right-drag to turn and move the camera, pinch or scroll to zoom. Ring the bell when you are ready for the sea.",
   "controls_de": "Zieh über den Sand, um ein Werkzeug zu benutzen (still halten arbeitet an einer Stelle weiter). Tippen drückt eine Form, stellt ein Ding hin oder hebt einen Schatz auf. Mit zwei Fingern oder rechter Maustaste drehst und verschiebst du die Kamera, mit Zusammenziehen oder dem Mausrad zoomst du. Läute die Glocke, wenn du bereit für das Meer bist.",
   "category": "other",
@@ -11,7 +24,12 @@
   "score_format": "points",
   "creations": true,
   "cover_image": "toki/cover.jpg",
-  "screenshots": ["toki/shot-title.jpg", "toki/shot-build.jpg", "toki/shot-tide.jpg", "toki/shot-gallery.jpg"],
+  "screenshots": [
+    "toki/shot-title.jpg",
+    "toki/shot-build.jpg",
+    "toki/shot-tide.jpg",
+    "toki/shot-gallery.jpg"
+  ],
   "achievements": [
     {
       "id": "first_mold",
@@ -225,9 +243,33 @@
       "id": "explorer",
       "name": "Every beach",
       "name_de": "Jeder Strand",
-      "description": "Own all five beaches.",
-      "description_de": "Besitz alle fünf Strände.",
+      "description": "Own all seven beaches.",
+      "description_de": "Besitz alle sieben Strände.",
       "icon": "🗺️"
+    },
+    {
+      "id": "coral_tide",
+      "name": "Pink tide",
+      "name_de": "Rosa Flut",
+      "description": "Survive a tide on Coral Cove.",
+      "description_de": "Übersteh eine Flut in der Korallenbucht.",
+      "icon": "🪸"
+    },
+    {
+      "id": "delta_tide",
+      "name": "Red river",
+      "name_de": "Roter Fluss",
+      "description": "Survive a tide on the Desert Delta.",
+      "description_de": "Übersteh eine Flut im Wüstendelta.",
+      "icon": "🏜️"
+    },
+    {
+      "id": "river_keeper",
+      "name": "River keeper",
+      "name_de": "Flusswart",
+      "description": "Lead the river into a moat of your own on the Desert Delta: 25 litres of it.",
+      "description_de": "Leite den Fluss im Wüstendelta in einen eigenen Graben: 25 Liter davon.",
+      "icon": "🏞️"
     }
   ],
   "boards": [
@@ -257,6 +299,20 @@
       "score_order": "high",
       "score_format": "points",
       "day_list": true
+    },
+    {
+      "id": "coral",
+      "name": "Best run on Coral Cove",
+      "name_de": "Beste Runde in der Korallenbucht",
+      "score_order": "high",
+      "score_format": "points"
+    },
+    {
+      "id": "delta",
+      "name": "Best run on the Desert Delta",
+      "name_de": "Beste Runde im Wüstendelta",
+      "score_order": "high",
+      "score_format": "points"
     }
   ]
 }

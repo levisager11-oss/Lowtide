@@ -533,6 +533,8 @@ export const en: Texts = {
   "pick.pyramid_field.name": "Pyramid field",
   "pick.lantern_fort.name": "Lantern fort",
   "pick.turtle_garden.name": "Turtle garden",
+  "pick.coral_palace.name": "Coral palace",
+  "pick.river_fort.name": "River fort",
 
   // ---- Rarity ----
   "rarity.common": "Common",

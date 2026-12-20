@@ -531,6 +531,8 @@ export const de: Texts = {
   "pick.pyramid_field.name": "Pyramidenfeld",
   "pick.lantern_fort.name": "Laternenburg",
   "pick.turtle_garden.name": "Schildkrötengarten",
+  "pick.coral_palace.name": "Korallenpalast",
+  "pick.river_fort.name": "Flussfestung",
 
   // ---- Seltenheit ----
   "rarity.common": "Häufig",

@@ -1,4 +1,4 @@
-// The picks: six showcase castles that come with the game, as recipes that build each one on a
+// The picks: eight showcase castles that come with the game, as recipes that build each one on a
 // fresh beach with brushes, molds and things. Their pictures are picks/<id>.jpg.
 // The plot is x −5.1..5.1 (along the shore), z −5.1 (land) .. 5.1 (sea); the dry berm is z < 0.5.
 import type { BeachId, ThingKind } from "../core/catalog";
@@ -342,6 +342,87 @@ export const PICKS: Pick[] = [
       b.thing("parasol", -4.2, 0.3, 4);
       b.thing("beach_ball", -3.7, 0.75, 3, 0);
       b.thing("driftwood", 4.0, 0.6, 0, 0.5);
+    },
+  },
+  {
+    // A coral palace on pink sand: spiral towers on square towers at the corners, a keep crowned
+    // with a taller spiral, a shell and stars in front, and coral bits, urchins and shells all round.
+    id: "coral_palace", beach: "coral", timeOfDay: 0.55,
+    build(b) {
+      const u = unit(b);
+      const cx = 0.2, cz = -2.0, hx = 1.5 * u, hz = 1.1 * u;
+      b.path("trench", b.ring(cx, cz, hx + 1.0 * u, hz + 0.95 * u, 64), 0.18 * u, 2);
+      const c: [number, number][] = [[cx - hx, cz - hz], [cx + hx, cz - hz], [cx + hx, cz + hz], [cx - hx, cz + hz]];
+      wall(b, c[0], c[1], u);
+      wall(b, c[1], c[2], u);
+      wall(b, c[3], c[0], u);
+      wall(b, c[2], c[3], u, 0.7 * u);
+      for (const [x, z] of c) { b.mold("square", x, z, 1); b.mold("conch", x, z, 0.85); }
+      b.mold("keep", cx, cz, 1);
+      b.mold("bucket", cx, cz, 0.8);
+      b.mold("conch", cx, cz, 0.95);
+      b.thing("flag", cx, cz, 8);
+      // In front: a scallop relief between two stars, on a smoothed walk.
+      b.path("smooth", [[-2.6, 0.0], [2.8, 0.0]], 0.45 * u, 2);
+      b.mold("shell", cx, 0.15, 1.2, Math.PI);
+      b.mold("star", cx - 1.9, 0.2, 1.1, 0.3);
+      b.mold("star", cx + 2.1, 0.2, 1.1, -0.2);
+      // The beach's own bits, strewn round the moat.
+      for (let k = 0; k < 14; k++) {
+        const a = (k / 14) * TAU + 0.1;
+        const x = cx + Math.cos(a) * (hx + 1.75 * u), z = cz + Math.sin(a) * (hz + 1.55 * u);
+        if (z > 0.6) continue;
+        b.thing(k % 3 === 0 ? "urchin" : k % 3 === 1 ? "coral_bits" : "shell_small", x, z, k % 3, a * 2);
+      }
+      b.thing("rose_scallop", cx - 0.9, 0.75, 0, 0.6);
+      b.thing("turret_shell", cx + 1.0, 0.8, 0, 2.2);
+      b.thing("abalone", cx + 3.4, -0.1, 0, 0.4);
+      b.thing("coral_bits", cx - 3.4, 0.1, 0, 1.1);
+      for (let k = 0; k < 9; k++) b.thing(k % 2 ? "thrift" : "daisies", -3.8 + k * 0.95, -4.7 + (k % 2) * 0.15, k % 3, k);
+      b.thing("parasol", 3.9, -0.6, 4);
+      b.thing("lantern", cx - 0.42 * u, cz + hz + 0.55 * u, 2);
+      b.thing("lantern", cx + 0.42 * u, cz + hz + 0.55 * u, 2);
+    },
+  },
+  {
+    // A red clay fort on the delta: brick walls round a keep on a terrace, mesas behind, and a
+    // channel dug from the river that fills its moat; a bridge over the channel, reeds and pots.
+    id: "river_fort", beach: "delta", timeOfDay: 0.4,
+    build(b) {
+      const u = unit(b);
+      const cx = 1.3, cz = -1.6;
+      // The moat, and the channel from the river into it.
+      b.path("trench", b.ring(cx, cz, 2.0 * u, 1.55 * u, 64), 0.22 * u, 3);
+      b.path("trench", [[-4.3, -0.45], [-3.3, -0.85], [-2.2, -1.2], [cx - 2.0 * u, cz]], 0.2 * u, 3);
+      // The terrace and the keep.
+      b.dab("pour", cx, cz, 1.0 * u, 1.2);
+      b.dab("pat", cx, cz, 1.1 * u, 1.2);
+      b.mold("mesa", cx, cz, 1.15, 0.4);
+      b.mold("square", cx, cz, 0.8);
+      b.mold("bucket", cx, cz, 0.68);
+      b.thing("flag", cx, cz, 3);
+      // Brick walls on the land side and both flanks, two courses high.
+      for (const [a, c] of [[[cx - 1.5 * u, cz - 1.15 * u], [cx + 1.5 * u, cz - 1.15 * u]], [[cx - 1.5 * u, cz - 1.15 * u], [cx - 1.5 * u, cz + 0.9 * u]], [[cx + 1.5 * u, cz - 1.15 * u], [cx + 1.5 * u, cz + 0.9 * u]]] as [number, number][][]) {
+        const n = Math.max(2, Math.round(Math.hypot(c[0] - a[0], c[1] - a[1]) / 0.34));
+        b.row("brick", a as [number, number], c as [number, number], n, 1);
+        b.row("brick", a as [number, number], c as [number, number], n, 1);
+      }
+      // Mesas behind, like the red rocks far off.
+      b.mold("mesa", -1.6, -4.1, 1.3, 1.2);
+      b.mold("mesa", 3.6, -4.0, 1.0, 2.1);
+      b.thing("bridge", -1.9, -1.1, 0, 0.3, 0.7);
+      // Reeds round the moat.
+      for (let k = 0; k < 7; k++) {
+        const a = (k / 7) * TAU + 0.5;
+        if (Math.sin(a) > 0.7) continue;
+        b.thing("reeds", cx + Math.cos(a) * 2.75 * u, cz + Math.sin(a) * 2.25 * u, k % 3, a);
+      }
+      for (const [x, z, v] of [[3.6, -0.4, 0], [3.2, 0.1, 1], [-0.9, 0.2, 2]] as [number, number, number][]) b.thing("clay_pot", x, z, v, x);
+      for (const [x, z, v] of [[4.3, -2.2, 0], [-0.4, -3.9, 1], [4.4, -3.2, 2]] as [number, number, number][]) b.thing("cactus", x, z, v, z);
+      b.thing("pot_shard", 0.3, 0.55, 0, 0.8);
+      b.thing("sun_disc", 2.4, 0.6, 0, 0.2);
+      b.thing("torch", cx - 0.5 * u, cz + 1.9 * u, 1);
+      b.thing("torch", cx + 0.5 * u, cz + 1.9 * u, 1);
     },
   },
 ];
