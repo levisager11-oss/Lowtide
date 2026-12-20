@@ -386,14 +386,20 @@ export const PICKS: Pick[] = [
   },
   {
     // A red clay fort on the delta: brick walls round a keep on a terrace, mesas behind, and a
-    // channel dug from the river that fills its moat; a bridge over the channel, reeds and pots.
+    // channel dug from the river that fills its moat; reeds, cacti and pots.
     id: "river_fort", beach: "delta", timeOfDay: 0.4,
     build(b) {
       const u = unit(b);
       const cx = 1.3, cz = -1.6;
       // The moat, and the channel from the river into it.
-      b.path("trench", b.ring(cx, cz, 2.0 * u, 1.55 * u, 64), 0.22 * u, 3);
-      b.path("trench", [[-4.3, -0.45], [-3.3, -0.85], [-2.2, -1.2], [cx - 2.0 * u, cz]], 0.2 * u, 3);
+      const moat = b.ring(cx, cz, 2.0 * u, 1.55 * u, 64);
+      const channel: [number, number][] = [[-4.3, -0.45], [-3.3, -0.85], [-2.2, -1.2], [cx - 2.0 * u, cz]];
+      b.path("trench", moat, 0.22 * u, 3);
+      b.path("trench", channel, 0.2 * u, 3);
+      // Deeper than the river runs, all the way, so it flows in.
+      b.path("scoop", channel, 0.2 * u, 6);
+      b.path("scoop", moat, 0.16 * u, 3);
+      for (const [x, z] of [[-1.6, -1.45], [-1.2, -1.55], [-0.85, -1.6]] as [number, number][]) b.dab("scoop", x, z, 0.22 * u, 0.6);
       // The terrace and the keep.
       b.dab("pour", cx, cz, 1.0 * u, 1.2);
       b.dab("pat", cx, cz, 1.1 * u, 1.2);
@@ -410,7 +416,6 @@ export const PICKS: Pick[] = [
       // Mesas behind, like the red rocks far off.
       b.mold("mesa", -1.6, -4.1, 1.3, 1.2);
       b.mold("mesa", 3.6, -4.0, 1.0, 2.1);
-      b.thing("bridge", -1.9, -1.1, 0, 0.3, 0.7);
       // Reeds round the moat.
       for (let k = 0; k < 7; k++) {
         const a = (k / 7) * TAU + 0.5;

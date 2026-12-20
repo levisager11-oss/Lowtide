@@ -372,8 +372,10 @@ const delta: Look = {
   sandPacked: 0xcc7046,
   grain: 0.7, glitter: 0.35, glitterTint: 0xfff0dc,
   pebbles: 1.1, pebble: 0x8a5a44, shell: 0xf4e4d0,
-  waterScatter: 0x2aa8a0, absorb: [1.7, 0.36, 0.34], foam: 0xfff8f0, silt: 0xb86a40,
-  waterShallow: 0xe8f4e0, waterMid: 0x3cbcae, waterDeep: 0x0e6e96, seaFar: 0x0e6aa4,
+  // Water over red clay: less red taken out than elsewhere, so the shallow river reads muddy
+  // ochre, not purple.
+  waterScatter: 0x4aa898, absorb: [1.0, 0.42, 0.52], foam: 0xfff8f0, silt: 0xc08048,
+  waterShallow: 0xe8ecc8, waterMid: 0x48b8a4, waterDeep: 0x0e6e96, seaFar: 0x0e6aa4,
   caustics: 0.9, chop: 0.3, wind: [2.4, -0.8],
   grassBase: 0x7a7a3c, grassTip: 0xd8c47a, grass: 0.4,
   scenery: ["headland"],
