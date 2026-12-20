@@ -428,6 +428,8 @@ export interface TideResult {
   survived: boolean;
   /** 0..1 of the castle the sea took. */
   lost: number;
+  /** The guided first castle's tide. */
+  first?: boolean;
 }
 
 export interface RunSummary {

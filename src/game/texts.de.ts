@@ -477,6 +477,20 @@ export const de: Texts = {
   "crab.tip.beach.delta": "Lehm. Klopf ihn fest, und die Sonne brennt ihn hart. Und der Fluss da? Grab ihm einen Kanal in deinen Graben.",
   "crab.tip.sieve": "Schüttel das Sieb über der Stelle, wo ich gekratzt habe. Kleine Funde kommen hoch.",
 
+  // ---- Die erste Burg ----
+  "first.title": "Deine erste Burg",
+  "first.step": "{n} von {of}",
+  "first.scoop": "Schaufel nassen Sand unten am Wasser: Zieh den Finger im Kreis hin und her.",
+  "first.pour": "Schütt ihn oben am Strand in den Kreis. Halt still für einen guten Haufen.",
+  "first.pat": "Klopf den Haufen fest: Reib mit dem Finger darüber.",
+  "first.tower": "Tipp auf den Haufen, um einen Eimerturm zu drücken. Plopp.",
+  "first.moat": "Grab einen Graben rund um den Turm.",
+  "first.flag": "Tipp oben auf den Turm, um deine Fahne aufzustellen.",
+  "first.bell": "Fertig. Läute die Glocke und lass das Meer kommen.",
+  "first.watch": "Da kommt es. Schau, wie sich dein Graben füllt.",
+  "first.held": "Deine erste Burg hat gehalten",
+  "first.held.sub": "Jede Flut kommt höher. Bauen, läuten, halten.",
+
   // ---- Flaschenposten: Zettel vom Hüttenwart vor dir ----
   "bottle.0.title": "An wen auch immer",
   "bottle.0.text": "Wenn du das gefunden hast, gräbst du an den richtigen Stellen. Ich habe die Hütte dreissig Sommer lang gehütet. Die Glocke klemmt, wenn sie nass ist. Zweimal schlagen.",

@@ -359,3 +359,43 @@
 .note-in { animation: swing-in-small .8s var(--ease-drop) both; }
 .note.is-wiping .note__slate > * { transition: opacity .25s, filter .25s; opacity: 0; filter: blur(3px); }
 .hud.is-visit .note { display: none; }
+
+/* ---------- The first castle: its slate, and the circle on the sand ---------- */
+.guide { --thick: 4px; padding: 7px; width: min(300px, 62vw); pointer-events: auto; transform: rotate(-1.5deg); transform-origin: 0 0; }
+.guide .chalkboard__slate { padding: 6px 12px 10px; display: flex; flex-direction: column; gap: 6px; }
+.guide__head { display: flex; align-items: baseline; gap: 8px; }
+.guide__title { font-size: 19px; }
+.guide__count { margin-left: auto; font-size: 15px; opacity: .8; white-space: nowrap; }
+.guide__dots { display: flex; gap: 6px; }
+.guide__dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(243,239,228,.55); }
+.guide__dot.is-done { background: var(--chalk-yellow); border-color: var(--chalk-yellow); }
+.guide__dot.is-now { border-color: var(--chalk); box-shadow: 0 0 0 3px rgba(243,239,228,.2); }
+.guide__text { margin: 0; font-size: 19px; line-height: 1.15; }
+.guide__bar { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--chalk-yellow) calc(var(--p, 0) * 100%), rgba(243,239,228,.18) 0); }
+.guide__bar.is-hidden { display: none; }
+.hud:not(.has-guide) .guide { display: none; }
+.hud.has-guide :is(.clock, .score, .fmini, .note) { display: none; }
+.gmark { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.gmark[hidden] { display: none; }
+.gmark__ring { position: absolute; left: 0; top: 0; border-radius: 50%; border: 3px dashed rgba(255, 250, 235, .95);
+  box-shadow: 0 0 0 2px rgba(31, 93, 102, .22), inset 0 0 0 2px rgba(31, 93, 102, .18); animation: gmark-pulse 1.6s ease-in-out infinite; }
+.gmark__ring[hidden] { display: none; }
+.gmark__ring--in { border-style: dotted; animation-delay: .4s; }
+.gmark__arrow { position: absolute; left: 0; top: 0; width: 40px; height: 40px; color: var(--chalk-yellow); filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .45)); }
+.gmark__arrow .icon { width: 40px; height: 40px; transform: rotate(90deg); animation: gmark-bob 1s ease-in-out infinite; }
+@keyframes gmark-pulse { 0%, 100% { opacity: .95; } 50% { opacity: .5; } }
+@keyframes gmark-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 8px; } }
+@media (prefers-reduced-motion: reduce) { .gmark__ring, .gmark__arrow .icon { animation: none; } }
+@media (orientation: landscape) and (max-height: 520px) {
+  .guide { width: 250px; }
+  .guide__text { font-size: 17px; }
+}
+.hud.has-guide .bell__hint { display: none; }
+/* Toki's small box on a phone: just what to do now. */
+@media (max-height: 480px) and (max-width: 560px) {
+  .guide { width: min(220px, 58vw); padding: 5px; }
+  .guide .chalkboard__slate { padding: 4px 8px 6px; gap: 3px; }
+  .guide__dots, .guide__count { display: none; }
+  .guide__title { font-size: 14px; }
+  .guide__text { font-size: 14px; }
+}

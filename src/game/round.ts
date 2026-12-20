@@ -425,7 +425,7 @@ export function createRound(ctx: Ctx): Round {
       thingsKept: kept, bellLeft: run.bellLeft, bellSeconds: run.bellSeconds,
     });
     run.score += sc.points;
-    const result: TideResult = { tide: n, lines: sc.lines, points: sc.points, total: run.score, shells: sc.shells, survived: standing, lost: sc.lost };
+    const result: TideResult = { tide: n, lines: sc.lines, points: sc.points, total: run.score, shells: sc.shells, survived: standing, lost: sc.lost, first: run.guided && n === 1 };
     state.tide.last = result;
     state.tide.score = run.score;
     state.tide.progress = 1;

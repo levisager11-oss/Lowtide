@@ -75,9 +75,18 @@ export function createFirst(ctx: Ctx): First {
     return state.guide ?? (state.guide = { step: 0, steps: FIRST_STEPS.map((s) => ({ key: "first." + s.id, done: false, progress: 0 })), target: null, tool: null });
   }
 
+  /** Height to lay a circle at: the sand at its middle, or for a ring the lowest sand along it. */
+  function yOf(x: number, z: number, r: number, r0?: number): number {
+    if (r0 === undefined) return sim.groundAt(x, z);
+    const m = (r + r0) / 2;
+    let y = Infinity;
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; y = Math.min(y, sim.groundAt(x + Math.cos(a) * m, z + Math.sin(a) * m)); }
+    return y;
+  }
+
   function target(): GuideState["target"] {
     const id = FIRST_STEPS[step]?.id;
-    const at = (x: number, z: number, r: number, r0?: number) => ({ x, y: sim.groundAt(x, z), z, r, r0 });
+    const at = (x: number, z: number, r: number, r0?: number) => ({ x, y: yOf(x, z, r, r0), z, r, r0 });
     switch (id) {
       case "scoop": return at(FIRST.scoop.x, FIRST.scoop.z, FIRST.scoop.r);
       case "pour": case "pat": case "tower": return at(castle.x, castle.z, castle.r);
@@ -222,7 +231,7 @@ export function createFirst(ctx: Ctx): First {
       // Keep the circle on the sand as the sand changes under it.
       const g = state.guide;
       if (g?.target) {
-        const y = sim.groundAt(g.target.x, g.target.z);
+        const y = yOf(g.target.x, g.target.z, g.target.r, g.target.r0);
         if (Math.abs(y - g.target.y) > 0.01) { g.target.y = y; ctx.store.changed(); }
       }
     },

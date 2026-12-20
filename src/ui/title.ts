@@ -6,6 +6,7 @@ import { h, num, setText, type Child } from "./dom";
 import { hang, peel, shells, type Paint } from "./kit";
 import { icon, type IconName } from "./icons";
 import type { Ctx, PanelName } from "./ctx";
+import { FIRST_DONE } from "../game/first";
 
 
 function letters(word: string): HTMLElement[] {
@@ -49,7 +50,10 @@ export function createTitle(ctx: Ctx): { el: HTMLElement; update(s: GameState): 
   };
   const post = h("nav.signpost", { "aria-label": t("ui.title.menu") },
     h("span.signpost__post.wood", h("span.signpost__cap.wood.wood--dark"), h("span.signpost__wrap.rope")),
-    arrow(t("ui.menu.tides"), t("ui.menu.tides.sub"), "red", "r", go("beaches", "tide"), "a1"),
+    // A new keeper goes straight into the guided first castle; everyone else picks a beach.
+    firstWanted(game.state)
+      ? arrow(t("ui.menu.first"), t("ui.menu.first.sub"), "red", "r", () => { ctx.sound("tap"); game.act.startFirst(); }, "a1")
+      : arrow(t("ui.menu.tides"), t("ui.menu.tides.sub"), "red", "r", go("beaches", "tide"), "a1"),
     arrow(t("ui.menu.daily"), dailyLine, "sun", "l", () => { ctx.sound("tap"); game.act.startDaily(); }, "a2"),
     arrow(t("ui.menu.challenges"), t("ui.menu.challenges.sub", { n: starsTotal(game) }), "foam", "r", go("challenges"), "a3"),
     arrow(t("ui.menu.free"), t("ui.menu.free.sub"), "white", "l", go("beaches", "free"), "a4"),
@@ -88,6 +92,11 @@ export function createTitle(ctx: Ctx): { el: HTMLElement; update(s: GameState): 
       }
     },
   };
+}
+
+/** A keeper who has not built the first castle yet (nor survived any tide before it existed). */
+function firstWanted(s: GameState): boolean {
+  return !s.profile.seen.includes(FIRST_DONE) && (s.profile.stats.tidesTotal ?? 0) === 0;
 }
 
 function starsTotal(game: Ctx["game"]): string {

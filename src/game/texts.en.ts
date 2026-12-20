@@ -479,6 +479,20 @@ export const en: Texts = {
   "crab.tip.beach.delta": "Clay. Pat it and the sun bakes it hard. And see that river? Dig it a channel into your moat.",
   "crab.tip.sieve": "Shake the sieve over the spot where I scratched. Small finds come up.",
 
+  // ---- The first castle ----
+  "first.title": "Your first castle",
+  "first.step": "{n} of {of}",
+  "first.scoop": "Scoop wet sand down by the water: drag your finger in the circle.",
+  "first.pour": "Pour it out in the circle up the beach. Hold still for a good heap.",
+  "first.pat": "Pat the heap firm: rub it with your finger.",
+  "first.tower": "Tap the heap to press a bucket tower. Fwump.",
+  "first.moat": "Dig a moat all the way round the tower.",
+  "first.flag": "Tap the top of the tower to plant your flag.",
+  "first.bell": "Ready. Ring the bell and let the sea come.",
+  "first.watch": "Here it comes. Watch your moat fill.",
+  "first.held": "Your first castle held",
+  "first.held.sub": "Every tide comes higher. Build, ring, hold.",
+
   // ---- Messages in bottles: notes from the keeper before you ----
   "bottle.0.title": "To whoever finds this",
   "bottle.0.text": "If you found this, you dig in the right places. I kept the hut for thirty summers. The bell sticks when it's wet. Hit it twice.",

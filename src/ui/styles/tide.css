@@ -59,7 +59,7 @@
 .res__shellcount .shells__icon { color: var(--chalk-pink); }
 .res__lost { font-size: 18px; margin-top: 4px; }
 .res__fell { font-size: clamp(24px, 7vw, 30px); text-align: center; margin-top: 8px; }
-.res__foot { display: flex; justify-content: center; margin-top: 14px; }
+.res__foot { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin-top: 14px; }
 
 /* ---------- End card ---------- */
 .end {

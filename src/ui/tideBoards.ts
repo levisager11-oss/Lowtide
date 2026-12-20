@@ -110,12 +110,18 @@ export function createTideBoards(ctx: Ctx) {
       action = paddle(t("ui.result.see"), { paint: "white", size: "big", onClick: () => { ctx.sound("tap"); resultShownFor = r.tide; showEnd(game.state); }, cls: "res__go" });
     }
     const fell = !r.survived ? chalkLine(t("ui.result.fell"), { cls: "res__fell chalk--pink", delay: after + 1.1, write: 0.7 }) : null;
+    const firstSub = r.first && r.survived ? chalkLine(t("first.held.sub"), { cls: "res__fell chalk--y chalk--brush", delay: after + 1.1, write: 0.7 }) : null;
+    // A castle worth showing: a share paddle right here (only where sharing works).
+    const share = r.survived && (r.first || r.tide >= 3) && game.state.gallery === "ready"
+      ? paddle(t("ui.result.share"), { paint: "white", icon: "share", onClick: () => { ctx.sound("open"); ctx.open("share"); }, cls: "res__share" })
+      : null;
+    const title = r.first && r.survived ? t("first.held") : t(r.survived ? "ui.result.title" : "ui.result.title.fell", { n: r.tide });
     const board = chalkboard([
-      chalkLine(t(r.survived ? "ui.result.title" : "ui.result.title.fell", { n: r.tide }), { cls: "res__title", write: 0.7 }),
+      chalkLine(title, { cls: "res__title", write: 0.7 }),
       rows,
       h("div.res__rule.chalk-write", { style: { "--delay": `${after - 0.15}s` } }),
-      total, shellRow, lost, fell,
-      h("div.res__foot.reveal", { style: { "--delay": `${after + 1.2}s` } }, action),
+      total, shellRow, lost, fell, firstSub,
+      h("div.res__foot.reveal", { style: { "--delay": `${after + 1.2}s` } }, share, action),
     ], "tboard res pe");
     board.el.setAttribute("role", "dialog");
     board.el.setAttribute("aria-label", t(r.survived ? "ui.result.title" : "ui.result.title.fell", { n: r.tide }));
@@ -157,7 +163,7 @@ export function createTideBoards(ctx: Ctx) {
     const sign = peel(h("h2.end__head.painted.board.p-red", h("span.paint-ink", head)), "endhead");
     const buttons = h("div.end__buttons.reveal", { style: { "--delay": "1.8s" } },
       paddle(t("ui.end.again"), { paint: "sun", size: "big", icon: "rotate", onClick: () => { ctx.sound("tap"); game.act.retry(); } }),
-      paddle(t("ui.end.share"), { paint: "white", icon: "share", onClick: () => { ctx.sound("open"); ctx.open("share"); } }),
+      game.state.gallery === "ready" ? paddle(t("ui.end.share"), { paint: "white", icon: "share", onClick: () => { ctx.sound("open"); ctx.open("share"); } }) : null,
       paddle(t("ui.end.hut"), { paint: "bone-teal", icon: "hut", onClick: () => { ctx.sound("close"); game.act.toTitle(); } }));
     const card = h("div.tboard.end.planks.board.pe", { role: "dialog", "aria-label": head }, sign, page, buttons);
     later(0.2, () => ctx.sound("sign"));
@@ -199,7 +205,9 @@ export function createTideBoards(ctx: Ctx) {
       lastPhase = phase; lastTideNo = tideNo;
       if (phase === "build" && s.tide && s.mode !== "free") {
         endShown = false;
-        put("forecast", forecastBoard(s.tide.number, s.tide.forecast));
+        // The first castle's slate says all there is to know: no forecast to read first.
+        if (s.guide) put("none", null);
+        else put("forecast", forecastBoard(s.tide.number, s.tide.forecast));
       } else if (phase === "result" && s.tide?.last) {
         resultShownFor = s.tide.last.tide;
         put("result", resultBoard(s.tide.last, s.tide.last.survived ? "next" : "end"));
