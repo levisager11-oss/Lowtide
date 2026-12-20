@@ -399,3 +399,10 @@
   .guide__title { font-size: 14px; }
   .guide__text { font-size: 14px; }
 }
+/* Visiting: what Remix does, said once above the paddles. */
+.visit__hintrow { flex-basis: 100%; display: flex; justify-content: center; }
+.visit__hintboard { --thick: 4px; padding: 5px; max-width: min(440px, 92vw); transform: rotate(-1deg); }
+.visit__hintboard .chalkboard__slate { padding: 5px 12px; }
+.visit__hint { margin: 0; font-size: 17px; line-height: 1.15; text-align: center; }
+@media (max-height: 480px) { .visit__hintrow { display: none; } }
+.hud__knobs > .knob[hidden] { display: none; }

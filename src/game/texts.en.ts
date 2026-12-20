@@ -477,6 +477,7 @@ export const en: Texts = {
   "crab.note.flagBack": "Your flag fell over. It's back in your pocket: plant it again.",
   "crab.tip.beach.coral": "Coral Cove. The shells and coral bits lying about are yours to use here: look under Things.",
   "crab.tip.beach.delta": "Clay. Pat it and the sun bakes it hard. And see that river? Dig it a channel into your moat.",
+  "crab.note.remix": "Your own copy of {name}. Change anything you like, then share it: it shows as a remix.",
   "crab.tip.sieve": "Shake the sieve over the spot where I scratched. Small finds come up.",
 
   // ---- The first castle ----

@@ -1,8 +1,8 @@
 // The title: the LOWTIDE sign swinging on its ropes over the live beach, a signpost to the modes,
 // and a row of enamel plates for the rest of the hut.
 import { t } from "../core/i18n";
-import type { GameState } from "../core/contracts";
-import { h, num, setText, type Child } from "./dom";
+import type { Creation, GameState } from "../core/contracts";
+import { h, num, seeded, setText, type Child } from "./dom";
 import { hang, peel, shells, type Paint } from "./kit";
 import { icon, type IconName } from "./icons";
 import type { Ctx, PanelName } from "./ctx";
@@ -79,7 +79,7 @@ export function createTitle(ctx: Ctx): { el: HTMLElement; update(s: GameState): 
     plate("gear", t("ui.menu.settings"), "settings", "var(--teal)", "var(--bone)", 4),
   );
 
-  const el = h("div.title", signWrap, post, row, shellTag);
+  const el = h("div.title", signWrap, post, row, shellTag, newestStrip(ctx));
 
   let lastShells = game.state.profile.shells;
   return {
@@ -103,4 +103,55 @@ function starsTotal(game: Ctx["game"]): string {
   const list = game.challenges();
   const got = list.reduce((a, c) => a + c.stars, 0);
   return `${got}/${list.length * 3}`;
+}
+
+/**
+ * The newest castles players shared, three polaroids on a line in the top-left corner (wide
+ * screens only: elsewhere the sign and the signpost need the room). Outside Toki, or before
+ * anyone has shared, the hut's own picks hang there. A tap visits; "See all" opens the gallery.
+ */
+function newestStrip(ctx: Ctx): HTMLElement {
+  const { game } = ctx;
+  const label = h("span.tstrip__label.painted.board.p-white", h("span.paint-ink", t("ui.title.newest")));
+  const row = h("div.tstrip__row");
+  const all = h("button.tstrip__all", { type: "button", onclick: () => { ctx.sound("open"); ctx.open("gallery"); } }, t("ui.title.all"));
+  const el = h("nav.tstrip", { "aria-label": t("ui.title.newest"), hidden: true }, h("span.tstrip__rope.rope.rope--h"), label, row, all);
+  if (typeof matchMedia === "function" && !matchMedia("(min-width: 1200px) and (min-height: 700px)").matches) return el;
+  void (async () => {
+    let items: Creation[] = [];
+    let picks = false;
+    if (game.state.gallery !== "off") {
+      try { items = (await game.act.listCreations("new")).items.slice(0, 3); } catch { items = []; }
+    }
+    if (items.length < 3) {
+      try {
+        const more = (await game.act.listCreations("picks")).items;
+        if (!items.length) picks = true;
+        items = [...items, ...more].slice(0, 3);
+      } catch { /* nothing to hang */ }
+    }
+    if (!items.length) return;
+    if (picks) setText(label.firstElementChild!, t("ui.title.picks"));
+    items.forEach((c, i) => {
+      const img = h<HTMLImageElement>("img", { alt: "", loading: "lazy", decoding: "async", draggable: "false" });
+      img.src = c.picture;
+      const fromHut = c.id.startsWith("pick:");
+      const by = fromHut ? t("ui.gallery.picks.by") : c.by;
+      const b = h<HTMLButtonElement>("button.tstrip__item", {
+        type: "button", style: { "--tilt": `${(seeded(c.id) - 0.5) * 7}deg`, "--i": String(i) },
+        "aria-label": t("ui.gallery.visit", { name: c.name, by }),
+        onclick: async () => {
+          if (b.classList.contains("is-opening")) return;
+          ctx.sound("tap");
+          if (fromHut) ctx.picks.add(c.id);
+          b.classList.add("is-opening");
+          try { await game.act.visit(c); }
+          catch (e) { b.classList.remove("is-opening"); ctx.toast(t(`gallery.error.${(e as { code?: string }).code ?? "error"}`), { tone: "red" }); }
+        },
+      }, h("span.tstrip__pic", img), h("span.tstrip__name", c.name), by ? h("span.tstrip__by", t("ui.gallery.by", { name: by })) : null);
+      row.appendChild(b);
+    });
+    el.hidden = false;
+  })();
+  return el;
 }

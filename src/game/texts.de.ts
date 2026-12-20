@@ -475,6 +475,7 @@ export const de: Texts = {
   "crab.note.flagBack": "Deine Fahne ist umgefallen. Sie ist wieder in deiner Tasche: Stell sie neu auf.",
   "crab.tip.beach.coral": "Die Korallenbucht. Die Muscheln und Korallenstücke, die hier herumliegen, darfst du hier benutzen: Schau unter Dinge.",
   "crab.tip.beach.delta": "Lehm. Klopf ihn fest, und die Sonne brennt ihn hart. Und der Fluss da? Grab ihm einen Kanal in deinen Graben.",
+  "crab.note.remix": "Deine eigene Kopie von {name}. Änder, was du willst, dann teil sie: Sie erscheint als Umbau.",
   "crab.tip.sieve": "Schüttel das Sieb über der Stelle, wo ich gekratzt habe. Kleine Funde kommen hoch.",
 
   // ---- Die erste Burg ----

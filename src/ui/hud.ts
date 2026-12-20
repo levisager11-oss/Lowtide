@@ -28,6 +28,8 @@ export function createHud(ctx: Ctx) {
   const pause = knob("pause", t("ui.pause"), () => { ctx.sound("open"); act.pause(true); }, { paint: "teal", hint: "Esc" });
   const boardBtn = knob("sun", t("ui.free.open"), () => { ctx.sound("open"); ctx.open("free"); }, { paint: "sun" });
   const photoBtn = knob("camera", t("ui.photo"), () => { ctx.sound("tap"); ctx.photo(true); }, { paint: "white", hint: "P" });
+  // In free build, sharing is one tap away (where it works).
+  const shareBtn = knob("share", t("ui.end.share"), () => { ctx.sound("open"); ctx.open("share"); }, { paint: "red" });
 
   // ---- Challenge goals on a slate ----
   const goals = createGoals(ctx);
@@ -43,7 +45,7 @@ export function createHud(ctx: Ctx) {
 
   const tl = h("div.hud__tl", h("div.hud__clockrow", clock.el, score.el), guide.el, goals.el, freeSign, note.el);
   const tc = h("div.hud__tc", wave.el, visit.top);
-  const tr = h("div.hud__tr", h("div.hud__knobs", photoBtn, boardBtn, pause), fmini.el);
+  const tr = h("div.hud__tr", h("div.hud__knobs", shareBtn, photoBtn, boardBtn, pause), fmini.el);
   const side = h("div.hud__side", h("div.hud__undo", undo, redo), rack.rack);
   const corner = h("div.hud__corner", bell.el, bucket.el);
   const el = h("div.hud", guide.mark, tl, tc, tr, side, corner, rack.options, rack.tray, visit.bottom);
@@ -73,6 +75,7 @@ export function createHud(ctx: Ctx) {
         toggle(el, "is-build", s.phase === "build");
       }
       if (mode === "free") setText(freeSign.firstElementChild!, t(`beach.${s.beach}.name`));
+      shareBtn.hidden = !(mode === "free" && s.gallery === "ready");
       undo.disabled = !s.canUndo;
       redo.disabled = !s.canRedo;
       if (mode !== "visit") {
@@ -170,7 +173,8 @@ function createVisitHud(ctx: Ctx) {
       },
     });
   } });
-  const bottom = h("div.visit-bottom", backBtn, remix, report, remove);
+  const hint = chalkboard([h("p.visit__hint.chalk.chalk--brush", t("ui.visit.hint"))], "visit__hintboard");
+  const bottom = h("div.visit-bottom", h("div.visit__hintrow", hint.el), backBtn, remix, report, remove);
   let key = "";
   return {
     top, bottom,
