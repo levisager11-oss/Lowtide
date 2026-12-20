@@ -54,7 +54,7 @@ export function createSim(bus: Bus): Sim {
     if (W.waterAwake) {
       waterStep(W, dt);
       // Rest once everything is still: no waves coming, the tide not moving, nobody digging.
-      const calm = W.maxSpeed < 0.008 && W.pulses.length === 0 && W.level === W.target && W.sinceEdit > 1 && W.collapseCount === 0;
+      const calm = W.maxSpeed < 0.008 && W.pulses.length === 0 && W.level === W.target && W.sinceEdit > 1 && W.collapseCount === 0 && !W.river;
       W.stillTime = calm ? W.stillTime + dt : 0;
       if (W.stillTime > 1.5) {
         W.waterAwake = false;

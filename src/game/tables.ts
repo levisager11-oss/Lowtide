@@ -40,6 +40,7 @@ export const BRUSH_FEEL: Record<BrushKind, BrushFeel> = {
   drip: { rMin: 0.025 * TOY, rMax: 0.08 * TOY, strength: 0.7, still: 1 },    // drips stack best while still
   rake: { rMin: 0.15 * TOY, rMax: 0.5 * TOY, strength: 0.5, still: 0 },      // only combs while moving
   finger: { rMin: 0.012 * TOY, rMax: 0.03 * TOY, strength: 0.8, still: 0 },
+  sieve: { rMin: 0.12 * TOY, rMax: 0.4 * TOY, strength: 0.6, still: 0.8 },    // sifts the top layer: brings small finds up
 };
 
 /** Seconds without movement after which the stroke counts as "still" (direction 0, 0). */
@@ -158,6 +159,8 @@ export const BEACH_SEA: Record<BeachId, { power: number; period: number; surge: 
   nordic: { power: 1.15, period: 0.75, surge: 0.95, waves: 1.1 }, // fast hard waves
   moonlit: { power: 0.85, period: 1.2, surge: 1.35, waves: 0.9 }, // calm water, long tides
   volcanic: { power: 1, period: 1, surge: 1.1, waves: 1 },        // always two surges
+  coral: { power: 0.78, period: 1.5, surge: 1.1, waves: 0.85 },   // the gentlest sea: low, long, slow waves
+  delta: { power: 0.95, period: 1, surge: 1, waves: 1 },          // an ordinary sea; the river is the difference
 };
 
 // ---- Scoring -------------------------------------------------------------------------------

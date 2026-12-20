@@ -9,6 +9,7 @@
 import { CELL, MAX_HEIGHT, N, NZ, cellX, cellZ, clamp } from "../core/constants";
 import { NN, REPOSE_MQ, WM, WNN, type World } from "./world";
 import {
+  BAKE_BELOW, BAKE_FROM, BAKE_RATE,
   CAPILLARY_HEIGHT, COLLAPSE_MIN, DRAIN_MOIST_RATE, DRAIN_RATE, DRAIN_TO, DRY_RATE, PACK_FLOOR_START, PACK_MOIST_FLOOR,
   SEEP_RATE, SIM_DT, SLIDE_LAYER, UNDERCUT_CHAIN, UNDERCUT_HEAL, UNDERCUT_INWARD, UNDERCUT_PACK, UNDERCUT_SEEP, FACE_MIN, WICK_HEIGHT, WICK_RATE,
 } from "./params";
@@ -126,6 +127,9 @@ export function soilPass(W: World): void {
   const { ground, moist, pack, water, solid, undercut, foam } = W;
   const table = W.table;
   const dryRate = DRY_RATE * W.bp.dry * dt;
+  // Clay (the delta): packed clay dries further and is baked harder as it does.
+  const floorK = W.bp.floor ?? 1;
+  const bake = (W.bp.bake ?? 0) * BAKE_RATE * dt;
   const seaRow = 2 * W.edgeRow + 2;
   let waterChanged = false;
   for (let r = 0; r < SOIL_ROWS; r++) {
@@ -152,9 +156,13 @@ export function soilPass(W: World): void {
         if (m < target) {
           m += (target - m) * Math.min(1, dt * WICK_RATE);
         } else {
-          const floor = Math.max(target, moistFloor(pack[k]));
+          const floor = Math.max(target, moistFloor(pack[k]) * floorK);
           if (m > DRAIN_TO && m > floor) m = Math.max(floor, DRAIN_TO, m - DRAIN_MOIST_RATE * dt);
           else if (m > floor) m = Math.max(floor, m - dryRate);
+        }
+        if (bake > 0 && m < BAKE_BELOW) {
+          const p = pack[k];
+          if (p > BAKE_FROM && p < 1) pack[k] = p + bake > 1 ? 1 : p + bake;
         }
         // A face standing in soaked sand is weakened from below (the wet foot seeps into it); otherwise it heals.
         let seep = 0;
@@ -184,7 +192,7 @@ export function soilPass(W: World): void {
         // A dry cell getting water: the solver has to start visiting it.
         if (h <= 0 && add > 0) waterChanged = true;
         h += add;
-      } else if (h > 0 && eta > table + 0.001) {
+      } else if (h > 0 && eta > table + 0.001 && !W.riverBed[k]) {
         // ...and water standing above it soaks away (slower through packed or soaked sand).
         let rate = DRAIN_RATE * (1 - 0.6 * pack[k]) * dt;
         if (m > 0.95) rate *= 0.6;

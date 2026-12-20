@@ -2,13 +2,13 @@
 // to where something is happening. The other files in src/sim are functions over a World.
 import type { Bus } from "../core/bus";
 import type { BeachId } from "../core/catalog";
-import { CELL, CELLS, DIG_DEPTH, EDGE_FADE, LOW_TIDE, N, NZ, Z_MAX, cellX, cellZ, clamp, smoothstep } from "../core/constants";
-import { beachProfile } from "../core/beachProfile";
+import { CELL, CELLS, DIG_DEPTH, EDGE_FADE, HALF, LOW_TIDE, N, NZ, Z_MAX, cellX, cellZ, clamp, smoothstep } from "../core/constants";
+import { beachProfile, riverAt, riverSurface, RIVER_DEPTH } from "../core/beachProfile";
 import { hash2, rng } from "../core/noise";
 import type { Events, SimFields, WaveFront } from "../core/contracts";
 import { BEACH_PARAMS, type BeachParams } from "./beaches";
 import {
-  REPOSE_JITTER, REPOSE_LOOSE, REPOSE_MOIST, REPOSE_PACKED, SLUMP_RATE_DAMP, SLUMP_RATE_DRY, SLUMP_RATE_SOAKED,
+  BAKED_ANGLE, REPOSE_JITTER, REPOSE_LOOSE, REPOSE_MOIST, REPOSE_PACKED, SLUMP_RATE_DAMP, SLUMP_RATE_DRY, SLUMP_RATE_SOAKED,
 } from "./params";
 import type { SimThing } from "./things";
 import type { History } from "./history";
@@ -64,6 +64,14 @@ export class World {
   readonly solid = new Uint8Array(NN);
   /** Fixed random factor per cell on the angle of repose. */
   readonly jitter = new Float32Array(NN);
+  /**
+   * The delta's river: the level of its water just outside the plot's left side per water row
+   * (-Infinity where it doesn't run), and the sand cells of its bed inside (1), where its water
+   * neither drains away nor lets the solver rest.
+   */
+  readonly riverL = new Float32Array(NZ >> 1).fill(-Infinity);
+  readonly riverBed = new Uint8Array(NN);
+  river = false;
   /** Ground just beyond the seaward edge of the simulated water (the open sea there), per column. */
   readonly seaGround = new Float32Array(N);
 
@@ -246,9 +254,44 @@ export class World {
     this.nextThingId = 1;
     this.solidDirty = true;
     this.sinceEdit = 99;
+    this.initRiver();
     this.initMoisture();
     this.fillSea();
     this.markDirty(0, 0, N - 1, NZ - 1);
+  }
+
+  /** Where the delta's river comes in and which cells are its bed (nothing on other beaches). */
+  initRiver(): void {
+    this.riverL.fill(-Infinity);
+    this.riverBed.fill(0);
+    this.river = !!this.bp.river;
+    if (!this.river) return;
+    const rows = NZ >> 1;
+    for (let J = 0; J < rows; J++) {
+      const z = cellZ(2 * J + 1);
+      const r = riverAt(-HALF + CELL, z);
+      // Water outside stands over the bed out to where the banks rise above it.
+      if (r && r.d < 0.75) this.riverL[J] = riverSurface(r.s);
+    }
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < N; i++) {
+      const r = riverAt(cellX(i), cellZ(j));
+      // Its bed, and the fan where it spreads over the foreshore to the sea.
+      const z = cellZ(j);
+      if (r && r.d < 0.62 + Math.max(0, z - 2) * 0.45 && this.base[j * N + i] < riverSurface(r.s) + 0.005) this.riverBed[j * N + i] = 1;
+    }
+  }
+
+  /** The river's water over its bed (and in anything dug beside it that it reaches). */
+  fillRiver(): void {
+    if (!this.river) return;
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < N; i++) {
+      const k = j * N + i;
+      if (!this.riverBed[k] || this.solid[k]) continue;
+      const r = riverAt(cellX(i), cellZ(j));
+      if (!r) continue;
+      const d = Math.min(riverSurface(r.s), this.base[k] + RIVER_DEPTH * 1.2) - this.ground[k];
+      if (d > this.water[k]) this.water[k] = d;
+    }
   }
 
   /** Moisture the untouched beach starts with: damp near the water table, dry on the berm. */
@@ -269,6 +312,7 @@ export class World {
       const d = lvl - this.ground[k];
       this.water[k] = d > 0 && !this.solid[k] ? d : 0;
     }
+    this.fillRiver();
     for (let J = 0; J < WMZ; J++) {
       for (let I = 0; I < WM; I++) {
         const k = 2 * J * N + 2 * I;
@@ -319,6 +363,9 @@ export class World {
         let add = bp.angleAdd + bp.dampAdd * dampness;
         if (add < 0) add *= 1 - p * dampness;
         let deg = loose + (packed - loose) * p + add;
+        // Clay that was packed keeps its steep sides as it dries: the sun bakes it hard. (Soaked,
+        // it softens like any sand: the water takes its packing away.)
+        if (bp.bake && m < 0.86) deg = Math.max(deg, BAKED_ANGLE * bp.bake * smoothstep(0.45, 0.85, p) + deg * (1 - bp.bake * smoothstep(0.45, 0.85, p)));
         deg = clamp(deg, 10, 88.5);
         this.tanTable[mq * REPOSE_PQ + pq] = Math.tan((deg * Math.PI) / 180);
       }
