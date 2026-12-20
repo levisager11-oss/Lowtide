@@ -27,6 +27,8 @@ export function fakePicture(seed: number, beach: BeachId = "dunes", w = 320, h =
     nordic: ["#b6bdc0", "#8d979b", "#3d5560", "#7d7468"],
     moonlit: ["#1c2a4a", "#2c3e66", "#1b3d58", "#8f93a8"],
     volcanic: ["#d6684a", "#8a3a3a", "#2b3940", "#2b2726"],
+    coral: ["#bfe4f0", "#f6dbe0", "#26c0bc", "#f6d2c8"],
+    delta: ["#e8d8b4", "#f4c890", "#2a8a8a", "#e09a66"],
   };
   const [s1, s2, sea, sand] = pal[beach];
   let sky = g.createLinearGradient(0, 0, 0, h * 0.45);

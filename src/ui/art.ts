@@ -29,6 +29,20 @@ const BEACH: Record<BeachId, { sky: [string, string, string]; sea: [string, stri
     extra: `<path d="M70 52 L86 30 L92 33 L104 52 Z" fill="#2a1e1e"/><path d="M84 31 q-4 -8 2 -14 q6 -6 2 -12" stroke="#d9cfc5" stroke-width="3" fill="none" opacity=".45" stroke-linecap="round"/>
       <g fill="#fff" opacity=".7"><circle cx="20" cy="88" r=".7"/><circle cx="40" cy="80" r=".6"/><circle cx="66" cy="92" r=".7"/><circle cx="90" cy="84" r=".6"/></g>`,
   },
+  coral: {
+    sky: ["#4aa6d8", "#bfe4f0", "#f6dbe0"], sea: ["#10a8b2", "#86e6dc"], sand: ["#f8d8d0", "#e8b0a8"], sun: "#fff6f0",
+    extra: `<path d="M16 86 c0 -6 -4 -8 -3 -12 M16 86 c1 -5 4 -6 4 -10 M16 86 c-2 -3 -6 -3 -7 -6" stroke="#ff7a9a" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <path d="M100 84 l4 -6 l4 6 z" fill="#fff4ec" stroke="#e8a0a0" stroke-width=".8"/><circle cx="60" cy="90" r="2" fill="#ff9ab0"/><circle cx="74" cy="80" r="1.4" fill="#fff"/>
+      <path d="M104 80 C106 64 105 55 101 46" stroke="#6b4a2b" stroke-width="2.2" fill="none"/>
+      <path d="M101 46 C94 40 86 42 82 47 M101 46 C105 38 114 38 118 43 M101 46 C97 37 99 31 104 28" stroke="#2f7a3a" stroke-width="3" fill="none" stroke-linecap="round"/>`,
+  },
+  delta: {
+    sky: ["#3f8ed0", "#e8d8b4", "#f4c890"], sea: ["#2a8a8a", "#6cc0b0"], sand: ["#e09a66", "#b8643c"], sun: "#fff2d0",
+    extra: `<path d="M0 50 L10 40 L24 40 L30 50 Z M86 50 L92 36 L110 36 L116 50 Z" fill="#c0603a"/><path d="M10 40 L24 40 M92 36 L110 36" stroke="#e8a070" stroke-width="1.4"/>
+      <path d="M0 74 C24 72 34 80 46 86 C56 92 60 96 62 100 L50 100 C46 94 40 90 30 86 C20 82 10 80 0 80 Z" fill="#4ab0b0"/>
+      <path d="M8 76 C24 76 34 82 44 88" stroke="#d8f6f0" stroke-width=".8" fill="none" opacity=".8"/>
+      <path d="M96 82 C97 70 96 62 93 54" stroke="#6b4a2b" stroke-width="2.2" fill="none"/><path d="M93 54 C87 49 80 51 77 55 M93 54 C97 47 105 47 108 51 M93 54 C89 46 91 41 95 38" stroke="#5a7a2a" stroke-width="3" fill="none" stroke-linecap="round"/>`,
+  },
 };
 
 /** A painted picture of a beach (for postcards, the shop shelf, the daily sign). */

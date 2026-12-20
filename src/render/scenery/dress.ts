@@ -2,7 +2,7 @@
 // beach's seed. Produces geometry for world.ts to wrap in meshes.
 import * as THREE from "three";
 import { HALF, LOW_TIDE, Z_MAX, Z_MID, HALF_Z } from "../../core/constants";
-import { beachProfile } from "../../core/beachProfile";
+import { beachProfile, riverLine } from "../../core/beachProfile";
 import type { BeachId } from "../../core/catalog";
 import { fbm2, hash2, rng } from "../../core/noise";
 import { C, Geo, mix, mul, V3, vary, type RGB } from "./geo";
@@ -65,6 +65,17 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
     for (const s of segs) if (distSeg(x, z, s) < s.w + pad) return false;
     return true;
   };
+  // The delta's river: nothing grows or stands in its valley.
+  if (beach === "delta") {
+    let last: THREE.Vector2 | null = null;
+    for (const p of riverLine()) {
+      if (p.x > -HALF + 0.2 || p.x < -72) continue;
+      const v = new THREE.Vector2(p.x, p.z);
+      if (last && v.distanceTo(last) < 1) continue;
+      if (last) segs.push({ a: last, b: v, w: 1.35 });
+      last = v;
+    }
+  }
   // The plot reaches from z = -HALF out under the sea to Z_MAX: nothing fixed stands on it.
   const plotDist = (x: number, z: number) => Math.hypot(Math.max(0, Math.abs(x) - HALF), Math.max(0, Math.abs(z - Z_MID) - HALF_Z));
   const inPlot = (x: number, z: number, m: number) => Math.abs(x) < HALF + m && Math.abs(z - Z_MID) < HALF_Z + m;

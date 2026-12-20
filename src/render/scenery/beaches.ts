@@ -251,4 +251,77 @@ export const DRESSINGS: Record<BeachId, Dressing> = {
     butterflies: [C(0xff6a30), C(0xffc040)],
     fireflies: 0, gulls: 3, seaGlow: [0, 0, 0], islet: false,
   },
+
+  // Coral Cove: a soft pink beach under palms, with sea grape and hibiscus behind it and the
+  // richest coral garden of all in the shallows.
+  coral: {
+    seed: 606,
+    grass: { base: C(0x4f8a3a), tip: C(0xc0d080), density: 0.45, height: 0.5 },
+    bloom: 1.25,
+    species: [
+      { kind: "broadleaf", leaf: C(0x4a9a44), tints: [C(0xffffff)], weight: 0.9, size: [0.9, 1.4] },                             // sea grape
+      { kind: "berryshrub", leaf: C(0x3f8a3a), tints: [C(0xff4a7a), C(0xff7aa8), RED, C(0xffd0e0)], weight: 1.2, size: [0.6, 1.0] },    // hibiscus
+      { kind: "creeper", leaf: C(0x4f9a40), tints: [C(0xff6ab0), MAG, C(0xffb0d8)], weight: 1.3, size: [1.26, 1.96] },           // beach morning glory
+      { kind: "rosette", leaf: C(0x6aa880), tints: [C(0xffa0c0), C(0xf0e070)], weight: 0.6, size: [0.35, 0.6] },
+      { kind: "daisy", leaf: C(0x4f9440), tints: [WHITE, C(0xffd0e0), YELLOW], weight: 0.6, size: [0.98, 1.4] },
+    ],
+    trees: [
+      { kind: "palm", leaf: C(0x4f9a38), spots: [[-8.2, -4.4, 7.6], [10, -5.6, 8.2], [-13, -10, 9.2], [15, -12, 7.8], [-23, -15, 8.6], [26, -15, 9.4], [-35, -9, 8.2], [38, -11, 7.4], [-19, -21, 10], [21, -23, 9]] },
+      { kind: "bush", leaf: C(0x3f8a3a), spots: [[-12, -5.2, 1.2], [12.5, -4.6, 1.1], [17, -8.6, 1.4], [-16, -7.4, 1.3]], flowers: C(0xff6aa0) },
+      { kind: "banana", leaf: C(0x5aa83c), spots: [[-10.5, -7.5, 2.2], [13.5, -8.5, 2.4]] },
+    ],
+    rock: { base: C(0xe0c4b8), top: C(0xf6e4dc), under: C(0xa08080), moss: C(0x6aa04a), lichen: C(0xf0a0b0), barnacle: C(0xffffff) },
+    pebble: [C(0xf6d0d0), C(0xe8a0a8), C(0xfff0f0), C(0xf0b8b0)],
+    reef: [
+      { kind: "branch", tints: [CPINK, C(0xff6a8a), C(0xffb0c8), CREAM, CORAL], weight: 1.5, size: [0.5, 1.0], depth: [0.1, 2.4] },
+      { kind: "head", tints: [C(0xffc0d0), C(0xf0a0b0), CREAM, C(0xc0e0a0)], weight: 0.8, size: [0.3, 0.6], depth: [0.1, 2.6] },
+      { kind: "fan", tints: [C(0xd060c0), C(0xff7aa0), C(0xb070e0)], weight: 0.8, size: [0.6, 1.0], depth: [0.3, 2.6] },
+      { kind: "tube", tints: [MAG, CPINK, C(0x60c0e0)], weight: 0.6, size: [0.5, 0.9], depth: [0.2, 2.4] },
+      { kind: "anemone", tints: [C(0xff80d0), C(0x80ffd0)], weight: 0.5, size: [0.5, 0.8], depth: [0.2, 2.2] },
+      { kind: "grass", tints: [C(0xffffff)], weight: 0.6, size: [0.4, 0.7], depth: [0.05, 1.0], leaf: C(0x5aa850) },
+    ],
+    reefDensity: 1.6,
+    seabed: { urchin: [C(0x6a2a6a), C(0x2a2040)], star: [C(0xff6a8a), ORANGE, C(0xb060c0)], shell: [C(0xffd0e0), CREAM, C(0xffffff)] },
+    far: { cliff: C(0xe8cfc0), strata: C(0xd0a8a0), top: C(0x3f9a40), topLit: C(0x7ac060), base: C(0x8a7070), trees: C(0x3a8a3a), treeKind: "palm" },
+    lamp: "lantern",
+    boat: { hull: C(0xfaf4ee), stripe: C(0xf28cb4), upturned: false },
+    groynes: false, jetty: true, perch: false,
+    butterflies: [C(0xff8ab0), C(0x3a8af0), C(0xffffff), C(0xf6c445)],
+    fireflies: 0, gulls: 2, seaGlow: [0, 0, 0], islet: true,
+  },
+
+  // The Desert Delta: red clay flats, date palms and tamarisk by the river, reeds along its
+  // banks, succulents and spiny shrubs on the dry ground, red cliffs far behind.
+  delta: {
+    seed: 707,
+    grass: { base: C(0x8a7a3a), tip: C(0xe0c880), density: 0.45, height: 0.6 },
+    bloom: 0.7,
+    species: [
+      { kind: "reed", leaf: C(0x7a8a48), tints: [C(0x8a6a40)], weight: 1.1, size: [0.8, 1.2] },
+      { kind: "rosette", leaf: C(0x7aa090), tints: [C(0xff7a40), C(0xf6c445)], weight: 1.0, size: [0.3, 0.5] },                   // agaves
+      { kind: "shrub", leaf: C(0x8a8a50), tints: [C(0xf6c445), C(0xe8a040)], weight: 0.8, size: [0.45, 0.8] },                    // desert broom
+      { kind: "spike", leaf: C(0x7a8a50), tints: [C(0xff6a3a), C(0xffa040)], weight: 0.5, size: [0.5, 0.8] },                     // desert lilies
+      { kind: "cushion", leaf: C(0x7a8a5a), tints: [C(0xe870a0), C(0xf0a0c0)], weight: 0.5, size: [0.4, 0.65] },                  // tamarisk pink
+    ],
+    trees: [
+      { kind: "palm", leaf: C(0x6a8a3a), spots: [[-9.5, -4.6, 7.4], [-13, -0.2, 8.6], [-20, -5.8, 9], [-27, -1.4, 8], [11, -8.5, 8], [17, -13, 9], [-34, -7, 9.4], [30, -16, 8.4]] },
+      { kind: "bush", leaf: C(0x8a9a5a), spots: [[-11.8, -6.8, 1.2], [12, -6, 1.3], [16, -9, 1.1], [-17, -3.8, 1.3]], flowers: C(0xf0a0c0) },
+    ],
+    rock: { base: C(0xb8603a), top: C(0xe09060), under: C(0x6a3024), moss: C(0x8a9a4a), lichen: C(0xf2c060), barnacle: C(0xf0e4d8) },
+    pebble: [C(0x9a5a3c), C(0xc08060), C(0x6a4a3a), C(0xd8b090)],
+    reef: [
+      { kind: "grass", tints: [C(0xffffff)], weight: 1.4, size: [0.4, 0.75], depth: [0.05, 1.4], leaf: C(0x6a9a4a) },
+      { kind: "weed", tints: [C(0xb06a3a), C(0x8a7a3a)], weight: 0.9, size: [0.3, 0.55], depth: [0.05, 2.0] },
+      { kind: "head", tints: [C(0xe8b070), C(0xd09060)], weight: 0.4, size: [0.3, 0.5], depth: [0.2, 2.4] },
+      { kind: "fan", tints: [C(0xe08050), C(0xf0c080)], weight: 0.3, size: [0.5, 0.8], depth: [0.5, 2.6] },
+    ],
+    reefDensity: 0.7,
+    seabed: { urchin: [C(0x3a2a2a), C(0x6a3a2a)], star: [ORANGE, C(0xe8603a)], shell: [CREAM, C(0xe8c0a0)] },
+    far: { cliff: C(0xc0603a), strata: C(0x8a3a24), top: C(0xd8a060), topLit: C(0xf0c080), base: C(0x6a3024), trees: C(0x6a7a3a), treeKind: "palm" },
+    lamp: "torch",
+    boat: { hull: C(0x1f7a8a), stripe: C(0xf6c445), upturned: true },
+    groynes: false, jetty: false, perch: true,
+    butterflies: [C(0xf6c445), C(0xff8a3a), C(0xffffff)],
+    fireflies: 0, gulls: 4, seaGlow: [0, 0, 0], islet: false,
+  },
 };

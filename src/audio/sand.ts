@@ -38,6 +38,8 @@ const RECIPES: Record<BrushKind, Recipe> = {
   drip: { grit: 0.05, gritRate: 0.9, gritF: 2000, gritQ: 0.7, hiss: 0.08, hissF: 3000, hissQ: 0.6, speed: 0, hit: "plop", rate: 4.5, rateSpeed: 0 },
   rake: { grit: 0.8, gritRate: 1.1, gritF: 2600, gritQ: 1.6, hiss: 0.3, hissF: 2000, hissQ: 0.8, speed: 0.9, hit: "none", rate: 0, rateSpeed: 0, rasp: true },
   finger: { grit: 0.7, gritRate: 1.6, gritF: 5200, gritQ: 1.4, hiss: 0.1, hissF: 4000, hissQ: 1, speed: 0.9, hit: "none", rate: 0, rateSpeed: 0 },
+  // A fine shushing rain of grains through the mesh, with the mesh's soft tick as it is shaken.
+  sieve: { grit: 0.35, gritRate: 2.2, gritF: 6200, gritQ: 0.5, hiss: 0.55, hissF: 7200, hissQ: 0.5, speed: 0.4, hit: "tick", rate: 5, rateSpeed: 2 },
 };
 
 interface Voice {

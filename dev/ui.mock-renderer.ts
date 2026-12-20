@@ -10,6 +10,8 @@ const LOOK: Record<BeachId, { sky: [string, string, string]; sea: [string, strin
   nordic: { sky: ["#7f8b92", "#b4bcbf", "#cfd3d1"], sea: ["#304b57", "#58717a"], wet: "#5f574e", dry: "#8e8577", sun: "#eef0ec" },
   moonlit: { sky: ["#0d1630", "#1d2d55", "#34497a"], sea: ["#0f2c45", "#2a6a86"], wet: "#4a4f63", dry: "#8a8ca0", sun: "#eef2ff", night: true },
   volcanic: { sky: ["#3a2433", "#b2483a", "#f08a4b"], sea: ["#1f2d34", "#3b5660"], wet: "#1e1b1a", dry: "#3a3533", sun: "#ffd08a" },
+  coral: { sky: ["#4aa6d8", "#bfe4f0", "#f6dbe0"], sea: ["#10a8b2", "#86e6dc"], wet: "#b07470", dry: "#f6d2c8", sun: "#fff6f0" },
+  delta: { sky: ["#3f8ed0", "#e8d8b4", "#f4c890"], sea: ["#2a8a8a", "#6cc0b0"], wet: "#80402a", dry: "#e8a070", sun: "#fff2d0" },
 };
 
 export function createMockRenderer(canvas: HTMLCanvasElement, bus: Bus): Renderer & { inputOn: boolean } {

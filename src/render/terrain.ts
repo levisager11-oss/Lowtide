@@ -11,6 +11,7 @@ import { qualityDefines } from "./uniforms";
 import { beachFragment, beachVertex, plotFragment, plotVertex } from "./shaders/sand";
 import { plotWaterFragment, plotWaterVertex, seaFragment, seaVertex } from "./shaders/water";
 import { TILE_CELLS } from "./shaders/common";
+import { createRiver } from "./river";
 
 /** How far the beach reaches around the plot (m). */
 export const BEACH_X = 64;
@@ -189,6 +190,9 @@ export function createTerrain(u: Shared): Terrain {
   water.renderOrder = 2;
   sea.renderOrder = 1;
   group.add(plot, beach, sea, water);
+  // The delta's river outside the plot.
+  const river = createRiver(u);
+  group.add(river.mesh);
 
   let built = "";
   const FINE_M = N * 2, FINE_MZ = NZ * 2;   // fine grid segments across and along
@@ -234,6 +238,7 @@ export function createTerrain(u: Shared): Terrain {
       fine.setDrawRange(0, n);
     },
     build(id, q) {
+      river.setBeach(id === "delta");
       const key = id + q;
       if (key === built) return;
       const qualityChanged = built.slice(-1) !== String(q);
@@ -261,6 +266,7 @@ export function createTerrain(u: Shared): Terrain {
       if (import.meta.env?.DEV) console.debug(`[render] terrain ${id} q${q} built in ${(performance.now() - t0).toFixed(0)} ms`);
     },
     dispose() {
+      river.dispose();
       for (const m of [plot, beach, water, sea]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
       fine = null;
     },

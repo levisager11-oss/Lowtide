@@ -36,6 +36,9 @@ export const MIX = {
     whistle: 0.018,
     gull: 0.035,
     cricket: 0.02,
+    bird: 0.03,
+    river: 0.05,
+    cicada: 0.012,
     rumble: 0.13,
     steam: 0.05,
   },
@@ -43,7 +46,7 @@ export const MIX = {
   /** Sand under the tools at full amount. */
   sand: {
     scoop: 0.4, pour: 0.12, pat: 0.17, smooth: 0.17, carve: 0.38, level: 0.24,
-    trench: 0.26, wall: 0.12, water: 0.09, drip: 0.27, rake: 0.33, finger: 0.42,
+    trench: 0.26, wall: 0.12, water: 0.09, drip: 0.27, rake: 0.33, finger: 0.42, sieve: 0.2,
   },
 
   fx: {
@@ -89,6 +92,12 @@ export interface BeachSound {
   gulls: number;
   crickets: boolean;
   volcano: boolean;
+  /** Small birds singing in the trees behind the beach (calls per minute; none if left out). */
+  birds?: number;
+  /** A river babbling past (the delta). */
+  river?: boolean;
+  /** Cicadas buzzing in the heat. */
+  cicadas?: boolean;
   music: {
     /** MIDI note of the key. */
     root: number;
@@ -156,6 +165,26 @@ export const BEACH_SOUND: Record<BeachId, BeachSound> = {
       root: 52, scale: [0, 2, 3, 7, 8], bpm: 64, voice: "lowmallet",
       chords: [[0, 7, 14, 15], [-4, 3, 7, 12], [-2, 3, 10, 14], [1, 5, 8, 13]],
       home: [0, 7, 12, 15, 19], padCut: 650, density: 0.5,
+    },
+  },
+  coral: {
+    sea: { level: 0.65, dark: 850, bright: 1800, breath: [10, 16], pebbles: 0, hard: 0.1 },
+    wind: { level: 0.3, gust: 0.3, f: 680, whistle: 0, low: 0 },
+    gulls: 0.8, crickets: false, volcano: false, birds: 3,
+    music: {
+      root: 67, scale: [0, 2, 4, 6, 7, 9], bpm: 78, voice: "kalimba",
+      chords: [[0, 4, 7, 11], [2, 6, 9, 14], [-5, 2, 7, 11], [-3, 4, 9, 12]],
+      home: [0, 4, 7, 11, 16], padCut: 1200, density: 0.55,
+    },
+  },
+  delta: {
+    sea: { level: 0.85, dark: 620, bright: 1400, breath: [7, 11], pebbles: 0.2, hard: 0.4 },
+    wind: { level: 0.4, gust: 0.6, f: 560, whistle: 0, low: 0.15 },
+    gulls: 1.2, crickets: false, volcano: false, river: true, cicadas: true,
+    music: {
+      root: 60, scale: [0, 1, 4, 5, 7, 8, 10], bpm: 68, voice: "marimba",
+      chords: [[0, 7, 12, 16], [1, 5, 8, 13], [-2, 5, 10, 13], [0, 4, 7, 10]],
+      home: [0, 7, 12, 16, 19], padCut: 800, density: 0.5,
     },
   },
 };
