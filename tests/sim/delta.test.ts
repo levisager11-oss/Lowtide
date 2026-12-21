@@ -20,7 +20,6 @@ describe("the Desert Delta", () => {
     for (let k = 0; k < W.ground.length; k++) deepest = Math.min(deepest, W.ground[k] - W.base[k]);
     expect(deepest).toBeGreaterThan(-0.03);
     expect(W.water[at(1, -1)]).toBe(0);
-    expect(sim.waterActive).toBe(true);
   }, 60_000);
 
   it("fills a moat dug from the river", () => {
@@ -63,5 +62,25 @@ describe("the other beaches", () => {
       expect(W.water[at(-5.0, -0.95)]).toBe(0);
     }
     expect(riverAt(4, -4)).toBe(null);
+  }, 60_000);
+});
+
+describe("the delta's river at rest", () => {
+  it("rests once settled, looks the same, and wakes on an edit", () => {
+    const { sim, W } = rig("delta");
+    run(sim, 20);
+    expect(sim.waterActive).toBe(false);
+    const k = at(-3.7, 0);
+    const depth = W.water[k];
+    expect(depth).toBeGreaterThan(0.015);
+    run(sim, 10);
+    expect(sim.waterActive).toBe(false);
+    expect(W.water[k]).toBeCloseTo(depth, 6);
+    // Digging beside the river wakes it, and it settles again afterwards.
+    sim.brush({ kind: "scoop", x: -3.2, z: 0.4, radius: 0.22, strength: 1, dt: 0.1, dirX: 1, dirZ: 0, carried: 0, carriedMoist: 0.5 });
+    run(sim, 0.5);
+    expect(sim.waterActive).toBe(true);
+    run(sim, 25);
+    expect(sim.waterActive).toBe(false);
   }, 60_000);
 });

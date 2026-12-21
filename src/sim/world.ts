@@ -72,6 +72,10 @@ export class World {
   readonly riverL = new Float32Array(NZ >> 1).fill(-Infinity);
   readonly riverBed = new Uint8Array(NN);
   river = false;
+  /** The look at the river's water total that tells when it has settled (see riverSteady in index.ts). */
+  riverClock = 0;
+  riverTotal = -1;
+  riverQuiet = false;
   /** Ground just beyond the seaward edge of the simulated water (the open sea there), per column. */
   readonly seaGround = new Float32Array(N);
 
@@ -433,6 +437,8 @@ export class World {
   }
 
   wakeWater(): void {
+    this.riverTotal = -1;
+    this.riverQuiet = false;
     this.waterAwake = true;
     this.waterDirty = true;
     this.stillTime = 0;

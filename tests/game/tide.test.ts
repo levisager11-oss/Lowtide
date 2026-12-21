@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGame } from "../../src/game";
 import type { Game, Phase } from "../../src/core/contracts";
 import { scoreTide, multiplierOf } from "../../src/game/scoring";
@@ -6,9 +6,26 @@ import { SCORE, TOY_CM, TOY_LITRE } from "../../src/game/tables";
 import { createFakeSim, installToki, run, setup, type FakeSim } from "./fakes";
 import type { Bus } from "../../src/core/bus";
 
+afterEach(() => { vi.restoreAllMocks(); });
+
 let game: Game, sim: FakeSim, bus: Bus, toki: ReturnType<typeof installToki>;
 
+/** A small seeded generator (mulberry32): the game's wobble in the forecast and the washed-up things are random. */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 beforeEach(() => {
+  // Without a fixed seed the forecast's wobble made the fake beach drown at tide 2 or 3 in about
+  // two runs of three. The game reads Math.random when it is created, so fix it first.
+  vi.spyOn(Math, "random").mockImplementation(seeded(7));
   const s = setup();
   toki = installToki();
   sim = s.sim; bus = s.bus;

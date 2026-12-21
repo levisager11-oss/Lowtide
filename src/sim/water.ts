@@ -799,7 +799,8 @@ export function nextRanges(W: World): void {
 export function freezeWater(W: World): void {
   W.u.fill(0); W.u2.fill(0); W.w.fill(0); W.w2.fill(0);
   W.cvx.fill(0); W.cvz.fill(0);
-  W.vx.fill(0); W.vz.fill(0);
+  // A resting river keeps its flow field, so the water drawn over its bed still reads as running.
+  if (!W.river) { W.vx.fill(0); W.vz.fill(0); }
 }
 
 /** Count the heavy things' sand cells under each water cell (after the solid mask changed). */
