@@ -375,8 +375,16 @@ export interface Renderer {
   shake(amount: number): void;
   /** Where a world point is on the screen (CSS pixels), for labels that float over things. */
   project(x: number, y: number, z: number): { x: number; y: number; visible: boolean };
-  /** Draw one frame. `idle`: frames are held back on purpose (see main.ts): their pace says nothing about the device. */
-  frame(dt: number, idle?: boolean): void;
+  /**
+   * Draw one frame. `idle`: frames are held back on purpose (see main.ts): their pace says nothing about the device.
+   * `fps`: how many pictures a second the caller aims for (60 unless said): the pace is judged against it.
+   */
+  frame(dt: number, idle?: boolean, fps?: number): void;
+  /**
+   * Start compiling the shaders the first picture needs, so the GPU works on them while the page
+   * gets ready. Resolves once they are ready (at once where the device can't tell).
+   */
+  warmUp?(): Promise<void>;
   resize(): void;
   /** A picture of the beach as it looks now, without cursor or interface. With frame, the camera looks at what is
    *  built and comes close enough for it to fill the picture (unless the player is already closer). */
@@ -385,6 +393,8 @@ export interface Renderer {
   thingIcon(kind: ThingKind, variant?: number, size?: number): Promise<string>;
   moldIcon(mold: MoldId, size?: number): Promise<string>;
   setCrab(on: boolean, shell: CrabShellId): void;
+  /** Battery saver (Settings.saver): the lowest level and a pixel ratio of at most 1.5 while on; `setQuality` is kept for later. */
+  setSaver?(on: boolean): void;
   dispose(): void;
 }
 
@@ -493,6 +503,11 @@ export interface Settings {
   haptics: boolean;
   /** Tool rack on the left side. */
   leftHanded: boolean;
+  /**
+   * Battery saver: at most 30 pictures a second, a pixel ratio of at most 1.5 and the lowest
+   * picture level, which the automatic steps leave alone. Drawing only: the game is the same.
+   */
+  saver: boolean;
 }
 
 /** Everything that is saved about the player. */
@@ -766,7 +781,7 @@ export interface Game {
 }
 
 /** What the game needs from the renderer (the renderer implements all of it). */
-export type GameRenderer = Pick<Renderer, "setBeach" | "setTimeOfDay" | "setCameraMode" | "focus" | "setCursor" | "shake" | "capture" | "setCrab" | "setQuality">;
+export type GameRenderer = Pick<Renderer, "setBeach" | "setTimeOfDay" | "setCameraMode" | "focus" | "setCursor" | "shake" | "capture" | "setCrab" | "setQuality" | "setSaver">;
 
 // =============================================================================================
 // Interface (src/ui) and sound (src/audio)

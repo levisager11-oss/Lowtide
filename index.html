@@ -9,11 +9,48 @@
       html, body { margin: 0; height: 100%; overflow: hidden; background: #1f5d66; overscroll-behavior: none; }
       #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
       #ui { position: fixed; inset: 0; }
+      /* Shown at once while the beach is built (main.ts fades it out when the first picture is in):
+         the title's painted sign, drawn with plain shapes so it needs nothing from the network. The
+         word is the title's stencil lettering as outlines (Stardos Stencil, SIL OFL). */
+      #splash { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+        background: #1f5d66; pointer-events: none; transition: opacity .5s ease; }
+      #splash.is-gone { opacity: 0; }
+      .splash__hang { position: relative; width: min(88vw, 560px); margin-top: -6vh; transform-origin: 50% -60vh; animation: splash-sway 5.5s ease-in-out infinite alternate; }
+      .splash__rope { position: absolute; bottom: 100%; width: 5px; height: 100vh; border-radius: 3px;
+        background: repeating-linear-gradient(-55deg, #e4cc98 0 3px, #c9a66b 3px 6px, #8f6d3a 6px 8px); }
+      .splash__rope--l { left: 16%; } .splash__rope--r { right: 16%; }
+      .splash__sign { position: relative; isolation: isolate; aspect-ratio: 3.25; overflow: hidden;
+        border-radius: 7px 10px 8px 9px / 9px 7px 10px 8px;
+        background: repeating-linear-gradient(176deg, rgba(58, 38, 23, .22) 0 2px, transparent 2px 11px), linear-gradient(180deg, #a98260, #8a6545);
+        box-shadow: inset 0 1px 0 rgba(255, 240, 210, .35), inset 0 -2px 0 rgba(0, 0, 0, .25), 0 9px 0 #5b3d26, 0 13px 10px rgba(20, 10, 0, .35); }
+      /* The paint, its bone trim, and chips worn off along the edges. */
+      .splash__sign::before { content: ""; position: absolute; inset: 6px; z-index: 0; border-radius: inherit;
+        background:
+          radial-gradient(ellipse 26px 7px at 7% 9%, #9a7350 0 55%, transparent 60%),
+          radial-gradient(ellipse 14px 9px at 31% 4%, #9a7350 0 55%, transparent 60%),
+          radial-gradient(ellipse 30px 8px at 74% 7%, #9a7350 0 55%, transparent 60%),
+          radial-gradient(ellipse 9px 18px at 2% 52%, #9a7350 0 55%, transparent 60%),
+          radial-gradient(ellipse 8px 14px at 98.5% 36%, #9a7350 0 55%, transparent 60%),
+          linear-gradient(180deg, rgba(255, 255, 255, .08), rgba(0, 0, 0, .1)), #c8442f;
+        box-shadow: inset 0 0 0 7px transparent, inset 0 0 0 10px #f4ede0; }
+      .splash__sun { position: absolute; z-index: 1; right: 9%; bottom: 3%; height: 38%; aspect-ratio: 1; border-radius: 50%;
+        background: #f6c445; opacity: .92; box-shadow: 0 0 0 3px #c9972a; }
+      .splash__sea { position: absolute; z-index: 2; left: 6px; right: 6px; bottom: 6px; height: 26%; overflow: hidden; border-radius: 0 0 6px 8px; }
+      .splash__sea i { position: absolute; left: 0; top: 0; width: calc(100% + 46px); height: 100%; animation: splash-wave 2.2s linear infinite;
+        background: radial-gradient(circle at 50% 120%, #8fcfc0 0 58%, transparent 60%) 0 0 / 46px 100%, linear-gradient(transparent 55%, #1f5d66 55%); }
+      .splash__word { position: absolute; z-index: 3; left: 9%; top: 9%; width: 82%; fill: #f4ede0; overflow: visible; }
+      .splash__nail { position: absolute; z-index: 4; width: 9px; height: 9px; border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, #fff1b8 0 18%, #d1a948 45%, #6b4a14 100%); box-shadow: 0 1px 1px rgba(0, 0, 0, .5); }
+      #splash.is-stuck .splash__sea i, #splash.is-stuck .splash__hang { animation: none; }
+      @keyframes splash-wave { to { transform: translateX(-46px); } }
+      @keyframes splash-sway { from { transform: rotate(-.7deg); } to { transform: rotate(.7deg); } }
+      @media (prefers-reduced-motion: reduce) { .splash__sea i, .splash__hang { animation: none; } }
     </style>
   </head>
   <body>
     <canvas id="stage"></canvas>
     <div id="ui"></div>
+    <div id="splash" aria-hidden="true"><div class="splash__hang"><i class="splash__rope splash__rope--l"></i><i class="splash__rope splash__rope--r"></i><div class="splash__sign"><i class="splash__sun"></i><div class="splash__sea"><i></i></div><svg class="splash__word" viewBox="-60 -1592 9837 1752" aria-hidden="true"><path transform="translate(0 0) rotate(-2.5 620 -710)" d="M648 -97Q654 -96 661 -96Q668 -96 675 -96Q901 -96 980 -266Q1001 -312 1016 -356Q1032 -401 1048 -439Q1063 -477 1089 -498H1157V0H648ZM558 0H83V-74Q110 -85 136 -90Q161 -96 181 -106Q226 -128 226 -190V-1229Q226 -1292 181 -1314Q161 -1324 136 -1330Q110 -1335 83 -1346V-1421H708V-1346Q678 -1335 651 -1330Q624 -1324 604 -1314Q558 -1292 558 -1229Z"/><path transform="translate(1234 -77) rotate(1.5 736 -716)" d="M701 20Q412 7 238 -210Q74 -412 74 -711Q74 -1010 235 -1217Q407 -1438 691 -1452V-1324Q490 -1292 455 -926Q445 -821 445 -710Q445 -600 456 -496Q466 -393 494 -310Q557 -130 701 -108ZM1025 -711Q1025 -1289 780 -1324V-1452Q1066 -1437 1236 -1217Q1397 -1009 1397 -711Q1397 -414 1239 -210Q1072 5 790 20V-108Q983 -134 1016 -496Q1025 -600 1025 -711Z"/><path transform="translate(2769 39) rotate(-1 912 -710)" d="M693 -260 609 0H451L71 -1235Q51 -1300 14 -1322Q-2 -1331 -18 -1336Q-33 -1342 -46 -1352V-1421H535V-1350Q515 -1340 494 -1334Q473 -1327 456 -1318Q415 -1297 415 -1260Q415 -1222 428 -1179Q442 -1136 457 -1085ZM1403 -577 1577 -1149Q1599 -1223 1599 -1251Q1599 -1279 1585 -1292Q1571 -1306 1548 -1314Q1526 -1323 1499 -1330Q1472 -1337 1447 -1348V-1421H1869V-1348Q1848 -1336 1827 -1327Q1806 -1318 1786 -1304Q1743 -1271 1717 -1192L1459 -386ZM1421 -268 1333 0H1179L901 -889H897L732 -374L674 -574L839 -1077Q828 -1111 820 -1152Q812 -1193 797 -1230Q762 -1316 678 -1325Q659 -1341 659 -1368V-1421H1272V-1343Q1250 -1331 1226 -1326Q1201 -1321 1180 -1315Q1132 -1301 1132 -1257Q1132 -1239 1139 -1217Q1146 -1195 1151 -1176Z"/><path transform="translate(4623 -39) rotate(2 642 -718)" d="M30 -1436Q159 -1421 173 -1421H386V-1320Q231 -1305 186 -1164Q174 -1124 162 -1086Q131 -986 92 -954H30ZM808 -248Q808 -136 858 -110Q881 -99 910 -95Q940 -91 972 -74V0H308V-74Q340 -85 370 -92Q400 -100 424 -112Q475 -140 475 -203V-1421H808ZM1110 -1421Q1124 -1421 1253 -1436V-954H1191Q1152 -986 1130 -1055Q1109 -1124 1096 -1164Q1083 -1203 1060 -1236Q1009 -1309 897 -1320V-1421Z"/><path transform="translate(5968 77) rotate(-1.5 382 -710)" d="M217 -1180Q217 -1262 202 -1284Q186 -1307 172 -1313Q159 -1319 143 -1323Q127 -1327 110 -1331Q92 -1335 74 -1346V-1421H689V-1346Q671 -1335 654 -1331Q637 -1327 621 -1323Q605 -1319 592 -1313Q579 -1307 569 -1292Q548 -1262 548 -1180V-240Q548 -157 564 -134Q579 -112 592 -106Q606 -100 622 -96Q670 -86 689 -74V0H74V-74Q101 -85 126 -90Q152 -96 172 -106Q217 -128 217 -190Z"/><path transform="translate(6796 0) rotate(1 751 -710)" d="M539 0H64V-74Q91 -85 116 -90Q142 -96 162 -106Q207 -128 207 -190V-1229Q207 -1292 162 -1314Q142 -1324 116 -1330Q91 -1335 64 -1346V-1421H539ZM628 -1321V-1421H726Q1081 -1421 1270 -1201Q1438 -1005 1438 -711Q1438 -406 1264 -212Q1074 0 737 0H628V-100Q660 -96 728 -96Q796 -96 866 -126Q935 -157 980 -229Q1067 -368 1067 -711Q1067 -1030 981 -1177Q937 -1252 868 -1288Q799 -1325 728 -1325Q656 -1325 628 -1321Z"/><path transform="translate(8373 -77) rotate(-2 663 -718)" d="M550 -1421V0H77V-74Q104 -85 130 -90Q155 -96 175 -106Q220 -128 220 -190V-1229Q220 -1292 175 -1314Q155 -1324 130 -1330Q104 -1335 77 -1346V-1421ZM639 -100Q689 -96 766 -96Q843 -96 904 -120Q966 -144 1004 -182Q1043 -219 1065 -265Q1087 -311 1103 -356Q1119 -400 1136 -438Q1152 -475 1181 -496H1249V0H639ZM639 -1322V-1421H865Q1090 -1421 1192 -1436V-952H1122Q1097 -976 1080 -1013Q1063 -1050 1046 -1092Q1028 -1133 1006 -1174Q984 -1216 949 -1250Q914 -1283 862 -1304Q809 -1325 739 -1325Q669 -1325 639 -1322ZM639 -846H972V-590H639Z"/></svg><i class="splash__nail" style="left:12px;top:12px"></i><i class="splash__nail" style="right:12px;top:12px"></i><i class="splash__nail" style="left:12px;bottom:14px"></i><i class="splash__nail" style="right:12px;bottom:14px"></i></div></div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

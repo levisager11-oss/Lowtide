@@ -71,6 +71,8 @@ export function createGame(deps: { sim: Sim; bus: Bus; renderer: GameRenderer })
 
   function applySettings(s: Settings): void {
     setLang(s.lang ?? detectLang());
+    // (The saver first: while it is on, the level waits.)
+    try { renderer.setSaver?.(s.saver); } catch { /* renderer not ready */ }
     try { renderer.setQuality(s.quality); } catch { /* renderer not ready */ }
     try { renderer.setCrab(s.crab, state.profile.crabShell); } catch { /* renderer not ready */ }
     bus.emit("game:settings", s);

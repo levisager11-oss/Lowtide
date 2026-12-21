@@ -27,6 +27,8 @@ export interface PlotData {
   /** Re-bake shadows and occlusion if the ground or the sun moved. */
   bakeShade(gl: THREE.WebGLRenderer, sunMoved: boolean): void;
   setShadeQuality(q: number): void;
+  /** Start compiling the bakes' shaders (renderer warmUp). */
+  warmUp(compile: (o: THREE.Object3D, cam: THREE.Camera, rt: THREE.WebGLRenderTarget | null) => Promise<unknown>): Promise<unknown>;
   /** The plot mesh's step per tile (in half cells: 1 full detail, 2, 4, 8 or 16), TILES_X x TILES_Z, row-major. */
   readonly tiles: Float32Array;
   /** Counts up whenever `tiles` changed. */
@@ -115,7 +117,19 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
   u.uWater.value = waterTex;
   u.uSilt.value = siltTex;
 
-  let maxHeight = 0;
+  let maxHeight = 0, maxAt = 0;
+  /** The highest drawn cell, after the drawn heights changed inside the rectangle (inclusive). */
+  function updateMax(i0: number, j0: number, i1: number, j1: number): void {
+    let mx = -10, at = 0;
+    for (let j = j0; j <= j1; j++) for (let k = j * N + i0, e = j * N + i1; k <= e; k++) if (drawn[k] > mx) { mx = drawn[k]; at = k; }
+    const ai = maxAt % N, aj = (maxAt - ai) / N;
+    // Higher than the top so far, or the top itself was in there (and may have come down): look everywhere.
+    if (mx >= maxHeight) { maxHeight = mx; maxAt = at; return; }
+    if (ai < i0 || ai > i1 || aj < j0 || aj > j1) return;
+    mx = -10;
+    for (let k = 0; k < CELLS; k++) if (drawn[k] > mx) { mx = drawn[k]; at = k; }
+    maxHeight = mx; maxAt = at;
+  }
   let shadeDirty = true;
   // Cells whose smoothed ground needs baking again (inclusive), or null.
   let smoothDirty: { i0: number; j0: number; i1: number; j1: number } | null = { i0: 0, j0: 0, i1: N - 1, j1: NZ - 1 };
@@ -126,33 +140,106 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
   let frame = 0;
   let waterWas = true;
 
-  /** Returns true if the ground itself changed (not only moisture or packing). */
-  function updateRect(i0: number, j0: number, i1: number, j1: number): boolean {
+  // The ground and which cells are packed (what the drawn heights and the mesh density depend on:
+  // packing over 0.5 and over 0.3), as last drawn: a change that only wets, dries or packs the sand
+  // a little (the sea lapping at the beach) leaves heights, normals and mesh as they are and needs
+  // only its moisture and packing.
+  const seenG = new Float32Array(CELLS);
+  const seenP = new Uint8Array(CELLS);
+  const packBits = (v: number) => (v >= 0.5 ? 1 : 0) | (v > 0.3 ? 2 : 0);
+  function seeAll(): void {
+    seenG.set(f.ground);
+    const p = f.pack;
+    for (let k = 0; k < CELLS; k++) seenP[k] = packBits(p[k]);
+  }
+  /**
+   * The cells of the rectangle whose ground or packed-or-not changed since they were last drawn
+   * (their bounding box), or null. The sim's rectangle holds every cell that changed at all: the
+   * sea wetting the shore and a crumb sliding off a tower far away make one big rectangle.
+   */
+  const shape = { i0: 0, j0: 0, i1: 0, j1: 0 };
+  function shapeChanges(i0: number, j0: number, i1: number, j1: number): typeof shape | null {
+    const g = f.ground, p = f.pack;
+    let a0 = N, a1 = -1, b0 = NZ, b1 = -1;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0, k = j * N + i0; i <= i1; i++, k++) {
+        const pk = packBits(p[k]);
+        if (g[k] !== seenG[k] || pk !== seenP[k]) {
+          seenG[k] = g[k]; seenP[k] = pk;
+          if (i < a0) a0 = i;
+          if (i > a1) a1 = i;
+          if (j < b0) b0 = j;
+          b1 = j;
+        }
+      }
+    }
+    if (a1 < 0) return null;
+    shape.i0 = a0; shape.j0 = b0; shape.i1 = a1; shape.j1 = b1;
+    return shape;
+  }
+
+  /** Moisture and packing only, over the cells round a change (as updateRect with `all` writes them). */
+  function updateSoil(i0: number, j0: number, i1: number, j1: number): void {
+    const m = f.moist, p = f.pack;
+    for (let j = Math.max(0, j0 - 1); j <= Math.min(NZ - 1, j1 + 1); j++) {
+      for (let i = Math.max(0, i0 - 1); i <= Math.min(N - 1, i1 + 1); i++) {
+        const k = j * N + i, o = k * 4;
+        surface[o + 2] = Math.round(Math.min(1, Math.max(0, m[k])) * 255);
+        surface[o + 3] = Math.round(Math.min(1, Math.max(0, p[k])) * 255);
+      }
+    }
+  }
+
+  /** The surface normal of cell (i, j) from the drawn heights, by central differences (one-sided at the edge). */
+  const inv = 1 / (2 * CELL);
+  function normalAt(i: number, j: number): void {
+    const g = drawn, k = j * N + i;
+    const l = i > 0 ? g[k - 1] : g[k], r = i < N - 1 ? g[k + 1] : g[k];
+    const d = j > 0 ? g[k - N] : g[k], uu = j < NZ - 1 ? g[k + N] : g[k];
+    const sx = (i > 0 && i < N - 1) ? inv : inv * 2, sz = (j > 0 && j < NZ - 1) ? inv : inv * 2;
+    const nx = -(r - l) * sx, nz = -(uu - d) * sz;
+    const len = Math.sqrt(nx * nx + 1 + nz * nz);
+    const o = k * 4;
+    surface[o] = Math.round((nx / len * 0.5 + 0.5) * 255);
+    surface[o + 1] = Math.round((nz / len * 0.5 + 0.5) * 255);
+  }
+  /** Cells whose drawn height changed in the last updateRect. */
+  const changedCells = new Int32Array(CELLS);
+
+  /**
+   * Heights (and normals, with moisture and packing when `all`) of a rectangle. Without `all` only
+   * the normals round the cells whose drawn height changed are worked out again (the others come
+   * out as they are; updateSoil keeps moisture and packing). Returns true if the ground itself
+   * changed (not only moisture or packing).
+   */
+  function updateRect(i0: number, j0: number, i1: number, j1: number, all: boolean): boolean {
     const b = f.base, m = f.moist, p = f.pack;
     drawnHeights(f.ground as Float32Array, p as Float32Array, drawn, i0, j0, i1, j1);
     const g = drawn;
-    let moved = false;
+    let moved = false, nc = 0;
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
         const k = j * N + i;
-        if (height[k * 2] !== g[k] || height[k * 2 + 1] !== b[k]) moved = true;
+        if (height[k * 2] !== g[k] || height[k * 2 + 1] !== b[k]) { moved = true; changedCells[nc++] = k; }
         height[k * 2] = g[k];
         height[k * 2 + 1] = b[k];
       }
     }
-    // Normals by central differences (one-sided at the edge), with moisture and packing.
-    const inv = 1 / (2 * CELL);
+    if (!all) {
+      for (let c = 0; c < nc; c++) {
+        const k = changedCells[c], i = k % N, j = (k - i) / N;
+        normalAt(i, j);
+        if (i > 0) normalAt(i - 1, j);
+        if (i < N - 1) normalAt(i + 1, j);
+        if (j > 0) normalAt(i, j - 1);
+        if (j < NZ - 1) normalAt(i, j + 1);
+      }
+      return moved;
+    }
     for (let j = Math.max(0, j0 - 1); j <= Math.min(NZ - 1, j1 + 1); j++) {
       for (let i = Math.max(0, i0 - 1); i <= Math.min(N - 1, i1 + 1); i++) {
-        const k = j * N + i;
-        const l = i > 0 ? g[k - 1] : g[k], r = i < N - 1 ? g[k + 1] : g[k];
-        const d = j > 0 ? g[k - N] : g[k], uu = j < NZ - 1 ? g[k + N] : g[k];
-        const sx = (i > 0 && i < N - 1) ? inv : inv * 2, sz = (j > 0 && j < NZ - 1) ? inv : inv * 2;
-        const nx = -(r - l) * sx, nz = -(uu - d) * sz;
-        const len = Math.sqrt(nx * nx + 1 + nz * nz);
-        const o = k * 4;
-        surface[o] = Math.round((nx / len * 0.5 + 0.5) * 255);
-        surface[o + 1] = Math.round((nz / len * 0.5 + 0.5) * 255);
+        const k = j * N + i, o = k * 4;
+        normalAt(i, j);
         surface[o + 2] = Math.round(Math.min(1, Math.max(0, m[k])) * 255);
         surface[o + 3] = Math.round(Math.min(1, Math.max(0, p[k])) * 255);
       }
@@ -223,20 +310,33 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
       frame++;
       let changed = false;
       const d = full ? { i0: 0, j0: 0, i1: N - 1, j1: NZ - 1 } : sim.takeDirty();
-      if (full) sim.takeDirty();
+      if (full) { sim.takeDirty(); seeAll(); }
       if (d) {
         // (A change reaches the drawn heights of the cells around it.)
         const i0 = Math.max(0, d.i0 - DRAWN_REACH), j0 = Math.max(0, d.j0 - DRAWN_REACH);
         const i1 = Math.min(N - 1, d.i1 + DRAWN_REACH), j1 = Math.min(NZ - 1, d.j1 + DRAWN_REACH);
-        const moved = updateRect(i0, j0, i1, j1);
+        // Moisture and packing wherever anything changed; heights and normals only round the cells
+        // whose shape changed (elsewhere they come out as they are).
+        let moved = false, shaped = false, si0 = i0, sj0 = j0, si1 = i1, sj1 = j1;
+        if (full) moved = updateRect(i0, j0, i1, j1, true);
+        else {
+          updateSoil(i0, j0, i1, j1);
+          const sh = shapeChanges(d.i0, d.j0, d.i1, d.j1);
+          if (sh) {
+            shaped = true;
+            si0 = Math.max(0, sh.i0 - DRAWN_REACH); sj0 = Math.max(0, sh.j0 - DRAWN_REACH);
+            si1 = Math.min(N - 1, sh.i1 + DRAWN_REACH); sj1 = Math.min(NZ - 1, sh.j1 + DRAWN_REACH);
+            moved = updateRect(si0, sj0, si1, sj1, false);
+          }
+        }
         surfaceTex.needsUpdate = true;
-        updateTiles(i0, j0, i1, j1);
+        // (The mesh's density follows the shape too: ground and packing.)
+        if (full || shaped) updateTiles(si0, sj0, si1, sj1);
         if (moved || full) {
-          markSmooth(i0, j0, i1, j1);
+          markSmooth(si0, sj0, si1, sj1);
           heightTex.needsUpdate = true;
-          let mx = -10;
-          for (let k = 0; k < CELLS; k++) if (drawn[k] > mx) mx = drawn[k];
-          maxHeight = mx;
+          if (full) { maxHeight = -10; maxAt = 0; }
+          updateMax(si0, sj0, si1, sj1);
           shadeDirty = true;
           changed = true;
         }
@@ -270,6 +370,9 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
       gl.setRenderTarget(shadeRT);
       gl.render(qScene, qCam);
       gl.setRenderTarget(prev);
+    },
+    warmUp(compile) {
+      return Promise.all([compile(new THREE.Mesh(quad.geometry, smoothMat), qCam, smoothRT), compile(new THREE.Mesh(quad.geometry, shadeMat), qCam, shadeRT)]);
     },
     setShadeQuality(q) {
       if (q !== tileQ) { tileQ = q; updateTiles(0, 0, N - 1, NZ - 1); }

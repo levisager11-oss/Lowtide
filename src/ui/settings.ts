@@ -13,8 +13,9 @@ export function createSettings(ctx: Ctx): Panel {
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => game.act.setSetting(k, v);
   const s0 = game.state.profile.settings;
 
-  const row = (label: string, ic: IconName, control: HTMLElement, id?: string) =>
-    h("div.srow", h("span.srow__label.chalk", { id }, icon(ic, "srow__icon"), label), h("div.srow__control", control));
+  const row = (label: string, ic: IconName, control: HTMLElement, id?: string, hint?: string) =>
+    h("div.srow", h("span.srow__label.chalk", { id }, icon(ic, "srow__icon"), label), h("div.srow__control", control),
+      hint ? h("p.srow__hint", hint) : null);
 
   // A row of painted choice boards; one is pressed in.
   const choice = <V extends string | null>(id: string, options: [V, string][], value: V, onPick: (v: V) => void) => {
@@ -36,6 +37,7 @@ export function createSettings(ctx: Ctx): Panel {
   const crab = lever(s0.crab, t("ui.settings.crab"), (v) => { ctx.sound("tap"); set("crab", v); }, words);
   const haptics = lever(s0.haptics, t("ui.settings.haptics"), (v) => { set("haptics", v); ctx.haptic(20); ctx.sound("tap"); }, words);
   const left = lever(s0.leftHanded, t("ui.settings.left"), (v) => { ctx.sound("tap"); set("leftHanded", v); }, words);
+  const saver = lever(s0.saver, t("ui.settings.saver"), (v) => { ctx.sound("tap"); set("saver", v); }, words);
 
   const reset = paddle(t("ui.settings.reset"), {
     paint: "red", size: "small", icon: "trash",
@@ -48,12 +50,17 @@ export function createSettings(ctx: Ctx): Panel {
     }),
   });
 
+  // While the battery saver is on the picture stays at its lowest: the choice waits, a little faded.
+  const qualityRow = row(t("ui.settings.quality"), "eye", quality.el, "set-q");
+  qualityRow.classList.toggle("is-held", s0.saver);
+
   const w = wall({
     title: t("ui.settings.title"), paint: "white", wall: "slate", onBack: () => ctx.close(), cls: "settings",
     body: h("div.sboard.chalkboard",
       h("div.chalkboard__slate.sboard__slate",
         row(t("ui.settings.lang"), "globe", lang.el, "set-lang"),
-        row(t("ui.settings.quality"), "eye", quality.el, "set-q"),
+        qualityRow,
+        row(t("ui.settings.saver"), "battery", saver.el, undefined, t("ui.settings.saver.hint")),
         row(t("ui.settings.sound"), "speaker", sound.el),
         row(t("ui.settings.music"), "music", music.el),
         row(t("ui.settings.crab"), "crab", crab.el),
@@ -67,7 +74,8 @@ export function createSettings(ctx: Ctx): Panel {
     update(s) {
       const v = s.profile.settings;
       quality.sync(v.quality); sound.set(v.sound); music.set(v.music);
-      crab.set(v.crab); haptics.set(v.haptics); left.set(v.leftHanded);
+      crab.set(v.crab); haptics.set(v.haptics); left.set(v.leftHanded); saver.set(v.saver);
+      qualityRow.classList.toggle("is-held", v.saver);
     },
   };
 }

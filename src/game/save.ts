@@ -55,6 +55,7 @@ function parseSettings(v: unknown): Settings {
     crab: bool(s.crab, d.crab),
     haptics: bool(s.haptics, d.haptics),
     leftHanded: bool(s.leftHanded, d.leftHanded),
+    saver: bool(s.saver, d.saver),
   };
 }
 

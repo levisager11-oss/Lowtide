@@ -64,7 +64,7 @@ export function createMockGame(bus: Bus, opts: MockOpts = {}): Game {
   let dirty = false;
   const changed = () => { dirty = true; };
 
-  const settings: Settings = { lang: null, quality: "auto", sound: 0.8, music: 0.5, crab: true, haptics: true, leftHanded: false };
+  const settings: Settings = { lang: null, quality: "auto", sound: 0.8, music: 0.5, crab: true, haptics: true, leftHanded: false, saver: false };
   const profile: Profile = {
     shells: opts.shells ?? 1240,
     owned: [

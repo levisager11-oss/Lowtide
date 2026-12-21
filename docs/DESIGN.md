@@ -258,6 +258,25 @@ stay within a few milliseconds per frame on a mid-range phone (work only where s
 changed; rest when the water is still). The renderer has three quality levels and picks one by
 itself. 60 fps on a mid phone at "low", everything on at "high".
 
+- **The start** (2.0.2, `src/main.ts`): a splash in `index.html` (the title's painted sign, drawn
+  with plain shapes and the stencil word as outlines, so it needs no download) shows at once; the hut's
+  textures are painted and encoded in a worker (`src/ui/texworker.ts`) and the title's fonts
+  fetched while the beach is built; `renderer.warmUp()` starts compiling the first picture's
+  shaders before the interface is made. The title comes when its textures and fonts are in.
+- **The pace** (`src/render/cadence.ts`): every frame in play (phones and tablets at most about 60
+  a second; computers follow their screen); 30 on the title and while the beach lies still (water
+  at rest, nobody touching it for a few seconds); 20 behind the pause board. The game runs every
+  frame. A hidden tab draws nothing (the browser stops the frames) and the sound is suspended.
+- **Battery saver** (settings, off by default): at most 30 pictures a second everywhere (20 behind
+  the pause board), a pixel ratio of at most 1.5 and the lowest picture level, which the automatic
+  steps leave alone (the player's own choice waits until it is turned off). Drawing only: the
+  simulation, the tide of the day and shared castles are the same.
+- **The plot's textures** follow the simulation piece by piece: drawn heights and normals only
+  round the cells whose shape changed (`src/render/plotdata.ts`), and the drawn-height passes
+  only over packed sand (`src/render/display.ts`).
+- The shadow pass draws casters with the picture's lights and fog, so each material is one
+  shader program, not two.
+
 ## 16. Texts
 
 English and German for every text (`src/core/i18n.ts`). German uses „…“ and "ss" instead of

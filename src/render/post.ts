@@ -304,6 +304,8 @@ export interface Post {
   setQuality(q: number): void;
   /** True when the device can render to half-float targets (else the caller should draw directly). */
   readonly hdr: boolean;
+  /** Start compiling the passes' shaders for the current level (renderer warmUp). */
+  warmUp(compile: (o: THREE.Object3D, cam: THREE.Camera, rt: THREE.WebGLRenderTarget | null) => Promise<unknown>): Promise<unknown>;
   dispose(): void;
 }
 
@@ -387,6 +389,12 @@ export function createPost(gl: THREE.WebGLRenderer, q0 = 2): Post {
   return {
     hdr,
     setSize,
+    warmUp(compile) {
+      // Depth of field only from medium up; bloom and the composite on every level.
+      // (The passes draw into targets of their own, the composite onto the screen.)
+      const used = q > 0 ? [prep, gather, bright, down, up] : [bright, down, up];
+      return Promise.all([...used.map((m) => compile(new THREE.Mesh(quad.geometry, m), qc, bloomRTs[0])), compile(new THREE.Mesh(quad.geometry, comp), qc, null)]);
+    },
     setSamples(n) {
       n = n >= 4 ? 4 : 2;
       if (n === msaa) return;

@@ -10,7 +10,7 @@ export const STARTER_ITEMS = [
 ];
 
 export function defaultSettings(): Settings {
-  return { lang: null, quality: "auto", sound: 0.8, music: 0.5, crab: true, haptics: true, leftHanded: false };
+  return { lang: null, quality: "auto", sound: 0.8, music: 0.5, crab: true, haptics: true, leftHanded: false, saver: false };
 }
 
 export function defaultProfile(): Profile {

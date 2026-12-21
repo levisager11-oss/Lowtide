@@ -34,6 +34,10 @@ describe("saving progress", () => {
     expect(p.flag).toBe("sun");
     expect(p.crabShell).toBe("spiral"); // not owned
     expect(p.settings).toMatchObject({ lang: "de", quality: "auto", sound: 1, crab: false, haptics: true });
+    // Saves from before 2.0.2 have no battery saver: it starts off; a saved one is kept.
+    expect(p.settings.saver).toBe(false);
+    expect(parseProfile({ settings: { saver: true } }).settings.saver).toBe(true);
+    expect(parseProfile({ settings: { saver: "yes" } }).settings.saver).toBe(false);
     expect(p.stats).toEqual({ dug: 12 });
     expect(p.seen).toEqual(["crab.tut.scoop"]);
   });

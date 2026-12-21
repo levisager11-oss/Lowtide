@@ -10,8 +10,8 @@ import { CELLS, N, NZ } from "../core/constants";
 const RING_LO = 0.44, RING_HI = 0.49;
 /** The second ring of a face over 0.8 m stands this far above the first (pressing allows 0.295 m). */
 const RING2_LO = 0.22, RING2_HI = 0.28;
-const AXIS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
-const DIAG = [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const;
+/** Neighbours: the four straight ones, then the four diagonal ones (as cell steps along i and j). */
+const NB_DI = [1, -1, 0, 0, 1, -1, 1, -1], NB_DJ = [0, 0, 1, -1, 1, 1, -1, -1];
 
 /**
  * The drawn height of cell (i, j): the ground, or for a foot-ring cell the height of the sand
@@ -25,9 +25,11 @@ function lifted(g: Float32Array, behind: Float32Array, pack: Float32Array, i: nu
   const k = j * N + i, v = g[k];
   if (pack[k] < 0.5 || i < 1 || j < 1 || i > N - 2 || j > NZ - 2) return v;
   const lo = put ? RING2_LO : RING_LO, hi = put ? RING2_HI : RING_HI;
-  for (const dirs of [AXIS, DIAG]) {
+  // (Plain loops over the neighbour tables: this runs for every packed cell, several times a frame.)
+  for (let n0 = 0; n0 < 8; n0 += 4) {
     let to = put ? -Infinity : Infinity, w = 0;
-    for (const [di, dj] of dirs) {
+    for (let n = n0; n < n0 + 4; n++) {
+      const di = NB_DI[n], dj = NB_DJ[n];
       const o = dj * N + di;
       const drop = v - g[k - o];
       if (drop <= lo || (put && put[k - o] < g[k - o] + 0.05)) continue;
@@ -54,6 +56,27 @@ export const DRAWN_REACH = 5;
  * height depends on the ground up to DRAWN_REACH cells away: pass the changed cells grown by that.
  */
 export function drawnHeights(g: Float32Array, pack: Float32Array, out: Float32Array, i0: number, j0: number, i1: number, j1: number): void {
+  // Only a packed cell can be drawn anywhere but where it lies (lifted() leaves every other one as
+  // it is, on every pass): copy the ground, and run the passes over the packed cells' box alone.
+  // (The sea wetting and shifting the beach changes a wide band of loose sand every frame.)
+  let pi0 = N, pi1 = -1, pj0 = NZ, pj1 = -1;
+  for (let j = j0; j <= j1; j++) {
+    const row = j * N;
+    out.set(g.subarray(row + i0, row + i1 + 1), row + i0);
+    for (let i = i0; i <= i1; i++) {
+      if (pack[row + i] >= 0.5) {
+        if (i < pi0) pi0 = i;
+        if (i > pi1) pi1 = i;
+        if (j < pj0) pj0 = j;
+        pj1 = j;
+      }
+    }
+  }
+  if (pi1 >= 0) packedHeights(g, pack, out, pi0, pj0, pi1, pj1);
+}
+
+/** The passes of drawnHeights over a rectangle (inclusive). */
+function packedHeights(g: Float32Array, pack: Float32Array, out: Float32Array, i0: number, j0: number, i1: number, j1: number): void {
   // One pass: every cell of the rectangle grown by n, from `src` (the heights behind) into `dst`.
   const pass = (n: number, src: Float32Array, dst: Float32Array, second: boolean): void => {
     const a0 = Math.max(0, i0 - n), b0 = Math.max(0, j0 - n), a1 = Math.min(N - 1, i1 + n), b1 = Math.min(NZ - 1, j1 + n);

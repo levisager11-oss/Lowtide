@@ -442,6 +442,8 @@
 .srow__control { display: flex; justify-content: flex-end; min-width: 0; }
 .srow__control .rope-slider { width: min(260px, 52vw); }
 .srow--reset { grid-template-columns: 1fr; justify-items: center; padding-top: 18px; }
+.srow__hint { grid-column: 1 / -1; margin: -2px 0 0; font-family: var(--f-hand); font-size: 17px; line-height: 1.2; color: rgba(243, 239, 228, .78); }
+.srow.is-held .srow__control { opacity: .5; }
 .choices { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .lt .choice { --thick: 3px; min-height: 44px; min-width: 44px; padding: 6px 12px; font-family: var(--f-sign); font-weight: 700; font-size: 14px; text-transform: uppercase; letter-spacing: .04em;
   transition: transform .15s var(--ease-press); }

@@ -252,6 +252,8 @@ const T: Record<string, [string, string]> = {
   "ui.settings.crab": ["The crab", "Die Krabbe"],
   "ui.settings.haptics": ["Vibration", "Vibration"],
   "ui.settings.left": ["Tools on the left", "Werkzeuge links"],
+  "ui.settings.saver": ["Battery saver", "Akkusparmodus"],
+  "ui.settings.saver.hint": ["Calmer 30 frames a second and less detail, for long games on a phone.", "Ruhigere 30 Bilder pro Sekunde und weniger Details, für lange Runden am Handy."],
   "ui.settings.on": ["On", "An"],
   "ui.settings.off": ["Off", "Aus"],
   "ui.settings.vol": ["{n} percent", "{n} Prozent"],
