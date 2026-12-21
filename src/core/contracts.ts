@@ -393,6 +393,8 @@ export interface Renderer {
   thingIcon(kind: ThingKind, variant?: number, size?: number): Promise<string>;
   moldIcon(mold: MoldId, size?: number): Promise<string>;
   setCrab(on: boolean, shell: CrabShellId): void;
+  /** Battery saver (Settings.saver): the lowest level and a pixel ratio of at most 1.5 while on; `setQuality` is kept for later. */
+  setSaver?(on: boolean): void;
   dispose(): void;
 }
 
@@ -501,6 +503,11 @@ export interface Settings {
   haptics: boolean;
   /** Tool rack on the left side. */
   leftHanded: boolean;
+  /**
+   * Battery saver: at most 30 pictures a second, a pixel ratio of at most 1.5 and the lowest
+   * picture level, which the automatic steps leave alone. Drawing only: the game is the same.
+   */
+  saver: boolean;
 }
 
 /** Everything that is saved about the player. */
@@ -774,7 +781,7 @@ export interface Game {
 }
 
 /** What the game needs from the renderer (the renderer implements all of it). */
-export type GameRenderer = Pick<Renderer, "setBeach" | "setTimeOfDay" | "setCameraMode" | "focus" | "setCursor" | "shake" | "capture" | "setCrab" | "setQuality">;
+export type GameRenderer = Pick<Renderer, "setBeach" | "setTimeOfDay" | "setCameraMode" | "focus" | "setCursor" | "shake" | "capture" | "setCrab" | "setQuality" | "setSaver">;
 
 // =============================================================================================
 // Interface (src/ui) and sound (src/audio)

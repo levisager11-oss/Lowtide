@@ -43,7 +43,7 @@ describe("drawn heights", () => {
         if (g[k] <= base[k] + 1e-4) expect(drawn[k]).toBe(g[k]);
       }
     }
-  });
+  }, 20_000);   // (a million checks: about 3 s alone, more on a busy machine)
 
   test("a part of the plot gives the same heights as the whole", () => {
     const { sim, g, drawn } = press("keep", 1.4);

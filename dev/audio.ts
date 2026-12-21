@@ -154,9 +154,9 @@ async function smokeTest(): Promise<string[]> {
   audio.unlock();
   for (let i = 0; i < 30; i++) { fs.step(0.016); audio.update(0.016); }
   b.emit("game:bell", {});
-  b.emit("game:settings", { lang: null, quality: "auto", sound: 0, music: 0, crab: true, haptics: true, leftHanded: false });
+  b.emit("game:settings", { lang: null, quality: "auto", sound: 0, music: 0, crab: true, haptics: true, leftHanded: false, saver: false });
   audio.update(0.016);
-  b.emit("game:settings", { lang: null, quality: "auto", sound: 0.7, music: 0.4, crab: true, haptics: true, leftHanded: false });
+  b.emit("game:settings", { lang: null, quality: "auto", sound: 0.7, music: 0.4, crab: true, haptics: true, leftHanded: false, saver: false });
   audio.suspend(true); audio.update(0.016); audio.suspend(false);
   log.push("after unlock: ok");
   return log;

@@ -7,7 +7,7 @@
 import { createBus } from "./core/bus";
 import { createSim } from "./sim";
 import { createRenderer } from "./render";
-import { createCadence } from "./render/cadence";
+import { createCadence, pictureRate } from "./render/cadence";
 import { createGame } from "./game";
 import { createUi } from "./ui";
 import { installTextures } from "./ui/textures";
@@ -58,11 +58,12 @@ async function start(): Promise<void> {
   window.addEventListener("resize", () => renderer.resize());
   document.addEventListener("visibilitychange", () => audio.suspend(document.hidden));
 
-  // Pictures are drawn at the pace render/cadence.ts sets: every frame in play (at most about 60 a
-  // second), 30 a second on the title and while the beach lies still at low tide with nobody
-  // touching it, 20 behind the pause board. The game runs every frame, and the time a held picture
-  // skipped is handed on, so the sea moves at its pace.
+  // Pictures are drawn at the pace render/cadence.ts sets: every frame in play (on a phone at most
+  // about 60 a second), 30 a second on the title, while the beach lies still at low tide with nobody
+  // touching it and with the battery saver on, 20 behind the pause board. The game runs every frame,
+  // and the time a held picture skipped is handed on, so the sea moves at its pace.
   const cadence = createCadence();
+  const phone = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   let lastInput = performance.now();
   const touched = () => { lastInput = performance.now(); };
   for (const ev of ["pointerdown", "pointermove", "wheel", "keydown"]) window.addEventListener(ev, touched, { capture: true, passive: true });
@@ -76,7 +77,7 @@ async function start(): Promise<void> {
     // Still: building (or free building) with the plot's water at rest (a wave that lands wakes
     // it), and no finger or mouse on the game for a few seconds. The first touch brings 60 back.
     const still = s.screen === "play" && (s.phase === "build" || s.phase === "idle") && now - lastInput > STILL_AFTER && !sim.waterActive;
-    const fps = s.paused ? 20 : s.screen === "title" || still ? 30 : 60;
+    const fps = pictureRate({ paused: s.paused, title: s.screen === "title", still, saver: s.profile.settings.saver, phone });
     heldDt += dt;
     if (cadence.tick(ms, fps)) {
       // Behind the pause board the pace says nothing about the device; at 30 a second it is judged

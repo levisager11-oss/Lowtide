@@ -123,6 +123,7 @@ export const ICONS = {
   music: `<path class="ink" d="M12.4 23.4V7.4l13-2.6v15.8"/><ellipse class="fill" cx="9.6" cy="23.6" rx="3.4" ry="2.6"/><ellipse class="fill" cx="22.6" cy="20.8" rx="3.4" ry="2.6"/>`,
   phone: `<path class="ink" d="M10.8 4.6h10.4v22.8H10.8z"/><path class="ink" d="M14.6 24.2h2.8M5.6 11c-1.4 3.4-1.4 6.6 0 10M26.4 11c1.4 3.4 1.4 6.6 0 10"/>`,
   globe: `<circle class="ink" cx="16" cy="16" r="11"/><path class="ink" d="M5.4 13h21.2M5.4 19.2h21.2M16 5.2c-3.6 3.4-4.6 7.2-4.6 10.8s1 7.4 4.6 10.8c3.6-3.4 4.6-7.2 4.6-10.8s-1-7.4-4.6-10.8z"/>`,
+  battery: `<path class="soft" d="M5 10.8h17.6c1 0 1.8.8 1.8 1.8v6.8c0 1-.8 1.8-1.8 1.8H5c-1 0-1.8-.8-1.8-1.8v-6.8c0-1 .8-1.8 1.8-1.8z"/><path class="ink" d="M5 10.7h17.7c1 .1 1.7.9 1.7 1.9v6.7c0 1-.7 1.8-1.7 1.9H4.9c-1-.1-1.7-.9-1.7-1.9v-6.7c0-1 .8-1.8 1.8-1.9z"/><path class="ink" d="M26.3 14c1.3.1 2.1.8 2.1 2s-.8 1.9-2.1 2"/><path class="fill" d="M6.4 13.6h7.2v4.8H6.4z"/>`,
   eye: `<path class="ink" d="M3.6 16.2c3.4-5.4 7.6-8.2 12.4-8.2s9 2.8 12.4 8.2c-3.4 5.2-7.6 7.8-12.4 7.8s-9-2.6-12.4-7.8z"/><circle class="fill" cx="16" cy="16" r="3.6"/>`,
   infinity: `<path class="ink" d="M16 16c-2.8-3.8-5-5.6-7.6-5.6-3 0-5 2.4-5 5.4s2 5.4 5 5.4c2.6 0 4.8-1.6 7.6-5.2zm0 0c2.8 3.6 5 5.2 7.6 5.2 3 0 5-2.4 5-5.4s-2-5.4-5-5.4c-2.6 0-4.8 1.8-7.6 5.6z" stroke-width="2.8"/>`,
   flag: TOOL_ICONS.place,

@@ -280,6 +280,9 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   const light: Light = lightAt(look, null);
   let quality: Quality = "medium";
   let auto = true;
+  /** Battery saver: the lowest level, held (the player's own choice waits in `wanted`). */
+  let saver = false;
+  let wanted: Quality | "auto" = "auto";
   let q = 1;
   let time = 0;
   let first = true;
@@ -380,7 +383,8 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
 
   function dprCap(): number {
     const dpr = window.devicePixelRatio || 1;
-    return q === 0 ? (lowDpr ? 1 : Math.min(Math.max(dpr, 1), 1.5)) : q === 1 ? Math.min(dpr, 1.75) : Math.min(dpr, 2);
+    const cap = q === 0 ? (lowDpr ? 1 : Math.min(Math.max(dpr, 1), 1.5)) : q === 1 ? Math.min(dpr, 1.75) : Math.min(dpr, 2);
+    return saver ? Math.min(cap, 1.5) : cap;
   }
 
   function resize(): void {
@@ -580,14 +584,31 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   setQualityLevel(guessQuality(gl));
   applyLight();
 
+  function applyQuality(qq: Quality | "auto"): void {
+    auto = qq === "auto";
+    if (lowDpr) { lowDpr = false; resize(); }
+    const next = qq === "auto" ? guessQuality(gl) : qq;
+    // (The start already set up the guessed level: the same level again would only build it twice.)
+    if (next !== quality) setQualityLevel(next);
+  }
+
   const renderer: Renderer = {
     get quality() { return quality; },
     setQuality(qq) {
-      auto = qq === "auto";
-      if (lowDpr) { lowDpr = false; resize(); }
-      const next = qq === "auto" ? guessQuality(gl) : qq;
-      // (The start already set up the guessed level: the same level again would only build it twice.)
-      if (next !== quality) setQualityLevel(next);
+      wanted = qq;
+      if (!saver) applyQuality(qq);
+    },
+    setSaver(on) {
+      if (on === saver) return;
+      saver = on;
+      if (on) {
+        // The lowest level, and the automatic steps leave it alone.
+        auto = false; lowDpr = false;
+        if (quality !== "low") setQualityLevel("low"); else resize();
+      } else {
+        applyQuality(wanted);
+        resize();
+      }
     },
     setBeach,
     setTimeOfDay(t) { tod = t === null ? null : Math.min(1, Math.max(0, t)); },
@@ -770,7 +791,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       /** Fix the resolution scale (1: full) for pictures and tests; null lets it adapt again. */
       setScale(v: number | null) { scalePinned = v; resize(); },
       scale: () => ({ at: pacer.at, scale: scalePinned ?? pacer.scale, ratio: gl.getPixelRatio(), avg: pacer.avg }),
-      info: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, programs: gl.info.programs?.length ?? 0, quality }),
+      info: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, programs: gl.info.programs?.length ?? 0, quality, saver, auto }),
     },
   });
   return renderer;

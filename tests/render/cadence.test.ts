@@ -1,7 +1,8 @@
-// How often a picture is drawn (render/cadence.ts): every frame in play, at most about 60 a second;
-// 30 on the title; 20 behind the pause board. It learns the screen's refresh rate as it goes.
+// How often a picture is drawn (render/cadence.ts): every frame in play (on a phone at most about
+// 60 a second); 30 on the title, on a still beach and with the battery saver; 20 behind the pause
+// board. It learns the screen's refresh rate as it goes.
 import { describe, expect, it } from "vitest";
-import { createCadence, type Cadence } from "../../src/render/cadence";
+import { createCadence, EVERY_FRAME, pictureRate, type Cadence, type PaceState } from "../../src/render/cadence";
 
 /** Pictures drawn a second, over `seconds` of a screen at `hz` (with `late`: now and then a frame comes late). */
 function run(c: Cadence, hz: number, fps: number, seconds: number, late = 0): number {
@@ -50,5 +51,41 @@ describe("the pace of the pictures", () => {
 
   it("draws the very first frame at once", () => {
     expect(createCadence().tick(16, 30)).toBe(true);
+  });
+
+  it("follows a computer's fast screen in play", () => {
+    const c = createCadence();
+    run(c, 144, 30, 2);
+    expect(c.hz).toBeCloseTo(144, 0);
+    expect(run(c, 144, EVERY_FRAME, 4)).toBeCloseTo(144, 0);
+  });
+});
+
+describe("what the pictures aim for", () => {
+  const at = (o: Partial<PaceState>): number => pictureRate({ paused: false, title: false, still: false, saver: false, phone: true, ...o });
+
+  it("plays at 60 on a phone and at the screen's speed on a computer", () => {
+    expect(at({})).toBe(60);
+    expect(at({ phone: false })).toBe(EVERY_FRAME);
+  });
+
+  it("calms the title and a still beach to 30, and the pause board to 20", () => {
+    expect(at({ title: true })).toBe(30);
+    expect(at({ still: true })).toBe(30);
+    expect(at({ paused: true })).toBe(20);
+    expect(at({ title: true, paused: true })).toBe(20);
+  });
+
+  it("holds everything to 30 at most with the battery saver, on phones and computers", () => {
+    for (const phone of [true, false]) {
+      expect(at({ saver: true, phone })).toBe(30);
+      expect(at({ saver: true, phone, title: true })).toBe(30);
+      expect(at({ saver: true, phone, paused: true })).toBe(20);
+    }
+    // On a 120 Hz phone that is every fourth frame, in play as on the title.
+    const c = createCadence();
+    run(c, 120, at({ title: true }), 2);
+    expect(run(c, 120, at({ saver: true }), 4)).toBeCloseTo(30, 0);
+    expect(run(createCadence(), 60, at({ saver: true, phone: false }), 4)).toBeCloseTo(30, 0);
   });
 });
