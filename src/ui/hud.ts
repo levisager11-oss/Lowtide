@@ -28,6 +28,8 @@ export function createHud(ctx: Ctx) {
   const pause = knob("pause", t("ui.pause"), () => { ctx.sound("open"); act.pause(true); }, { paint: "teal", hint: "Esc" });
   const boardBtn = knob("sun", t("ui.free.open"), () => { ctx.sound("open"); ctx.open("free"); }, { paint: "sun" });
   const photoBtn = knob("camera", t("ui.photo"), () => { ctx.sound("tap"); ctx.photo(true); }, { paint: "white", hint: "P" });
+  // In free build, sharing is one tap away (where it works).
+  const shareBtn = knob("share", t("ui.end.share"), () => { ctx.sound("open"); ctx.open("share"); }, { paint: "red" });
 
   // ---- Challenge goals on a slate ----
   const goals = createGoals(ctx);
@@ -38,13 +40,15 @@ export function createHud(ctx: Ctx) {
 
   // ---- The crab's chalk note ----
   const note = createNote(ctx);
+  // ---- The first castle: its steps on a slate, and a circle on the sand where to do the next ----
+  const guide = createGuideBoard(ctx);
 
-  const tl = h("div.hud__tl", h("div.hud__clockrow", clock.el, score.el), goals.el, freeSign, note.el);
+  const tl = h("div.hud__tl", h("div.hud__clockrow", clock.el, score.el), guide.el, goals.el, freeSign, note.el);
   const tc = h("div.hud__tc", wave.el, visit.top);
-  const tr = h("div.hud__tr", h("div.hud__knobs", photoBtn, boardBtn, pause), fmini.el);
+  const tr = h("div.hud__tr", h("div.hud__knobs", shareBtn, photoBtn, boardBtn, pause), fmini.el);
   const side = h("div.hud__side", h("div.hud__undo", undo, redo), rack.rack);
   const corner = h("div.hud__corner", bell.el, bucket.el);
-  const el = h("div.hud", tl, tc, tr, side, corner, rack.options, rack.tray, visit.bottom);
+  const el = h("div.hud", guide.mark, tl, tc, tr, side, corner, rack.options, rack.tray, visit.bottom);
 
   ctx.bus.on("game:bell", () => bell.ring());
 
@@ -56,7 +60,7 @@ export function createHud(ctx: Ctx) {
     bell,
     update(s: GameState) {
       const mode = s.mode ?? "free";
-      const k = `${mode}|${s.phase}|${!!s.tide}|${!!s.challenge}`;
+      const k = `${mode}|${s.phase}|${!!s.tide}|${!!s.challenge}|${!!s.guide}`;
       if (k !== key) {
         key = k;
         el.dataset.mode = mode;
@@ -66,10 +70,12 @@ export function createHud(ctx: Ctx) {
         toggle(el, "is-visit", mode === "visit");
         toggle(el, "is-free", mode === "free");
         toggle(el, "has-goals", !!s.challenge);
+        toggle(el, "has-guide", !!s.guide);
         toggle(el, "is-surging", s.phase === "surge" || s.phase === "ebb");
         toggle(el, "is-build", s.phase === "build");
       }
       if (mode === "free") setText(freeSign.firstElementChild!, t(`beach.${s.beach}.name`));
+      shareBtn.hidden = !(mode === "free" && s.gallery === "ready");
       undo.disabled = !s.canUndo;
       redo.disabled = !s.canRedo;
       if (mode !== "visit") {
@@ -84,10 +90,11 @@ export function createHud(ctx: Ctx) {
       }
       if (s.phase === "surge" || s.phase === "ebb") wave.update(s);
       goals.update(s);
+      guide.update(s);
       visit.update(s);
       note.update(s);
     },
-    frame(_dt: number) {},
+    frame(_dt: number) { guide.frame(); },
   };
 }
 
@@ -166,7 +173,8 @@ function createVisitHud(ctx: Ctx) {
       },
     });
   } });
-  const bottom = h("div.visit-bottom", backBtn, remix, report, remove);
+  const hint = chalkboard([h("p.visit__hint.chalk.chalk--brush", t("ui.visit.hint"))], "visit__hintboard");
+  const bottom = h("div.visit-bottom", h("div.visit__hintrow", hint.el), backBtn, remix, report, remove);
   let key = "";
   return {
     top, bottom,
@@ -208,6 +216,68 @@ function createNote(ctx: Ctx) {
       btn.hidden = false;
       btn.classList.remove("note-in"); void btn.offsetWidth; btn.classList.add("note-in");
       ctx.sound("chalk");
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+/**
+ * The first castle's slate: "Your first castle", a dot per step (chalked in when done), what to do
+ * now and how far along it is. And the circle on the sand that says where: a chalk ring laid on
+ * the beach in perspective (from the projected points round it), pulsing gently.
+ */
+function createGuideBoard(ctx: Ctx) {
+  const { renderer } = ctx;
+  const dots = h("span.guide__dots", { "aria-hidden": "true" });
+  const count = h("span.guide__count.chalk.chalk--brush");
+  const text = h("p.guide__text.chalk.chalk--brush", { "aria-live": "polite" });
+  const bar = h("span.guide__bar");
+  const board = chalkboard([
+    h("div.guide__head", h("span.guide__title.chalk.chalk--y", t("first.title")), count),
+    dots, text, bar,
+  ], "guide pe");
+  const ring = h("span.gmark__ring");
+  const inner = h("span.gmark__ring.gmark__ring--in");
+  const arrow = h("span.gmark__arrow", icon("arrow"));
+  const mark = h("div.gmark", { "aria-hidden": "true", hidden: true }, ring, inner, arrow);
+  let key = "";
+  let target: { x: number; y: number; z: number; r: number; r0?: number } | null = null;
+  return {
+    el: board.el, mark,
+    update(s: GameState) {
+      const g = s.guide;
+      target = g?.target ?? null;
+      if (!g) { key = ""; return; }
+      const cur = g.steps[g.step];
+      const k = `${g.step}|${cur ? Math.round(cur.progress * 20) : 20}|${s.phase}`;
+      if (k === key) return;
+      const stepChanged = key.split("|")[0] !== String(g.step);
+      key = k;
+      clear(dots);
+      g.steps.forEach((st, i) => dots.appendChild(h(`span.guide__dot${st.done ? ".is-done" : i === g.step ? ".is-now" : ""}`)));
+      setText(count, t("first.step", { n: Math.min(g.step + 1, g.steps.length), of: g.steps.length }));
+      setText(text, cur ? t(cur.key) : t("first.watch"));
+      bar.style.setProperty("--p", String(cur ? cur.progress : 1));
+      toggle(bar, "is-hidden", !cur);
+      if (stepChanged) { board.el.classList.remove("note-in"); void board.el.offsetWidth; board.el.classList.add("note-in"); ctx.sound("chalk"); }
+    },
+    /** Every frame: lay the ring on the sand where the camera sees it now. */
+    frame() {
+      if (!target) { mark.hidden = true; return; }
+      const { x, y, z, r, r0 } = target;
+      const c = renderer.project(x, y, z);
+      if (!c.visible) { mark.hidden = true; return; }
+      const px = renderer.project(x + r, y, z), nx = renderer.project(x - r, y, z);
+      const pz = renderer.project(x, y, z + r), nz = renderer.project(x, y, z - r);
+      // An ellipse through the four points: its axes from the two diameters.
+      const ax = Math.hypot(px.x - nx.x, px.y - nx.y), az = Math.hypot(pz.x - nz.x, pz.y - nz.y);
+      const ang = Math.atan2(px.y - nx.y, px.x - nx.x);
+      mark.hidden = false;
+      mark.style.transform = `translate(${c.x}px, ${c.y}px)`;
+      ring.style.cssText = `width:${ax}px;height:${az}px;transform:translate(-50%,-50%) rotate(${ang}rad)`;
+      inner.hidden = !r0;
+      if (r0) inner.style.cssText = `width:${(ax * r0) / r}px;height:${(az * r0) / r}px;transform:translate(-50%,-50%) rotate(${ang}rad)`;
+      arrow.style.transform = `translate(-50%, ${-az / 2 - 46}px)`;
     },
   };
 }

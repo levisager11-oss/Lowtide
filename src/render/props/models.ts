@@ -12,11 +12,13 @@ import { METAL_MODELS } from "./metal";
 import { STAKE_MODELS } from "./stakes";
 import { PIECE_MODELS } from "./sandPieces";
 import { GARDEN_LOOKS, GARDEN_MODELS } from "./garden";
+import { BEACH2_LOOKS, BEACH2_MODELS } from "./beach2";
 
 type Model = (variant: number) => THREE.Object3D;
 
 const ALL: Partial<Record<ThingKind, Model>> = {
   ...SHELL_MODELS, ...STONE_MODELS, ...CRAFT_MODELS, ...METAL_MODELS, ...STAKE_MODELS, ...PIECE_MODELS, ...GARDEN_MODELS,
+  ...(BEACH2_MODELS as Partial<Record<ThingKind, Model>>),
 };
 
 /** Kinds that have no model yet (should be none). */
@@ -27,6 +29,7 @@ const LOOKS: Partial<Record<ThingKind, number>> = {
   flag: 10, shell_small: 4, starfish: 2, pebbles: 4, coral_branch: 3, bottle: 3, seaweed: 3, driftwood: 3, rock: 3,
   pinwheel: 2, parasol: 3,
   ...GARDEN_LOOKS,
+  ...BEACH2_LOOKS,
 };
 
 /** How many different looks a kind has (variants beyond repeat). */

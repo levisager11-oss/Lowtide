@@ -11,11 +11,13 @@ import { challengeDef, evaluateChallenge, TOWER_MOLDS, type ChallengeDef, type G
 import type { Ctx } from "./ctx";
 import { DAILY_TIDES, dailyPlan, dayNumber, forecastFor, levelAt, tideScript, utcDate, type TideScript } from "./forecast";
 import { DECORATIONS } from "./progress";
+import { FIRST } from "./first";
 import { scoreTide } from "./scoring";
-import { BUCKET_START, BUCKET_START_MOIST, BURY, FREE_ALLOWANCE, IDLE_SEA, STAR_SHELLS, THING_ALLOWANCE, TIDE, TREASURE_PLACE_CAP, WASHED, TOY_LITRE, TOY_CM } from "./tables";
+import { BEACH_THINGS, BUCKET_START, BUCKET_START_MOIST, BURY, FREE_ALLOWANCE, RIVER_LITRES_EVERY, IDLE_SEA, STAR_SHELLS, THING_ALLOWANCE, TIDE, TREASURE_PLACE_CAP, WASHED, TOY_LITRE, TOY_CM } from "./tables";
 
 export interface Round {
   startTide(beach: BeachId): void;
+  startFirst(): void;
   startDaily(): void;
   startChallenge(id: string): void;
   ringBell(): void;
@@ -42,6 +44,8 @@ export interface Round {
 
 interface Run {
   mode: Mode;
+  /** The guided first castle (tide 1 only: no clock while it runs, a gentle tide). */
+  guided: boolean;
   beach: BeachId;
   seed: number;
   /** The run's score and shells so far, and the tallest castle that survived a tide (cm). */
@@ -111,6 +115,8 @@ export function createRound(ctx: Ctx): Round {
       const n = prof.treasures[k] ?? 0;
       if (n > 0) a[k] = Math.min(free ? TREASURE_PLACE_CAP * 4 : TREASURE_PLACE_CAP, n);
     }
+    // A beach's own bits lie about for anyone to use there.
+    for (const [k, n] of Object.entries(BEACH_THINGS[state.beach] ?? {}) as [ThingKind, number][]) a[k] = Math.max(a[k] ?? 0, free ? FREE_ALLOWANCE : n);
     return a;
   }
 
@@ -161,7 +167,7 @@ export function createRound(ctx: Ctx): Round {
 
   function newRun(mode: Mode, beach: BeachId, seed: number, challenge: ChallengeDef | null = null): Run {
     return {
-      mode, beach, seed, score: 0, shells: 0, tallest: 0, survived: 0, challenge,
+      mode, guided: false, beach, seed, score: 0, shells: 0, tallest: 0, survived: 0, challenge,
       dailyDate: null, dailyForecasts: [],
       script: null, t: 0, sent: 0, before: null, bellLeft: 0, bellSeconds: 0,
       flagWet: false, flagDown: false, fallTimer: 0, wet: new Set(), tideDone: false, evalTimer: 0,
@@ -193,7 +199,26 @@ export function createRound(ctx: Ctx): Round {
     P().progress.add("runs");
     beginBuild(1);
     P().crab.startGuide();
+    newBeachEvent(beach);
     screenEvent();
+  }
+
+  /** The guided first castle: a rising-tides run on the dunes, its first low tide led step by step. */
+  function startFirst(): void {
+    leave();
+    enterPlay("tide");
+    freshBeach("dunes");
+    run = newRun("tide", "dunes", (ctx.random() * 2 ** 31) | 0);
+    run.guided = true;
+    fillBucket(BUCKET_START, P().progress.bucketLevel());
+    P().progress.add("runs");
+    beginBuild(1);
+    P().first.start();
+    screenEvent();
+  }
+
+  function newBeachEvent(beach: BeachId): void {
+    if (beach === "coral" || beach === "delta") P().progress.event("new_beach");
   }
 
   function startDaily(): void {
@@ -214,6 +239,7 @@ export function createRound(ctx: Ctx): Round {
       P().progress.check();
     }
     beginBuild(1);
+    newBeachEvent(plan.beach);
     screenEvent();
   }
 
@@ -251,6 +277,7 @@ export function createRound(ctx: Ctx): Round {
       finishRun(false);
     }
     P().crab.stopGuide();
+    P().first.stop();
     run = null;
     freeTide = null;
   }
@@ -261,6 +288,7 @@ export function createRound(ctx: Ctx): Round {
     if (!run) return forecastFor(n, "dunes", 0);
     if (run.mode === "daily") return run.dailyForecasts[n - 1] ?? forecastFor(n * 2, run.beach, run.seed);
     if (run.mode === "challenge") return run.challenge?.tide ?? { height: 0, chop: 0, waves: 0, special: null };
+    if (run.guided && n === 1) return { ...FIRST.forecast };
     return forecastFor(n, run.beach, run.seed);
   }
 
@@ -285,6 +313,7 @@ export function createRound(ctx: Ctx): Round {
     if (run.mode === "challenge") evaluate();
     setPhase("build");
     if (state.tide.forecast.special && run.mode !== "challenge") P().crab.tip("crab.tip.special." + state.tide.forecast.special);
+    if (run.mode !== "challenge" && (state.beach === "coral" || state.beach === "delta")) P().crab.tip("crab.tip.beach." + state.beach);
   }
 
   function ringBell(): void {
@@ -299,6 +328,7 @@ export function createRound(ctx: Ctx): Round {
       return;
     }
     P().tools.cancel();
+    P().first.bell();
     run.bellLeft = tide.clockTotal > 0 ? tide.clock / tide.clockTotal : 0;
     run.bellSeconds = tide.clock;
     bus.emit("game:bell", {});
@@ -395,7 +425,7 @@ export function createRound(ctx: Ctx): Round {
       thingsKept: kept, bellLeft: run.bellLeft, bellSeconds: run.bellSeconds,
     });
     run.score += sc.points;
-    const result: TideResult = { tide: n, lines: sc.lines, points: sc.points, total: run.score, shells: sc.shells, survived: standing, lost: sc.lost };
+    const result: TideResult = { tide: n, lines: sc.lines, points: sc.points, total: run.score, shells: sc.shells, survived: standing, lost: sc.lost, first: run.guided && n === 1 };
     state.tide.last = result;
     state.tide.score = run.score;
     state.tide.progress = 1;
@@ -403,6 +433,7 @@ export function createRound(ctx: Ctx): Round {
       run.survived = n;
       run.tallest = Math.max(run.tallest, sc.tallestCm);
       P().progress.add("tidesTotal");
+      P().progress.add("tides." + run.beach);
       P().progress.max("moatBest", Math.round(after.moat / TOY_LITRE));
       if (run.mode === "tide") {
         const best = state.profile.best;
@@ -412,12 +443,12 @@ export function createRound(ctx: Ctx): Round {
       if (n === 1) P().progress.event("tide_1");
       if (n === 3) P().progress.event("tide_3");
       if (n === 5) P().progress.event("tide_5");
-      if (n === 10) P().progress.event("tide_10");
       if (sc.shells) { P().progress.shells(sc.shells); run.shells += sc.shells; }
       P().treasures.washUp(WASHED.min + Math.floor(ctx.random() * (WASHED.max - WASHED.min + 1)));
       // Keep a running score on Toki in case the tab is closed mid-run.
       if (run.mode === "tide") ctx.toki.score(run.score);
     }
+    if (run.guided && n === 1) P().first.tideDone(standing);
     P().progress.check();
     bus.emit("game:result", result);
     P().book.recount();
@@ -439,6 +470,8 @@ export function createRound(ctx: Ctx): Round {
       ctx.toki.score(run.score);
       if (run.survived > 0) ctx.toki.score(run.survived, "tides");
       if (run.tallest > 0) ctx.toki.score(run.tallest, "tallest");
+      // The two newest beaches have lists of their own.
+      if ((run.beach === "coral" || run.beach === "delta") && run.score > 0) ctx.toki.score(run.score, run.beach);
     } else if (run.mode === "daily" && run.dailyDate) {
       const day = dayNumber(run.dailyDate);
       const prev = prof.stats.dailyBestDay === day ? prof.stats.dailyBest ?? 0 : -1;
@@ -519,7 +552,6 @@ export function createRound(ctx: Ctx): Round {
       P().progress.add("challengesDone", had === 0 ? 1 : 0);
     }
     if (stars > 0) P().progress.event("challenge_done");
-    if (stars === 3) P().progress.event("challenge_3stars");
     P().progress.check();
     const summary: RunSummary = {
       mode: "challenge", beach: def.beach, tides: run.challenge.tide && stars > 0 ? 1 : 0, score: 0,
@@ -535,8 +567,24 @@ export function createRound(ctx: Ctx): Round {
 
   // ---- Every frame -------------------------------------------------------------------------
 
+  /** On the delta: how much of the river the player has led into holes of their own (for river_keeper). */
+  let riverCheck = 0;
+  function checkRiver(dt: number): void {
+    if (state.beach !== "delta" || state.mode === "visit" || state.mode === "challenge") return;
+    if (state.phase !== "build" && !(state.mode === "free" && state.phase === "idle")) return;
+    riverCheck -= dt;
+    if (riverCheck > 0) return;
+    riverCheck = RIVER_LITRES_EVERY;
+    const litres = Math.round(sim.measure().moat / TOY_LITRE);
+    if (litres > (state.profile.stats.riverMoat ?? 0)) {
+      P().progress.max("riverMoat", litres);
+      P().progress.check();
+    }
+  }
+
   function update(dt: number): void {
     if (state.paused || state.screen !== "play") return;
+    checkRiver(dt);
     if (freeTide) {
       freeTide.t += dt;
       freeTide.sent = driveSea(freeTide.script, freeTide.t, freeTide.sent);
@@ -544,7 +592,8 @@ export function createRound(ctx: Ctx): Round {
     }
     if (!run || !state.tide) return;
     if (state.phase === "build") {
-      state.tide.clock = Math.max(0, state.tide.clock - dt);
+      // No clock while the first castle is being learnt.
+      if (!(run.guided && P().first.active)) state.tide.clock = Math.max(0, state.tide.clock - dt);
       if (run.mode === "challenge") { run.evalTimer -= dt; if (run.evalTimer <= 0) { run.evalTimer = 0.5; evaluate(); } }
       if (state.tide.clock <= 0) clockOut();
       ctx.store.changed();
@@ -611,7 +660,7 @@ export function createRound(ctx: Ctx): Round {
   });
 
   const self: Round = {
-    startTide, startDaily, startChallenge, ringBell, retry, leave, update,
+    startTide, startFirst, startDaily, startChallenge, ringBell, retry, leave, update,
     nextTide() {
       if (!run || state.phase !== "result" || !state.tide) return;
       beginBuild(state.tide.number + 1);

@@ -40,6 +40,7 @@ export const BRUSH_FEEL: Record<BrushKind, BrushFeel> = {
   drip: { rMin: 0.025 * TOY, rMax: 0.08 * TOY, strength: 0.7, still: 1 },    // drips stack best while still
   rake: { rMin: 0.15 * TOY, rMax: 0.5 * TOY, strength: 0.5, still: 0 },      // only combs while moving
   finger: { rMin: 0.012 * TOY, rMax: 0.03 * TOY, strength: 0.8, still: 0 },
+  sieve: { rMin: 0.12 * TOY, rMax: 0.4 * TOY, strength: 0.6, still: 0.8 },    // sifts the top layer: brings small finds up
 };
 
 /** Seconds without movement after which the stroke counts as "still" (direction 0, 0). */
@@ -71,6 +72,7 @@ export const THING_ALLOWANCE: Partial<Record<ThingKind, number>> = {
   // The garden: small plants come by the handful, big things a few at a time.
   marram: 8, thrift: 8, daisies: 8, poppies: 6, sea_lavender: 6, shrub: 4, little_pine: 2,
   kelp: 6, coral_fan: 3, coral_dome: 3, fence: 3, beach_ball: 2, torch: 4,
+  coral_bits: 10, urchin: 6, reeds: 6, cactus: 3, clay_pot: 3,
 };
 
 /** Things that may be put down in water (a sea garden for the moat). Everything else needs dry-ish sand. */
@@ -85,7 +87,15 @@ export const THING_LOOKS: Partial<Record<ThingKind, number>> = {
   torch: 3, marram: 3, thrift: 3, daisies: 3, sea_lavender: 3, poppies: 3, shrub: 3, little_pine: 3,
   kelp: 3, coral_fan: 3, coral_dome: 3, fence: 3, beach_ball: 4,
   shell_small: 4, pebbles: 4, seaweed: 3, driftwood: 3, rock: 3, pinwheel: 2, parasol: 3,
+  coral_bits: 3, urchin: 2, reeds: 3, cactus: 3, clay_pot: 3,
 };
+/** Things that lie about on a beach for anyone to use there (how many per round), owned or not. */
+export const BEACH_THINGS: Partial<Record<BeachId, Partial<Record<ThingKind, number>>>> = {
+  coral: { coral_bits: 10, shell_small: 12, urchin: 4 },
+  delta: { reeds: 6, cactus: 2, clay_pot: 2 },
+};
+/** Seconds between looks at how much river water stands in the player's holes on the delta. */
+export const RIVER_LITRES_EVERY = 1;
 /** In free build every owned decoration is (nearly) unlimited. */
 export const FREE_ALLOWANCE = 99;
 /** Each found treasure can be put down this many times at most per round. */
@@ -158,6 +168,8 @@ export const BEACH_SEA: Record<BeachId, { power: number; period: number; surge: 
   nordic: { power: 1.15, period: 0.75, surge: 0.95, waves: 1.1 }, // fast hard waves
   moonlit: { power: 0.85, period: 1.2, surge: 1.35, waves: 0.9 }, // calm water, long tides
   volcanic: { power: 1, period: 1, surge: 1.1, waves: 1 },        // always two surges
+  coral: { power: 0.78, period: 1.5, surge: 1.1, waves: 0.85 },   // the gentlest sea: low, long, slow waves
+  delta: { power: 0.95, period: 1, surge: 1, waves: 1 },          // an ordinary sea; the river is the difference
 };
 
 // ---- Scoring -------------------------------------------------------------------------------
@@ -204,6 +216,8 @@ export const WASHED = { min: 1, max: 3 };
 export const BOTTLE_CHANCE = 0.14;
 /** Depth (m) treasures are buried at. */
 export const BURY_DEPTH = [0.04 * TOY, 0.12 * TOY];
+/** Seconds of sieving over a buried find that bring it up. */
+export const SIFT_SECONDS = 1.2;
 /** Seconds between the crab's scratching at a buried treasure (random in this range). */
 export const CRAB_DIG_EVERY = [25, 45];
 

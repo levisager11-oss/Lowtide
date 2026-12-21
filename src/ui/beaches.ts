@@ -1,4 +1,4 @@
-// The beach picker: five painted postcards. Locked beaches show their price and can be bought here.
+// The beach picker: seven painted postcards. Locked beaches show their price and can be bought here.
 import type { BeachInfo } from "../core/contracts";
 import { t } from "../core/i18n";
 import { clear, h, num, seeded } from "./dom";

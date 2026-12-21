@@ -11,7 +11,7 @@ export interface Crab {
   /** Show a tip once, if nothing else is on show and the last tip was a while ago. */
   tip(key: string, vars?: Record<string, string | number>): boolean;
   /** Say something now (not a once-only tip): replaces what is on show, goes away by itself. */
-  say(key: string, seconds?: number): void;
+  say(key: string, seconds?: number, vars?: Record<string, string | number>): void;
   /** Start the guide (first tide run). */
   startGuide(): void;
   /** Stop the guide (leaving the round). */
@@ -58,7 +58,6 @@ export function createCrab(ctx: Ctx): Crab {
       guide = false;
       if (!seen().includes("crab.tut.done")) {
         markSeen("crab.tut.done");
-        ctx.parts.progress.event("tutorial_done");
         show("crab.tut.done", undefined, TIP_SECONDS);
       }
       return;
@@ -83,7 +82,7 @@ export function createCrab(ctx: Ctx): Crab {
       nextStep();
     },
     tip(key, vars) {
-      if (seen().includes(key) || guide) return false;
+      if (seen().includes(key) || guide || state.guide) return false;
       if (state.note || sinceTip < TIP_GAP) return false;
       if (state.screen !== "play") return false;
       markSeen(key);
@@ -91,8 +90,8 @@ export function createCrab(ctx: Ctx): Crab {
       show(key, vars, TIP_SECONDS);
       return true;
     },
-    say(key, seconds = 8) {
-      show(key, undefined, seconds);
+    say(key, seconds = 8, vars) {
+      show(key, vars, seconds);
     },
     startGuide() {
       if (seen().includes("crab.tut.done")) return;

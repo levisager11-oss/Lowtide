@@ -1,6 +1,7 @@
 // The air around the beach: wind (strong and cold on nordic, a warm breeze on dunes and lagoon,
 // almost still night air on moonlit), far gulls now and then, crickets at night, and the low
-// rumble and steam of the volcanic beach.
+// rumble and steam of the volcanic beach; birdsong on Coral Cove, the river and cicadas on the
+// Desert Delta.
 import type { BeachId } from "../core/catalog";
 import { Drift, Kit, Smooth } from "./kit";
 import type { Master } from "./master";
@@ -108,6 +109,68 @@ export function createAmbience(k: Kit, m: Master): Ambience {
     g.linearRampToValueAtTime(0, t + rise + hold + fall);
   }
 
+  // ---- the delta's river: a babbling band of noise that bubbles, and cicadas in the heat ----
+  let river: { g: GainNode; bp: BiquadFilterNode; cg: GainNode; am: GainNode; nodes: AudioNode[] } | null = null;
+  let riverNodes = 0;
+  const babble = new Drift(k, 0.55, 1.25, 0.12, 0.5);
+  const babbleF = new Drift(k, 900, 2400, 0.15, 0.6);
+  const cicadaDrift = new Drift(k, 0, 1, 3, 9);
+  function buildRiver(on: boolean, cicadas: boolean) {
+    if (river) { for (const n of river.nodes) { try { n.disconnect(); } catch { /* gone */ } } }
+    k.release(riverNodes); riverNodes = 0; river = null;
+    if (!on && !cicadas) return;
+    const mk = k.mark();
+    const bp = k.filter("bandpass", 1400, 1.6);
+    const g = k.gain(0);
+    const pn = k.pan(-0.55);
+    m.pink.connect(bp).connect(g).connect(pn).connect(out);
+    // Cicadas: high noise pulsed fast by a low tone.
+    const hp = k.filter("bandpass", 5200, 3);
+    const am = k.gain(0);
+    const cg = k.gain(0);
+    const lfo = k.osc("square", 62);
+    const lfoG = k.gain(0.5);
+    lfo.connect(lfoG).connect(am.gain);
+    lfo.start(k.now);
+    m.white.connect(hp).connect(am).connect(cg).connect(out);
+    river = { g, bp, cg, am, nodes: [bp, g, pn, hp, am, cg, lfoG, lfo] };
+    if (!on) g.gain.value = 0;
+    riverNodes = k.keep(mk);
+  }
+
+  // ---- birds: short whistled phrases from the trees (Coral Cove) ----
+  function birdSong(t: number) {
+    if (k.busy("amb", t) >= 2) return;
+    const m0 = k.mark();
+    const v = k.gain(MIX.amb.bird * k.r(0.5, 1));
+    const pn = k.pan(k.r(-0.9, 0.9));
+    const send = k.gain(MIX.send.gull);
+    v.connect(pn);
+    pn.connect(out);
+    pn.connect(send).connect(m.sfxWet);
+    const notes = 3 + Math.floor(k.rand() * 4);
+    const f0 = k.r(2200, 3400);
+    let at = t;
+    let last: OscillatorNode | null = null;
+    for (let i = 0; i < notes; i++) {
+      const dur = k.r(0.06, 0.16);
+      const fa = f0 * k.r(0.85, 1.25), fb = fa * k.r(0.75, 1.35);
+      const o = k.osc("sine", fa);
+      o.frequency.setValueAtTime(fa, at);
+      o.frequency.exponentialRampToValueAtTime(fb, at + dur);
+      const g = k.gain(0);
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(1, at + 0.012);
+      g.gain.linearRampToValueAtTime(0, at + dur);
+      o.connect(g).connect(v);
+      o.start(at); o.stop(at + dur + 0.02);
+      last = o;
+      at += dur + k.r(0.03, 0.14);
+    }
+    k.voice(m0, at + 0.4, last!, v, "amb");
+  }
+  let nextBird = k.now + k.r(3, 9);
+
   // ---- gulls: a short series of far "kee-ow" calls ----
   function gullSeries(t: number) {
     if (k.busy("amb", t) >= 2) return;
@@ -155,6 +218,7 @@ export function createAmbience(k: Kit, m: Master): Ambience {
       const bs = BEACH_SOUND[b];
       buildCrickets(bs.crickets);
       buildVolcano(bs.volcano);
+      buildRiver(!!bs.river, !!bs.cicadas);
     },
     gull() { gullSeries(k.now + 0.02); },
     steam() { if (!volc) buildVolcano(true); steamBurst(k.now + 0.02); },
@@ -195,6 +259,15 @@ export function createAmbience(k: Kit, m: Master): Ambience {
       if (bs.gulls > 0 && now >= nextGull) {
         gullSeries(now + 0.05);
         nextGull = now + k.r(0.4, 1.6) * 60 / bs.gulls;
+      }
+      if ((bs.birds ?? 0) > 0 && now >= nextBird) {
+        birdSong(now + 0.05);
+        nextBird = now + k.r(0.4, 1.6) * 60 / (bs.birds ?? 1);
+      }
+      if (river) {
+        if (bs.river && babble.tick(now)) river.g.gain.setTargetAtTime(MIX.amb.river * babble.v, now, babble.tau * 0.5);
+        if (bs.river && babbleF.tick(now)) river.bp.frequency.setTargetAtTime(babbleF.v, now, babbleF.tau * 0.5);
+        if (bs.cicadas && cicadaDrift.tick(now)) river.cg.gain.setTargetAtTime(MIX.amb.cicada * Math.max(0, cicadaDrift.v * 1.4 - 0.4), now, cicadaDrift.tau * 0.4);
       }
       if (volc) {
         if (rumbleDrift.tick(now)) volc.g.gain.setTargetAtTime(MIX.amb.rumble * rumbleDrift.v, now, rumbleDrift.tau);

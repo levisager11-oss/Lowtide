@@ -170,3 +170,12 @@ export const SPLASH_GAP = 0.12;
 export const SPLASH_MIN = 0.08;
 /** Smallest collapse that is announced (m³). */
 export const COLLAPSE_MIN = 0.00015;
+
+// ---- Clay (the delta) ----
+/** Packing gained per second by packed clay drying in the sun (times the beach's bake). */
+export const BAKE_RATE = 0.012;
+/** Clay bakes once its moisture is below this, and only where it was packed at least this much. */
+export const BAKE_BELOW = 0.5;
+export const BAKE_FROM = 0.3;
+/** Packed clay keeps this angle of repose (degrees) however dry it gets. */
+export const BAKED_ANGLE = 86;

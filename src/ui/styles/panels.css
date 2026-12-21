@@ -127,7 +127,7 @@
   .wall__head { padding-top: 18px; padding-bottom: 4px; }
 }
 @media (min-width: 1100px) and (min-height: 600px) {
-  .postcards { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px; }
+  .postcards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 18px; }
   .postcard .paddle { font-size: 15px; padding: 8px 12px; }
   .postcard__name { font-size: 22px; }
 }

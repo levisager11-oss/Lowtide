@@ -192,6 +192,8 @@ export function createGallery(ctx: Ctx): Gallery {
       const remixOf = from.id.startsWith(PICK_PREFIX) ? null : from.id;
       P().free.startFrom(castle, { remixOf, slot: null });
       P().progress.event("remixed");
+      // Say what just happened: this is a copy, theirs to change and share.
+      P().crab.say("crab.note.remix", 12, { name: from.name });
     },
 
     async share(name) {

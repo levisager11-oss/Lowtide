@@ -3,13 +3,13 @@
 // Names, prices and unlock rules live in src/game; models in src/render/props; icons in src/ui.
 // Ids are saved in players' progress and in shared castles: never rename or reuse one.
 
-export const BEACHES = ["dunes", "lagoon", "nordic", "moonlit", "volcanic"] as const;
+export const BEACHES = ["dunes", "lagoon", "nordic", "moonlit", "volcanic", "coral", "delta"] as const;
 export type BeachId = (typeof BEACHES)[number];
 
 // ---- Tools --------------------------------------------------------------------------------
 
 /** What a brush does to the sand (see BrushOp in contracts.ts). */
-export const BRUSHES = ["scoop", "pour", "pat", "smooth", "carve", "level", "trench", "wall", "water", "drip", "rake", "finger"] as const;
+export const BRUSHES = ["scoop", "pour", "pat", "smooth", "carve", "level", "trench", "wall", "water", "drip", "rake", "finger", "sieve"] as const;
 export type BrushKind = (typeof BRUSHES)[number];
 
 /** The tools on the player's rack: every brush, plus molds, placing things, and the hand that moves and takes them. */
@@ -19,7 +19,7 @@ export type ToolId = (typeof TOOLS)[number];
 // ---- Molds --------------------------------------------------------------------------------
 
 /** Shapes pressed into the sand. "door" and "window" press a dent instead of adding sand. */
-export const MOLDS = ["bucket", "square", "spire", "wallblock", "keep", "dome", "pyramid", "stairs", "star", "shell", "fish", "turtle", "door", "window"] as const;
+export const MOLDS = ["bucket", "square", "spire", "wallblock", "keep", "dome", "pyramid", "stairs", "star", "shell", "fish", "turtle", "door", "window", "conch", "mesa", "brick"] as const;
 export type MoldId = (typeof MOLDS)[number];
 
 // ---- Things -------------------------------------------------------------------------------
@@ -135,6 +135,32 @@ export const THINGS = {
   fire_opal: tr("volcanic", "rare", "light", 0.07, 0.06),
   dragon_tooth: tr("volcanic", "rare", "light", 0.08, 0.2),
   ember_crown: tr("volcanic", "legendary", "light", 0.14, 0.12),
+
+  // Decorations of the two beaches added in 2.0 (kept after the treasures above: the order of
+  // this list is the order of the lost-and-found shelf, never of anything saved).
+  coral_bits: { cls: "light", radius: 0.18, height: 0.08 },
+  urchin: { cls: "light", radius: 0.12, height: 0.1 },
+  reeds: { cls: "stake", radius: 0.18, height: 0.7 },
+  cactus: { cls: "stake", radius: 0.18, height: 0.62 },
+  clay_pot: { cls: "heavy", radius: 0.16, height: 0.3 },
+
+  rose_scallop: tr("coral", "common", "light", 0.12, 0.05),
+  coral_bead: tr("coral", "common", "light", 0.05, 0.05),
+  sea_bean: tr("coral", "common", "float", 0.08, 0.04),
+  turret_shell: tr("coral", "uncommon", "light", 0.06, 0.16),
+  mermaid_purse: tr("coral", "uncommon", "light", 0.14, 0.03),
+  abalone: tr("coral", "rare", "light", 0.14, 0.05),
+  coral_comb: tr("coral", "rare", "light", 0.1, 0.03),
+  golden_seahorse: tr("coral", "legendary", "light", 0.07, 0.2),
+
+  pot_shard: tr("delta", "common", "light", 0.1, 0.04),
+  flint: tr("delta", "common", "light", 0.08, 0.04),
+  river_snail: tr("delta", "common", "light", 0.06, 0.06),
+  clay_whistle: tr("delta", "uncommon", "light", 0.08, 0.08),
+  copper_ring: tr("delta", "uncommon", "light", 0.06, 0.02),
+  turquoise: tr("delta", "rare", "light", 0.07, 0.06),
+  sun_disc: tr("delta", "rare", "light", 0.1, 0.02),
+  gold_scarab: tr("delta", "legendary", "light", 0.08, 0.05),
 } as const satisfies Record<string, ThingDef>;
 
 export type ThingKind = keyof typeof THINGS;

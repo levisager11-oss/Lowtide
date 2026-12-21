@@ -22,6 +22,16 @@ export interface BeachParams {
   waveSpeed: number;
   /** Multiplies the background swell's waves. */
   swell: number;
+  /**
+   * Clay that the sun bakes hard (the delta): packed clay dries below the usual moisture floor
+   * (times this floor) and, as it dries, packs harder still and keeps its steep sides when dry.
+   * 0: ordinary sand.
+   */
+  bake?: number;
+  /** Multiplies the moisture floor of packed sand (1: the usual floor). */
+  floor?: number;
+  /** A river runs in through the plot's left side (see riverAt in core/beachProfile.ts). */
+  river?: boolean;
 }
 
 export const BEACH_PARAMS: Record<BeachId, BeachParams> = {
@@ -35,4 +45,8 @@ export const BEACH_PARAMS: Record<BeachId, BeachParams> = {
   moonlit: { angleAdd: 0, dampAdd: 0, erode: 0.9, undercut: 0.9, settle: 1, dry: 0.7, waveHeight: 0.85, waveDuration: 3.2, waveSpeed: 3.4, swell: 0.6 },
   // Black volcanic sand: holds the steepest walls.
   volcanic: { angleAdd: 3, dampAdd: 3, erode: 0.9, undercut: 0.9, settle: 1.3, dry: 1.2, waveHeight: 1, waveDuration: 2.5, waveSpeed: 4.2, swell: 1 },
+  // Fine pink coral sand: soft and quick to wash, but the gentlest sea of all: low, long, slow waves.
+  coral: { angleAdd: -1, dampAdd: -3, erode: 1.15, undercut: 0.85, settle: 0.8, dry: 1.1, waveHeight: 0.72, waveDuration: 4.8, waveSpeed: 2.8, swell: 0.7 },
+  // Red clay: sticky when damp, baked hard by the sun, slow to settle out of the water (muddy).
+  delta: { angleAdd: 1, dampAdd: 2, erode: 0.75, undercut: 0.85, settle: 0.75, dry: 1.7, waveHeight: 0.95, waveDuration: 2.6, waveSpeed: 4, swell: 0.85, bake: 1, floor: 0.4, river: true },
 };

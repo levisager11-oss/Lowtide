@@ -48,6 +48,9 @@ const RAKE_DEPTH = 0.02;
 /** Finger: metres per second, groove depth (m). */
 const FINGER_RATE = 0.35;
 const FINGER_DEPTH = 0.05;
+/** Sieve: how fast it evens the surface out (gentler than smooth) and loosens what it sifts (per second). */
+const SIEVE_RATE = 3.5;
+const SIEVE_LOOSEN = 1.2;
 
 const EMPTY: BrushResult = { taken: 0, takenMoist: 0, placed: 0 };
 
@@ -103,6 +106,7 @@ export function applyBrush(W: World, op: BrushOp): BrushResult {
     case "drip": res = drip(b); break;
     case "rake": res = rake(b); break;
     case "finger": res = finger(b); break;
+    case "sieve": res = sieve(b); break;
     default: res = { ...EMPTY };
   }
   if (!(res.taken >= 0)) res.taken = 0;
@@ -302,6 +306,33 @@ function smooth(b: Ctx): BrushResult {
   const k = SMOOTH_RATE * b.s * b.dt;
   const passes = Math.min(4, Math.ceil(k / 0.24));
   for (let p = 0; p < passes; p++) diffuse(W, rc, b, Math.min(0.24, k / passes), soft);
+  finish(b, rc);
+  return { ...EMPTY };
+}
+
+/**
+ * The sieve: the top layer is sifted and falls back fine and loose. It evens out the surface
+ * gently (a soft smoothing), loosens what it sifts, and dries it a little; the game brings small
+ * finds buried under it up to the top.
+ */
+function sieve(b: Ctx): BrushResult {
+  const W = b.W;
+  const rc = rectAround(b.x, b.z, b.r);
+  begin(b, rc);
+  const k = SIEVE_RATE * b.s * b.dt;
+  const passes = Math.min(3, Math.ceil(k / 0.24));
+  for (let p = 0; p < passes; p++) diffuse(W, rc, b, Math.min(0.24, k / passes), soft);
+  const loosen = Math.min(1, SIEVE_LOOSEN * b.s * b.dt);
+  for (let j = rc.j0; j <= rc.j1; j++) {
+    for (let i = rc.i0; i <= rc.i1; i++) {
+      const c = j * N + i;
+      const q = Math.hypot(cellX(i) - b.x, cellZ(j) - b.z) / b.r;
+      const wgt = soft(q) * W.fade[c];
+      if (wgt <= 0 || W.water[c] > 0.002) continue;
+      W.pack[c] -= W.pack[c] * loosen * wgt;
+      if (W.moist[c] > 0.2) W.moist[c] -= (W.moist[c] - 0.2) * loosen * 0.5 * wgt;
+    }
+  }
   finish(b, rc);
   return { ...EMPTY };
 }

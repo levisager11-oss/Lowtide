@@ -1,6 +1,7 @@
 // The hut's shop: shelves by category, every item with a price tag on a string. Owned ones are
 // stamped, too expensive ones dimmed with what is missing, logbook ones say which page.
 // Buying is one tap and a stamp. The flag to fly and the crab's shell are picked here too.
+import { itemDef } from "../game/progress";
 import { CRAB_SHELLS, FLAGS, TOOLS, type BeachId, type CrabShellId, type FlagId, type MoldId, type ThingKind, type ToolId } from "../core/catalog";
 import type { Item, ItemCategory } from "../core/contracts";
 import { t } from "../core/i18n";
@@ -57,7 +58,11 @@ export function createShop(ctx: Ctx): Panel {
       aria = t("ui.shop.owned.aria", { name });
     } else if (!it.forSale || it.price === null) {
       state = "gated";
-      const why = it.milestone ? t("ui.shop.milestone", { name: t(`milestone.${it.milestone}.name`) }) : t("ui.shop.gift");
+      // Sold once something else is owned (a beach, the bucket before): say what.
+      const needs = itemDef(it.id)?.needs ?? null;
+      const why = it.milestone ? t("ui.shop.milestone", { name: t(`milestone.${it.milestone}.name`) })
+        : needs && needs.includes(":") && it.price !== null ? t("ui.shop.after", { name: t(`${needs.replace(":", ".")}.name`) })
+        : t("ui.shop.gift");
       label = h("span.item__gate", icon("book"), why);
       aria = t("ui.shop.locked.aria", { name, why });
     } else if (short > 0) {

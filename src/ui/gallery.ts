@@ -16,7 +16,8 @@ interface TabState { items: Creation[]; next: string | null; done: boolean; load
 
 export function createGallery(ctx: Ctx, arg: unknown): Panel {
   const { game } = ctx;
-  let list: GalleryList = LISTS.includes(arg as GalleryList) ? (arg as GalleryList) : "picks";
+  // Inside Toki the newest castles by players come first; elsewhere the hut's own picks.
+  let list: GalleryList = LISTS.includes(arg as GalleryList) ? (arg as GalleryList) : game.state.gallery === "off" ? "picks" : "new";
   const states = new Map<GalleryList, TabState>();
   const st = (l: GalleryList) => {
     let s = states.get(l);

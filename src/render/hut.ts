@@ -34,6 +34,8 @@ const STYLES: Record<BeachId, HutStyle> = {
   nordic: { wall: C(0x8e2a22), upper: C(0x8e2a22), trim: C(0xf4f0e8), roof: C(0x3a4450), bench: C(0x2a5a7a), flag: [C(0x2a5aa0), C(0xf4f0e8)], lean: "oars", board: [C(0xf4f0e8), C(0x2a5aa0)], pots: [C(0xb05ab0), null, C(0xf8f4ee), C(0xe8402a)] },
   moonlit: { wall: C(0x2e3f72), upper: C(0xdcdcf2), trim: C(0xa8c0e8), roof: C(0x34356a), bench: C(0xdcdcf2), flag: [C(0x3a4a9a), C(0xdcdcf2)], lean: "surf", board: [C(0xc8d0f0), C(0x3a4a9a)], pots: [C(0xf8f8ff), C(0xd8d0ff), null, C(0xffd8f0)] },
   volcanic: { wall: C(0x3a3034), upper: C(0xe8c890), trim: C(0xf28c28), roof: C(0x8a3a2a), bench: C(0xd86a3a), flag: [C(0xff6a30), C(0xf4ede0)], lean: "paddle", board: [C(0xd86a3a), C(0x1a1418)], pots: [C(0xff6a40), C(0xffb040), null, C(0xff8a30)] },
+  coral: { wall: C(0xf28cb4), upper: C(0xfaf4ee), trim: C(0x3ab8b0), roof: C(0x1f8a8a), bench: C(0xf6c445), flag: [C(0xff6a8a), C(0xfaf4ee)], lean: "surf", board: [C(0xff8ab0), C(0x3ab8b0)], pots: [C(0xff7a62), C(0xf6c445), C(0xd060c0), null] },
+  delta: { wall: C(0xd8b080), upper: C(0xf4ede0), trim: C(0x1f7a8a), roof: C(0xa8482a), bench: C(0x1f5d66), flag: [C(0x1f7a8a), C(0xf6c445)], lean: "oars", board: [C(0xf6c445), C(0xa8482a)], pots: [C(0xc8642a), null, C(0xe8a040), C(0x8aa040)] },
 };
 
 function signCanvas(): HTMLCanvasElement {

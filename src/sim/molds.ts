@@ -305,6 +305,55 @@ const MOLDS: Record<MoldId, MoldDef> = {
     },
   },
 
+  // Added in 2.0 for the two new beaches.
+
+  // A spiral tower (Coral Cove): a tall cone of five whorls like a turret shell, each whorl a
+  // rounded band with a groove spiralling up between them, and a point on top. 0.6 m across.
+  conch: {
+    size: 0.62, dent: false, snap: false,
+    h(u, v) {
+      const r = Math.hypot(u, v);
+      const foot = 0.3, apex = 0.74, pitch = 0.13;
+      if (r >= foot) return 0;
+      // The plain cone, a touch convex, with a short drum at its foot.
+      let h = Math.min(0.12 + apex * Math.pow(1 - r / foot, 0.85), apex);
+      if (r > foot - 0.03) h = Math.min(h, 0.12);
+      // The groove: the cone's height plus the angle round it, one pitch per turn.
+      const a = Math.atan2(v, u) / TAU + 0.5;
+      const ph = ((h - 0.12) / pitch + a) % 1;
+      if (h > 0.14 && h < apex - 0.06 && ph < 0.2) h -= 0.03;
+      if (r < 0.03) h = Math.max(h, apex + 0.04);
+      return h;
+    },
+  },
+
+  // A mesa (Desert Delta): a flat-topped butte on a broad lower terrace, both with wavy, eroded
+  // outlines and sheer sides. 0.84 m across over all.
+  mesa: {
+    size: 0.86, dent: false, snap: false,
+    h(u, v) {
+      const r = Math.hypot(u, v), a = Math.atan2(v, u);
+      // Lobed outlines: a few slow bulges round each tier.
+      const lobe = (n: number, ph: number, amp: number) => 1 + amp * (0.6 * Math.sin(a * n + ph) + 0.4 * Math.sin(a * (n + 2) + ph * 1.7));
+      const outer = 0.4 * lobe(3, 0.4, 0.07), inner = 0.25 * lobe(2, 1.3, 0.12);
+      if (r >= outer) return 0;
+      if (r >= inner) return draft(r, outer - 0.03, outer, 0.2);
+      // The butte's top has a low rim where its edge was pressed hardest.
+      return r > inner - 0.03 ? 0.5 : 0.48;
+    },
+  },
+
+  // A clay brick (Desert Delta): a small sharp block 0.32 m long, 0.16 m wide and 0.14 m high,
+  // to lay walls course by course.
+  brick: {
+    size: 0.34, dent: false, snap: true,
+    h(u, v) {
+      if (Math.abs(u) >= 0.16 || Math.abs(v) >= 0.08) return 0;
+      // A shallow frog (the maker's dip) on top.
+      return Math.abs(u) < 0.08 && Math.abs(v) < 0.03 ? 0.12 : 0.14;
+    },
+  },
+
   // A gate: pressed across a wall it cuts a doorway 0.2 m wide and 0.32 m deep, right through.
   door: {
     size: 0.4, dent: true,

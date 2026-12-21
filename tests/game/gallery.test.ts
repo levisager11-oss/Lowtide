@@ -16,8 +16,8 @@ function make(creations: boolean) {
 }
 
 describe("picks", () => {
-  it("are six varied castles on their beaches, each with a picture", () => {
-    expect(PICKS.length).toBe(6);
+  it("are eight varied castles on their beaches, each with a picture", () => {
+    expect(PICKS.length).toBe(8);
     expect(new Set(PICKS.map((p) => p.beach)).size).toBeGreaterThanOrEqual(4);
     for (const p of PICKS) {
       const s = setup();
@@ -31,7 +31,7 @@ describe("picks", () => {
   it("are listed, visited and remixed", async () => {
     const { game, sim, renderer } = make(false);
     const page = await game.act.listCreations("picks");
-    expect(page.items.length).toBe(6);
+    expect(page.items.length).toBe(8);
     expect(page.items[0].picture).toBe("picks/classic_keep.jpg");
     expect(page.items[0].name).toBe("The classic keep");
     await game.act.visit(page.items[2]);

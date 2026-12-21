@@ -58,6 +58,7 @@ export function createState(profile: Profile): GameState {
     canRedo: false,
     gallery: "off",
     note: null,
+    guide: null,
     profile,
   };
 }

@@ -36,6 +36,8 @@ const LOOKS: Record<BeachId, { sky: number; sun: number; fog: number; dry: numbe
   nordic: { sky: 0x9aa4ab, sun: 0xe6e2da, fog: 0xb9c0c2, dry: 0x9c958a, wet: 0x5f5a53, sunDir: [-0.3, 0.4, 0.86] },
   moonlit: { sky: 0x22304f, sun: 0x9fb4e0, fog: 0x1b2540, dry: 0xb9b3a6, wet: 0x6f6a62, sunDir: [0.2, 0.5, 0.84] },
   volcanic: { sky: 0x8a5a5a, sun: 0xff8a50, fog: 0x8a4f45, dry: 0x3b3735, wet: 0x1f1d1c, sunDir: [0.5, 0.25, 0.83] },
+  coral: { sky: 0xa8d8e8, sun: 0xfff0e6, fog: 0xf0dce0, dry: 0xf6d2c8, wet: 0xb07470, sunDir: [0.4, 0.5, 0.76] },
+  delta: { sky: 0x9cc0e0, sun: 0xfff0d4, fog: 0xf0dcb4, dry: 0xe8a070, wet: 0x80402a, sunDir: [-0.4, 0.45, 0.8] },
 };
 const look = LOOKS[beach];
 const lin = (hex: number) => new THREE.Color().setHex(hex);
@@ -90,6 +92,7 @@ const sim = {
     return t.id;
   },
   removeThing(id: number) { const i = things.findIndex((t) => t.id === id); if (i >= 0) things.splice(i, 1); },
+  unbury() { },
   thing(id: number) { return things.find((t) => t.id === id); },
 } as unknown as Sim & { addThing(s: object): number };
 

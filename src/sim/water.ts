@@ -44,6 +44,11 @@ const BLOCK = 1000;
 /** Side inflow: fraction of the shallow-water speed used to fill up to sea level, and its cap (m/s). */
 const SIDE_RELAX = 0.5;
 const SIDE_MAX = 0.8;
+/** The delta's river at the left side: how hard it fills up to its level, and its fastest inflow (m/s). */
+const RIVER_RELAX = 2;
+const RIVER_MAX = 0.7;
+/** How much less the river's own bed erodes than ordinary sand. */
+const RIVER_ARMOUR = 0.06;
 const UC2 = ERODE_SPEED * ERODE_SPEED;
 /**
  * Speed limit by depth: a ripple rides on the flow at speed + sqrt(g × depth), and that sum has to
@@ -337,6 +342,12 @@ function sideBase(W: World, J: number, left: boolean): number {
   return 0.5 * (W.base[k] + W.base[k + N]);
 }
 
+/** The water level just outside the plot's left side: the sea, or the delta's river where it runs in higher. */
+function sideLevel(W: World, J: number): number {
+  const r = W.riverL[J];
+  return r > W.level ? r : W.level;
+}
+
 /**
  * A face at the plot's side. Where the beach outside lies below the sea level, the sea outside
  * pushes water in until the water inside stands at sea level (a direct relaxation without
@@ -345,14 +356,17 @@ function sideBase(W: World, J: number, left: boolean): number {
  */
 function sideFace(W: World, J: number, left: boolean): number {
   const K = J * WM + (left ? 0 : WM - 1);
-  const depthOut = W.level - sideBase(W, J, left);
+  const lvl = left ? sideLevel(W, J) : W.level;
+  const depthOut = lvl - sideBase(W, J, left);
   if (depthOut <= 0.002 || W.csolid[K] === 4) return 0;
-  const lack = W.level - W.eta[K];
+  const lack = lvl - W.eta[K];
   if (lack <= 0) return 0;
   const depth = depthOut < H_CAP ? depthOut : H_CAP;
-  let un = SIDE_RELAX * Math.sqrt(GRAVITY / depth) * lack;
+  // The river runs in with its own current; the sea only fills up to its level.
+  const river = left && W.riverL[J] > W.level;
+  let un = (river ? RIVER_RELAX : SIDE_RELAX) * Math.sqrt(GRAVITY / depth) * lack;
   // Where the sea outside is shallow it can only creep in.
-  const cap = depthOut < 0.1 ? SIDE_MAX * depthOut * 10 : SIDE_MAX;
+  const cap = river ? RIVER_MAX : depthOut < 0.1 ? SIDE_MAX * depthOut * 10 : SIDE_MAX;
   if (un > cap) un = cap;
   return left ? un : -un;
 }
@@ -409,7 +423,7 @@ function updatePass(W: World, dt: number): void {
       const v = u[rowU + lo];
       if (v === 0) { FL = 0; SL = 0; OL = 0; }
       else if (lo === 0) {
-        const d = level - sideBase(W, J, true);
+        const d = sideLevel(W, J) - sideBase(W, J, true);
         FL = v * (d > H_CAP ? H_CAP : d > 0 ? d : 0); SL = 0; OL = 0;
       } else {
         const up = v > 0 ? rowK + lo - 1 : rowK + lo;
@@ -649,8 +663,13 @@ function sandWork(W: World, c: number, K: number, hn: number, hK: number, sp2: n
   let lift = 0;
   const sk = sed[K];
   if (sp2 > UC2 && sk < SILT_MAX * hK) {
-    lift = ERODE_RATE * bp.erode * dt * (sp2 - UC2) * (p < 0.08 && gc > W.base[c] + 0.01 ? ERODE_LOOSE : 1 - ERODE_PACK_RESIST * p) * W.fade[c];
+    // Baked clay (the delta) holds against the water better still than packed sand.
+    const resist = bp.bake ? ERODE_PACK_RESIST + (0.94 - ERODE_PACK_RESIST) * bp.bake : ERODE_PACK_RESIST;
+    lift = ERODE_RATE * bp.erode * dt * (sp2 - UC2) * (p < 0.08 && gc > W.base[c] + 0.01 ? ERODE_LOOSE : 1 - resist * p) * W.fade[c];
     if (hn < 0.01) lift *= hn * 100;
+    // The delta's river bed is hard clay and gravel: the river runs over it without cutting a
+    // canyon (sand put into it washes away as anywhere).
+    if (W.riverBed[c] && gc < W.base[c] + 0.005) lift *= RIVER_ARMOUR;
     const avail = gc - W.bed[c];
     if (lift > avail) lift = avail > 0 ? avail : 0;
   }
@@ -674,7 +693,7 @@ function sandWork(W: World, c: number, K: number, hn: number, hK: number, sp2: n
     }
   }
   // Water loosens packed sand: slowly by soaking, quickly where it flows.
-  if (p > 0) { const np = p - (PACK_SOAK_LOSS + PACK_FLOW_LOSS * sp2) * dt; pack[c] = np > 0 ? np : 0; }
+  if (p > 0) { const np = p - (PACK_SOAK_LOSS + PACK_FLOW_LOSS * sp2) * dt * (bp.bake ? 1 - 0.5 * bp.bake : 1); pack[c] = np > 0 ? np : 0; }
 
   // Water at the foot of a steep face wears it: standing water soaks it, flowing water scours it.
   if (hn > 0.004) {
@@ -756,6 +775,8 @@ export function nextRanges(W: World): void {
     if (J < JE) { if (wetLo[J + 1] < lo) lo = wetLo[J + 1]; if (wetHi[J + 1] > hi) hi = wetHi[J + 1]; }
     // The edge row is the open sea: always visited. Beyond it nothing is.
     if (J === JE) { lo = 0; hi = WM - 1; } else if (J > JE) { lo = WM; hi = -1; }
+    // Where the delta's river runs in at the side, its first cells are always visited.
+    else if (W.riverL[J] > W.level) { lo = 0; if (hi < 0) hi = 0; }
     if (hi >= lo) { lo = lo - 2 < 0 ? 0 : lo - 2; hi = hi + 2 > WM - 1 ? WM - 1 : hi + 2; } else { lo = WM; hi = -1; }
     const oLo = W.rowLo[J], oHi = W.rowHi[J];
     if (oLo <= oHi) {

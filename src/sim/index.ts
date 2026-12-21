@@ -54,7 +54,7 @@ export function createSim(bus: Bus): Sim {
     if (W.waterAwake) {
       waterStep(W, dt);
       // Rest once everything is still: no waves coming, the tide not moving, nobody digging.
-      const calm = W.maxSpeed < 0.008 && W.pulses.length === 0 && W.level === W.target && W.sinceEdit > 1 && W.collapseCount === 0;
+      const calm = W.maxSpeed < 0.008 && W.pulses.length === 0 && W.level === W.target && W.sinceEdit > 1 && W.collapseCount === 0 && !W.river;
       W.stillTime = calm ? W.stillTime + dt : 0;
       if (W.stillTime > 1.5) {
         W.waterAwake = false;
@@ -139,6 +139,10 @@ export function createSim(bus: Bus): Sim {
 
     addThing(spec: ThingSpec) { return addThing(W, spec); },
     removeThing(id: number) { removeThing(W, id); },
+    unbury(id: number) {
+      const t = W.things.find((o) => o.id === id);
+      if (t && t.state === "buried") t.y = Math.max(t.y, groundAtW(W, t.x, t.z) - 0.005);
+    },
     moveThing(id: number, x: number, z: number, rot?: number) { moveThing(W, id, x, z, rot); },
     thing(id: number) { return W.things.find((t) => t.id === id); },
 

@@ -295,7 +295,95 @@ const volcanic: Look = {
   grade: { saturation: 1.1, contrast: 0.2, split: 0.1, lift: 0.018, shadowTint: 0xdce6ff, highTint: 0xffeedc },
 };
 
-export const LOOKS: Record<BeachId, Look> = { dunes, lagoon, nordic, moonlit, volcanic };
+// Coral Cove: a soft, rosy late morning. Pale pink sand flecked with coral crumbs, the clearest
+// aqua water of all over white and pink coral, a lilac haze on the horizon.
+const coral: Look = {
+  sunElev: 44, sunAzim: 40,
+  own: {
+    zenith: 0x2a74d8, horizon: 0xb8e2f2, glow: 0xffe2d8,
+    sun: 0xfff0e6, sunIntensity: 1.5,
+    ambient: 0x9cb0f0, ambientIntensity: 0.52, bounce: 0xffc4c0,
+    cloudLit: 0xffffff, cloudShade: 0xc0bce4,
+  },
+  noon: {
+    zenith: 0x2670da, horizon: 0xb4e2f4, glow: 0xfff2ea,
+    sun: 0xfff6ee, sunIntensity: 1.55,
+    ambient: 0x9ab4f2, ambientIntensity: 0.5, bounce: 0xffcac4,
+    cloudLit: 0xffffff, cloudShade: 0xbcc2e6,
+  },
+  morning: {
+    zenith: 0x4084dc, horizon: 0xf6d6dc, glow: 0xffc0b8,
+    sun: 0xffdcd0, sunIntensity: 1.3,
+    ambient: 0x9aa2ec, ambientIntensity: 0.46, bounce: 0xf8c0c0,
+    cloudLit: 0xffe8ec, cloudShade: 0xb0a6d8,
+  },
+  golden: {
+    zenith: 0x3458b4, horizon: 0xffb4a0, glow: 0xff8a7a,
+    sun: 0xffb28e, sunIntensity: 1.55,
+    ambient: 0x8a92dc, ambientIntensity: 0.44, bounce: 0xf0a0a0,
+    cloudLit: 0xffbcb0, cloudShade: 0x9c84c4,
+  },
+  cloudCover: 0.28, cloudSharp: 0.85, discSize: 1.15, discIntensity: 14,
+  fogDensity: 0.0005, exposure: 0.86, night: 0, stars: 0, biolum: 0,
+  sandDry: 0xf4c0b8, sandDamp: 0xde9894, sandWet: 0xa86468, sandSpeck: 0xd8606e,
+  sandPacked: 0xeeb0a8,
+  grain: 0.6, glitter: 1.1, glitterTint: 0xfff0f4,
+  pebbles: 1.4, pebble: 0xe86a78, shell: 0xffffff,
+  waterScatter: 0x26d0c8, absorb: [1.3, 0.18, 0.16], foam: 0xffffff, silt: 0xf0d0c8,
+  waterShallow: 0xe6fff8, waterMid: 0x30e2d4, waterDeep: 0x0c8ac4, seaFar: 0x0c86c8,
+  caustics: 1.3, chop: 0.2, wind: [0.9, -0.3],
+  grassBase: 0x5a8a40, grassTip: 0xc2d07c, grass: 0.55,
+  scenery: ["palms", "headland"],
+  bloom: 0.15,
+  grade: { saturation: 1.16, contrast: 0.2, split: 0.22, lift: 0.014, shadowTint: 0xdcd8ff, highTint: 0xfff0ee },
+};
+
+// The Desert Delta: a hot, dry, bright afternoon. Red-orange clay, pale gold haze at the
+// horizon, a deep sky, and a sea that is green-blue where the river's mud fans out into it.
+const delta: Look = {
+  sunElev: 38, sunAzim: -58,
+  own: {
+    zenith: 0x2462c4, horizon: 0xf0dcb4, glow: 0xffe0a8,
+    sun: 0xfff0d4, sunIntensity: 1.75,
+    ambient: 0x9cb0e8, ambientIntensity: 0.5, bounce: 0xf0a070,
+    cloudLit: 0xfff8ee, cloudShade: 0xc8b4b0,
+  },
+  noon: {
+    zenith: 0x2264cc, horizon: 0xe8e0c4, glow: 0xfff0cc,
+    sun: 0xfff4e0, sunIntensity: 1.85,
+    ambient: 0x9cb2ea, ambientIntensity: 0.48, bounce: 0xf2a878,
+    cloudLit: 0xffffff, cloudShade: 0xc8bcb8,
+  },
+  morning: {
+    zenith: 0x3a7ad4, horizon: 0xf8d4b0, glow: 0xffb880,
+    sun: 0xffd8b0, sunIntensity: 1.45,
+    ambient: 0x96a2e4, ambientIntensity: 0.46, bounce: 0xe89868,
+    cloudLit: 0xffe2c8, cloudShade: 0xb09aa8,
+  },
+  golden: {
+    zenith: 0x2c4aa6, horizon: 0xffa860, glow: 0xff7a2c,
+    sun: 0xffae64, sunIntensity: 1.8,
+    ambient: 0x8090d4, ambientIntensity: 0.44, bounce: 0xe0804c,
+    cloudLit: 0xffb878, cloudShade: 0x8a6a8a,
+  },
+  cloudCover: 0.14, cloudSharp: 0.9, discSize: 1.1, discIntensity: 16,
+  fogDensity: 0.0009, exposure: 0.92, night: 0, stars: 0, biolum: 0,
+  sandDry: 0xe48a5c, sandDamp: 0xaa5030, sandWet: 0x72301e, sandSpeck: 0x6a2a18,
+  sandPacked: 0xcc7046,
+  grain: 0.7, glitter: 0.35, glitterTint: 0xfff0dc,
+  pebbles: 1.1, pebble: 0x8a5a44, shell: 0xf4e4d0,
+  // Water over red clay: less red taken out than elsewhere, so the shallow river reads muddy
+  // ochre, not purple.
+  waterScatter: 0x4aa898, absorb: [1.0, 0.42, 0.52], foam: 0xfff8f0, silt: 0xc08048,
+  waterShallow: 0xe8ecc8, waterMid: 0x48b8a4, waterDeep: 0x0e6e96, seaFar: 0x0e6aa4,
+  caustics: 0.9, chop: 0.3, wind: [2.4, -0.8],
+  grassBase: 0x7a7a3c, grassTip: 0xd8c47a, grass: 0.4,
+  scenery: ["headland"],
+  bloom: 0.13,
+  grade: { saturation: 1.14, contrast: 0.22, split: 0.24, lift: 0.012, shadowTint: 0xd8e0ff, highTint: 0xfff0dc },
+};
+
+export const LOOKS: Record<BeachId, Look> = { dunes, lagoon, nordic, moonlit, volcanic, coral, delta };
 
 /** The light at a moment: sun direction and the palette, as linear colours. */
 export interface Light {
