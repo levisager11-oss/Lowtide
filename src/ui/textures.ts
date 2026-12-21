@@ -35,12 +35,17 @@ const yieldTask = () => new Promise<void>((r) => { const ch = new MessageChannel
 /** What the worker sends back: finished files, or the pixels to put in canvases here. */
 type Painted = TexFile | TexPixels;
 
+/** A worker that has not answered by then is not coming (a page that may not run one quietly). */
+const WORKER_WAIT = 6000;
+
 function inWorker(): Promise<Painted[]> {
   return new Promise((resolve, reject) => {
     let w: Worker;
     try { w = new TexWorker(); } catch (err) { reject(err); return; }
-    const fail = (err: unknown) => { w.terminate(); reject(err); };
+    const timer = setTimeout(() => fail(new Error("textures: no answer")), WORKER_WAIT);
+    const fail = (err: unknown) => { clearTimeout(timer); w.terminate(); reject(err); };
     w.onmessage = (e) => {
+      clearTimeout(timer);
       w.terminate();
       const got = e.data as Painted[];
       if (Array.isArray(got) && got.length === texJobs().length) resolve(got); else reject(new Error("textures: odd reply"));
