@@ -28,6 +28,25 @@ import { addThing, moveThing, rebuildSolid, removeThing, thingsStep } from "./th
 import { edgeStep, freezeWater, wantedEdge, waterStep } from "./water";
 import { NN, World } from "./world";
 
+/** Seconds the delta's water must hold steady before the river rests. */
+const RIVER_REST = 3;
+/** Seconds between looks at the water's total, and the change (of the total) that still counts as steady. */
+const RIVER_LOOK = 0.5;
+const RIVER_STEADY = 0.0015;
+
+/** True while the water in the plot has not changed over the last look (a settled river, moat and sea). */
+function riverSteady(W: World, dt: number): boolean {
+  W.riverClock += dt;
+  if (W.riverClock < RIVER_LOOK) return W.riverQuiet;
+  W.riverClock = 0;
+  let total = 0;
+  const w = W.water;
+  for (let k = 0; k < w.length; k++) total += w[k];
+  W.riverQuiet = W.riverTotal >= 0 && Math.abs(total - W.riverTotal) <= RIVER_STEADY * Math.max(total, 0.05);
+  W.riverTotal = total;
+  return W.riverQuiet;
+}
+
 export function createSim(bus: Bus): Sim {
   const W = new World(bus);
   W.history = new History(W);
@@ -54,9 +73,11 @@ export function createSim(bus: Bus): Sim {
     if (W.waterAwake) {
       waterStep(W, dt);
       // Rest once everything is still: no waves coming, the tide not moving, nobody digging.
-      const calm = W.maxSpeed < 0.008 && W.pulses.length === 0 && W.level === W.target && W.sinceEdit > 1 && W.collapseCount === 0 && !W.river;
+      // The delta's river never stops flowing, so it rests once the water in the plot stops changing instead.
+      const still = W.river ? riverSteady(W, dt) : W.maxSpeed < 0.008;
+      const calm = still && W.pulses.length === 0 && W.level === W.target && W.sinceEdit > 1 && W.collapseCount === 0;
       W.stillTime = calm ? W.stillTime + dt : 0;
-      if (W.stillTime > 1.5) {
+      if (W.stillTime > (W.river ? RIVER_REST : 1.5)) {
         W.waterAwake = false;
         freezeWater(W);
       }
