@@ -4,6 +4,7 @@
 // at once; the hut's textures are painted in a worker and the title's fonts fetched while the beach
 // is built; the shaders of the first picture start compiling before the interface is made; then the
 // title arrives and the splash fades away.
+import { recording } from "./seed";
 import { createBus } from "./core/bus";
 import { createSim } from "./sim";
 import { createRenderer } from "./render";
@@ -58,6 +59,18 @@ async function start(): Promise<void> {
   window.addEventListener("resize", () => renderer.resize());
   document.addEventListener("visibilitychange", () => audio.suspend(document.hidden));
 
+  // For tests and tinkering in the console.
+  (window as unknown as Record<string, unknown>).lowtide = { bus, sim, renderer, game, audio };
+
+  // Recording mode for promo videos (?record=1, see record.ts) draws the frames itself, with no
+  // splash and no interface; players never load it.
+  if (recording) {
+    splash?.remove();
+    const m = await import("./record");
+    m.film({ bus, sim, renderer, canvas });
+    return;
+  }
+
   // Pictures are drawn at the pace render/cadence.ts sets: every frame in play (on a phone at most
   // about 60 a second), 30 a second on the title, while the beach lies still at low tide with nobody
   // touching it and with the battery saver on, 20 behind the pause board. The game runs every frame,
@@ -99,8 +112,6 @@ async function start(): Promise<void> {
     }
   });
 
-  // For tests and tinkering in the console.
-  (window as unknown as Record<string, unknown>).lowtide = { bus, sim, renderer, game, audio };
 }
 
 start().catch((err) => {

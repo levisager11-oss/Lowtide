@@ -34,6 +34,10 @@ Stats moments (`toki.event`, `TOKI_EVENTS` in `src/game/progress.ts`), each coun
 | `treasure_found` | A treasure was picked up. |
 | `new_beach` | A run, a free build or the tide of the day started on Coral Cove or the Desert Delta. |
 
+## Recording mode
+
+`?record=1&scene=<0-4>&seed=<number>` is for [toki-clips](https://github.com/levisager11-oss/toki-clips), which films the daily promo videos: one scene plays by itself with no interface, the same way for the same seed (`src/record.ts`). Players never load that code.
+
 ```bash
 npm install
 ```
