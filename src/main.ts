@@ -16,6 +16,8 @@ import { createAudio } from "./audio";
 const canvas = document.getElementById("stage") as HTMLCanvasElement;
 const root = document.getElementById("ui") as HTMLElement;
 const splash = document.getElementById("splash");
+/** Milliseconds without a touch before a still beach is drawn 30 times a second. */
+const STILL_AFTER = 4000;
 
 /** Lets the browser handle input and paint between two steps of the start. */
 const breathe = () => new Promise<void>((r) => { const ch = new MessageChannel(); ch.port1.onmessage = () => r(); ch.port2.postMessage(0); });
@@ -57,9 +59,13 @@ async function start(): Promise<void> {
   document.addEventListener("visibilitychange", () => audio.suspend(document.hidden));
 
   // Pictures are drawn at the pace render/cadence.ts sets: every frame in play (at most about 60 a
-  // second), 30 a second on the title and 20 behind the pause board. The game runs every frame, and
-  // the time a held picture skipped is handed on, so the sea moves at its pace.
+  // second), 30 a second on the title and while the beach lies still at low tide with nobody
+  // touching it, 20 behind the pause board. The game runs every frame, and the time a held picture
+  // skipped is handed on, so the sea moves at its pace.
   const cadence = createCadence();
+  let lastInput = performance.now();
+  const touched = () => { lastInput = performance.now(); };
+  for (const ev of ["pointerdown", "pointermove", "wheel", "keydown"]) window.addEventListener(ev, touched, { capture: true, passive: true });
   let last = performance.now(), heldDt = 0;
   function frame(now: number) {
     const ms = now - last;
@@ -67,11 +73,14 @@ async function start(): Promise<void> {
     const dt = Math.min(0.05, Math.max(0.001, ms / 1000));
     game.update(dt);
     const s = game.state;
-    const fps = s.paused ? 20 : s.screen === "title" ? 30 : 60;
+    // Still: building (or free building) with the plot's water at rest (a wave that lands wakes
+    // it), and no finger or mouse on the game for a few seconds. The first touch brings 60 back.
+    const still = s.screen === "play" && (s.phase === "build" || s.phase === "idle") && now - lastInput > STILL_AFTER && !sim.waterActive;
+    const fps = s.paused ? 20 : s.screen === "title" || still ? 30 : 60;
     heldDt += dt;
     if (cadence.tick(ms, fps)) {
-      // Behind the pause board the pace says nothing about the device; on the title it is judged
-      // against the 30 a second it aims for.
+      // Behind the pause board the pace says nothing about the device; at 30 a second it is judged
+      // against that.
       renderer.frame(Math.min(heldDt, 0.1), s.paused, fps);
       heldDt = 0;
     }

@@ -1,7 +1,8 @@
 // How often a picture is drawn (main.ts). Play draws every frame of the screen, but at most about
-// 60 a second: a 120 Hz phone would only spend its battery twice as fast. On the title nothing
-// happens that needs more than 30 pictures a second, behind the pause board 20: phones stay cool
-// and batteries full. The game itself still runs every frame.
+// 60 a second: a 120 Hz phone would only spend its battery twice as fast. On the title, and while
+// the beach lies still with nobody touching it, nothing happens that needs more than 30 pictures a
+// second, behind the pause board 20: phones stay cool and batteries full. The game itself still
+// runs every frame.
 //
 // The screen's refresh rate is learnt from the frames that drew nothing (their pace is the
 // screen's, not the drawing's): the middle of the last few, so one late frame and the quick one
