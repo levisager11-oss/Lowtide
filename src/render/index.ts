@@ -59,6 +59,12 @@ function guessQuality(gl: THREE.WebGLRenderer): Quality {
 }
 
 interface Tracked { z: number; power: number; speed: number; phase: number; }
+/**
+ * Start compiling an object's programs (as three's compile) for drawing into `rt` (null: the
+ * screen; it decides the output colour space and tone mapping, so it must be the real one, or the
+ * program made is not the one drawn with). Resolves when they are ready to draw with.
+ */
+export type Compile = (o: THREE.Object3D, cam: THREE.Camera, rt: THREE.WebGLRenderTarget | null, scene?: THREE.Scene) => Promise<unknown>;
 
 export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): Renderer {
   // The scene is drawn into its own target and smoothed there (post.ts); the screen only receives
@@ -88,6 +94,10 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   const hemi = new THREE.HemisphereLight(0xffffff, 0x886644, 1);
   hemi.name = "lowtide-sky";
   scene.add(sunLight, sunLight.target, hemi);
+  // The shadow pass sees the same lights (and fog) as the picture, so a material that draws itself
+  // there is the very same shader program, compiled once (see drawCascade).
+  sunLight.layers.enable(SHADOW_LAYER);
+  hemi.layers.enable(SHADOW_LAYER);
 
   // ---- Building blocks.
   const plotData = createPlotData(sim, u);
@@ -127,7 +137,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   const nearC = mkCascade(new THREE.Box3(new THREE.Vector3(-HALF - 1.4, -1.2, Z_MIN - 1.4), new THREE.Vector3(HALF + 1.4, MAX_HEIGHT + 2.6, Z_MAX + 1.0)));
   const wideC = mkCascade(new THREE.Box3(new THREE.Vector3(-HALF - 18, -1.2, Z_MIN - 16), new THREE.Vector3(HALF + 16, 12, Z_MAX + 4)));
   let wideDirty = true;
-  const depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+  const depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, fog: false });
   const cutMats = new WeakMap<THREE.Material, THREE.Material>();
   const corner = new THREE.Vector3();
   const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
@@ -161,7 +171,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     if (mat.alphaTest > 0 && (mm.map || mm.alphaMap)) {
       let c = cutMats.get(mat);
       if (!c) {
-        c = new THREE.MeshBasicMaterial({ colorWrite: false, map: mm.map ?? null, alphaMap: mm.alphaMap ?? null, alphaTest: mat.alphaTest, side: THREE.DoubleSide });
+        c = new THREE.MeshBasicMaterial({ colorWrite: false, map: mm.map ?? null, alphaMap: mm.alphaMap ?? null, alphaTest: mat.alphaTest, side: THREE.DoubleSide, fog: false });
         cutMats.set(mat, c);
       }
       return c;
@@ -213,18 +223,20 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     let n = 0;
     for (const [r, own] of roots) n += markCasters(r, own);
     if (!n) { restoreCasters(); return false; }
+    // Casters that draw with their own material get the picture's lights and fog here too: only
+    // depth is kept, and the same lights and fog mean the same program as in the picture (one
+    // compile each, and no switching between two programs every frame). Lights added later (the
+    // lanterns' lights) join here.
+    for (const o of scene.children) if ((o as THREE.Light).isLight) o.layers.enable(SHADOW_LAYER);
     const prevOverride = scene.overrideMaterial;
-    const prevFog = scene.fog;
     const prevBg = scene.background;
     scene.overrideMaterial = null;
-    scene.fog = null;
     const prevTarget = gl.getRenderTarget();
     gl.setRenderTarget(c.rt);
     gl.clear();
     gl.render(scene, c.cam);
     gl.setRenderTarget(prevTarget);
     scene.overrideMaterial = prevOverride;
-    scene.fog = prevFog;
     scene.background = prevBg;
     restoreCasters();
     return true;
@@ -574,7 +586,8 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       auto = qq === "auto";
       if (lowDpr) { lowDpr = false; resize(); }
       const next = qq === "auto" ? guessQuality(gl) : qq;
-      if (next !== quality || first) setQualityLevel(next);
+      // (The start already set up the guessed level: the same level again would only build it twice.)
+      if (next !== quality) setQualityLevel(next);
     },
     setBeach,
     setTimeOfDay(t) { tod = t === null ? null : Math.min(1, Math.max(0, t)); },
@@ -594,10 +607,11 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       const visible = v.z > -1 && v.z < 1 && Math.abs(v.x) <= 1.05 && Math.abs(v.y) <= 1.05;
       return { x: (v.x * 0.5 + 0.5) * width, y: (-v.y * 0.5 + 0.5) * height, visible };
     },
-    frame(dt, idle = false) {
-      // The real time the last frame took (dt is capped and may be the game's own clock).
+    frame(dt, idle = false, fps = 60) {
+      // The real time the last frame took (dt is capped and may be the game's own clock), as if
+      // the caller aimed for 60 pictures a second (the title draws 30: twice the time is as smooth).
       const nowMs = performance.now();
-      const real = perfLast && !document.hidden && !idle && !wasIdle ? (nowMs - perfLast) / 1000 : 0;
+      const real = perfLast && !document.hidden && !idle && !wasIdle ? ((nowMs - perfLast) / 1000) * Math.min(1, fps / 60) : 0;
       perfLast = nowMs; wasIdle = idle;
       gl.info.reset();
       time += dt;
@@ -607,7 +621,8 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
 
       if (first && sim.beach && sim.beach !== beach) setBeach(sim.beach);
       const first0 = first;
-      plotData.sync(gl, first, q === 0 ? 2 : 1);
+      // (Low sends the water every other picture; at 30 pictures a second that would be too few.)
+      plotData.sync(gl, first, q === 0 && fps > 40 ? 2 : 1);
       terrain.setTiles(plotData.tiles, plotData.tilesVersion);
       u.uPlotTop.value = plotData.maxHeight + 0.02;
       first = false;
@@ -642,8 +657,9 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       // Warm lights: stronger the darker it is.
       updateLights(sim, time, dark, rig.focus, u.uLightPos.value, u.uLightCol.value);
 
-      // Every other frame is plenty for the shadows of things that sway and walk.
-      if (frameNo % 2 === 0 || first0) propShadowPass();
+      // Every other frame is plenty for the shadows of things that sway and walk (every frame when
+      // only 30 are drawn a second).
+      if (frameNo % 2 === 0 || first0 || fps <= 40) propShadowPass();
       plotData.bakeShade(gl, sunMovedSince());
       renderScene(null, false);
 
@@ -657,6 +673,51 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       }
     },
     resize,
+    warmUp() {
+      // The shader programs the first picture needs: the visible things the camera sees, the depth
+      // material of the shadow pass, the plot's bakes and the passes after the scene. Compiling is
+      // only started here (the GPU works on it while the page gets ready); three checks each program
+      // when it is first drawn with.
+      const waits: Promise<unknown>[] = [];
+      // Where the device compiles in the background (KHR_parallel_shader_compile) the start waits
+      // until the programs are ready; elsewhere they are only started early.
+      const parallel = gl.extensions.has("KHR_parallel_shader_compile");
+      const compile: Compile = (o, cam, rt, target) => {
+        const was = gl.getRenderTarget();
+        gl.setRenderTarget(rt);
+        try {
+          if (parallel) return gl.compileAsync(o, cam, target ?? null);
+          gl.compile(o, cam, target ?? null);
+          return Promise.resolve();
+        } finally { gl.setRenderTarget(was); }
+      };
+      // The scene is drawn into the post chain's own target (any target gives the same programs).
+      const sceneRT = post.hdr ? nearC.rt : null;
+      try {
+        applyLight();
+        // The things on the beach and their environment map, as the first picture has them.
+        props?.update(0);
+        camera.updateMatrixWorld();
+        const seen = new Set<THREE.Material>();
+        scene.traverseVisible((o) => {
+          const m = o as THREE.Mesh;
+          if (!(m.isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite)) return;
+          if (!o.layers.test(camera.layers)) return;
+          const mats = (Array.isArray(m.material) ? m.material : [m.material]).filter((x) => x && !seen.has(x));
+          if (!mats.length) return;
+          for (const x of mats) seen.add(x);
+          waits.push(compile(o, camera, sceneRT, scene));
+        });
+        const probe = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), depthMat);
+        probe.layers.set(SHADOW_LAYER);
+        if (nearC.rt) waits.push(compile(probe, nearC.cam, nearC.rt, scene).finally(() => probe.geometry.dispose()));
+        waits.push(plotData.warmUp(compile), post.warmUp(compile));
+        // Off to the GPU now, not at the end of this task.
+        gl.getContext().flush();
+      } catch (e) { console.warn("[render] warm-up", e); }
+      // Never hold the start for long on a device that keeps a shader waiting.
+      return Promise.race([Promise.all(waits).then(() => undefined, () => undefined), new Promise<void>((r) => setTimeout(r, 5000))]);
+    },
     async capture(w, h, type = "image/jpeg", quality = 0.9, frame = false) {
       const restore = cursor.hideNow();
       const prevAspect = camera.aspect, prevFov = camera.fov;

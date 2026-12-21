@@ -100,6 +100,7 @@ export function createWorld(u: Shared): World {
   let lights: GlowLight[] = [];
   let beaconSprite: THREE.Sprite | null = null, beam: THREE.Mesh | null = null, craterSprite: THREE.Sprite | null = null;
   let lampSprites: THREE.Sprite[] = [];
+  let builtKey = "";
 
   function clear(): void {
     for (const o of [...dyn.children]) {
@@ -130,6 +131,10 @@ export function createWorld(u: Shared): World {
   return {
     group, casters, hut,
     build(beach, look, q) {
+      // The scenery depends on the beach and the level only: built again only when one changes.
+      const key = beach + ":" + q;
+      if (key === builtKey) return;
+      builtKey = key;
       clear();
       mats.setQuality(q);
       hut.setQuality(q);
@@ -265,6 +270,7 @@ export function createWorld(u: Shared): World {
     },
     dispose() {
       clear();
+      builtKey = "";
       hut.dispose();
       mats.dispose();
       lavaMat.dispose(); smokeMat.dispose(); beamMat.dispose(); glowTex.dispose(); lifeGeo.dispose();

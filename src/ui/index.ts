@@ -36,7 +36,7 @@ import { bindKeys } from "./keys";
 export function createUi(root: HTMLElement, deps: { game: Game; bus: Bus; renderer: Renderer }): Ui {
   const { game, bus, renderer } = deps;
   addUiTexts();
-  installTextures();
+  void installTextures();
   installDefs();
   root.classList.add("lt");
 
