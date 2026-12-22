@@ -168,6 +168,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     if (m.customDepthMaterial) return m.customDepthMaterial;
     const mat = m.material as THREE.Material;
     if (!mat || Array.isArray(mat)) return depthMat;
+    if (mat.userData.depth) return mat.userData.depth as THREE.Material;
     if ((mat as THREE.ShaderMaterial).isShaderMaterial) return null;   // its own: wind, instancing, discard
     const mm = mat as THREE.MeshStandardMaterial;
     if (mat.alphaTest > 0 && (mm.map || mm.alphaMap)) {
@@ -491,12 +492,12 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     // half-depth kept sharp around the focus (m; title: the castle's own radius), blur scale and
     // max (fractions of the picture height). Play keeps a whole 5 m castle sharp; the blur starts
     // beyond it.
-    play: [3.4, 0.016, 0.012],
-    visit: [3.2, 0.02, 0.014],
-    title: [0, 0.12, 0.03],
-    photo: [2.4, 0.04, 0.02],
+    play: [4.6, 0.009, 0.0062],
+    visit: [4.4, 0.011, 0.007],
+    title: [0, 0.06, 0.013],
+    photo: [3.4, 0.02, 0.01],
   };
-  const dofNow = { band: 3.4, scale: 0.016, max: 0.012 };
+  const dofNow = { band: 4.6, scale: 0.009, max: 0.0062 };
   const dofOpts: DofOpts = { focus: 10, band: 0.2, scale: 0.02, max: 0.012 };
   const grade: GradeOpts = { saturation: 1, contrast: 0, split: 0, lift: 0, shadowTint: new THREE.Color(), highTint: new THREE.Color() };
   const fwd = new THREE.Vector3();
@@ -731,6 +732,9 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
           if (!mats.length) return;
           for (const x of mats) seen.add(x);
           waits.push(compile(o, camera, sceneRT, scene));
+          // What it throws its shadow with.
+          const d = (mats[0].userData.depth as THREE.Material | undefined);
+          if (d && nearC.rt) { const was = m.material; m.material = d; waits.push(compile(o, nearC.cam, nearC.rt, scene)); m.material = was; }
         });
         const probe = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), depthMat);
         probe.layers.set(SHADOW_LAYER);

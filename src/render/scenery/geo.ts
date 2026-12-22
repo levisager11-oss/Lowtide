@@ -8,6 +8,30 @@ export type RGB = [number, number, number];
 /** sway, translucency, tint mask, occlusion */
 export type Mat4 = [number, number, number, number];
 
+/**
+ * What a surface is made of (aSurf.x, see shaders/lit.ts) and where on it a vertex lies (aSurf.yz):
+ *   PLAIN  nothing more to it
+ *   LEAF   y: across, -1 .. 1 (0 the midrib); z: along, counted in pairs of side veins
+ *   ROCK   (by its place in the world)
+ *   WOOD   y: round the trunk or across the board, z: along the grain (m)
+ *   CORAL  (by its place in the world) polyps
+ *   GLOSS  smooth and shining: shells, fruit, wet skin
+ *   PETAL  y: across, -1 .. 1; z: along, 0 the throat .. 1 the edge
+ *   FUR    woven or thatched: y across, z along the strands (m)
+ *   TUFT   a leaf among many: lit as part of the round clump it belongs to (its normals point out)
+ *   LACE   a sea fan: holes between its branches; z: how open (0 at the foot .. 1 at the rim)
+ *   MONSTERA  as LEAF, with slots and holes between the veins
+ *   GOAT, ROUND, OVAL  leaves the shader cuts out of a plain strip (y: across, -1 .. 1; z: 0 the
+ *          foot .. 1 the tip), with smooth outlines however few triangles they have. ROUND and OVAL
+ *          are lit like TUFT.
+ *   FROND  a whole palm frond cut out of a strip: leaflets off both sides of a rib (y: across;
+ *          z: 0 the foot .. 1 the tip)
+ *   STRAW  a layer of thatch (y: across in m; z: 0 its top .. 1 its ragged lower edge, cut out)
+ *   BLOOM  as PETAL, its rim cut round and ruffled out of a wider strip
+ */
+export const SURF = { PLAIN: 0, LEAF: 1, ROCK: 2, WOOD: 3, CORAL: 4, GLOSS: 5, PETAL: 6, FUR: 7, TUFT: 8, LACE: 9, MONSTERA: 10, GOAT: 11, ROUND: 12, OVAL: 13, BLOOM: 14, FROND: 15, STRAW: 16 } as const;
+export type Surf = [number, number, number];
+
 const tmpC = new THREE.Color();
 /** Linear colour from an sRGB hex. */
 export const C = (hex: number): RGB => { tmpC.setHex(hex); return [tmpC.r, tmpC.g, tmpC.b]; };
@@ -32,8 +56,10 @@ export interface AddOpts {
   m?: THREE.Matrix4;
   color?: Paint;
   mat?: MatFn;
-  /** Facet normals (crisp low-poly look). */
+  /** Facet normals (crisp edges: boards, cut stone). */
   flat?: boolean;
+  /** What it is made of; y and z scale the shape's own uv (1 if it has none given). */
+  surf?: Surf;
 }
 
 const lp = new THREE.Vector3(), wp = new THREE.Vector3(), wn = new THREE.Vector3();
@@ -46,6 +72,7 @@ export class Geo {
   col: number[] = [];
   mat: number[] = [];
   vr: number[] = [];
+  sf: number[] = [];
   idx: number[] = [];
   /** Variant id given to vertices added from now on (instanced kits). */
   variant = 0;
@@ -60,7 +87,7 @@ export class Geo {
       src.deleteAttribute("normal");
       src.computeVertexNormals();
     } else if (!src.attributes.normal) src.computeVertexNormals();
-    const p = src.attributes.position, n = src.attributes.normal;
+    const p = src.attributes.position, n = src.attributes.normal, uv = src.attributes.uv;
     const base = this.vertices;
     if (o.m) nm.getNormalMatrix(o.m);
     for (let i = 0; i < p.count; i++) {
@@ -75,6 +102,8 @@ export class Geo {
       const m = typeof o.mat === "function" ? o.mat(lp, wp, wn) : o.mat ?? [0, 0, 0, 1];
       this.mat.push(m[0], m[1], m[2], m[3]);
       this.vr.push(this.variant);
+      if (o.surf) this.sf.push(o.surf[0], uv ? uv.getX(i) * o.surf[1] : 0, uv ? uv.getY(i) * o.surf[2] : 0);
+      else this.sf.push(0, 0, 0);
     }
     if (src.index) for (let i = 0; i < src.index.count; i++) this.idx.push(base + src.index.getX(i));
     else for (let i = 0; i < p.count; i++) this.idx.push(base + i);
@@ -84,13 +113,14 @@ export class Geo {
   }
 
   /** Raw triangles (positions already in place), one colour and material per call. */
-  tris(points: number[], color: RGB | RGB[], mat: Mat4 | Mat4[] = [0, 0, 0, 1], normals?: number[]): this {
+  tris(points: number[], color: RGB | RGB[], mat: Mat4 | Mat4[] = [0, 0, 0, 1], normals?: number[], surf?: Surf | Surf[]): this {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
     if (normals) g.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
     else g.computeVertexNormals();
     const cs = Array.isArray(color[0]) ? (color as RGB[]) : null;
     const ms = Array.isArray(mat[0]) ? (mat as Mat4[]) : null;
+    const ss = surf && Array.isArray(surf[0]) ? (surf as Surf[]) : null;
     const base = this.vertices;
     const pp = g.attributes.position, nn = g.attributes.normal;
     for (let i = 0; i < pp.count; i++) {
@@ -101,10 +131,20 @@ export class Geo {
       const m = ms ? ms[i] : (mat as Mat4);
       this.mat.push(m[0], m[1], m[2], m[3]);
       this.vr.push(this.variant);
+      const sv = ss ? ss[i] : (surf as Surf | undefined) ?? [0, 0, 0];
+      this.sf.push(sv[0], sv[1], sv[2]);
       this.idx.push(base + i);
     }
     g.dispose();
     return this;
+  }
+
+  /** One vertex (then join them with `idx`); returns its number. */
+  vert(p: THREE.Vector3, n: THREE.Vector3, c: RGB, m: Mat4, s: Surf): number {
+    this.pos.push(p.x, p.y, p.z); this.nor.push(n.x, n.y, n.z);
+    this.col.push(c[0], c[1], c[2]); this.mat.push(m[0], m[1], m[2], m[3]);
+    this.sf.push(s[0], s[1], s[2]); this.vr.push(this.variant);
+    return this.pos.length / 3 - 1;
   }
 
   /** Scale everything added since vertex `from` by `s` about `p` (uniform, so normals stay). */
@@ -123,6 +163,7 @@ export class Geo {
     for (const v of o.nor) this.nor.push(v);
     for (const v of o.col) this.col.push(v);
     for (const v of o.mat) this.mat.push(v);
+    for (const v of o.sf) this.sf.push(v);
     for (let i = 0; i < o.vr.length; i++) this.vr.push(this.variant);
     for (const i of o.idx) this.idx.push(base + i);
     return this;
@@ -134,6 +175,7 @@ export class Geo {
     g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute("color", new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute("aMat", new THREE.Float32BufferAttribute(this.mat, 4));
+    g.setAttribute("aSurf", new THREE.Float32BufferAttribute(this.sf, 3));
     g.setAttribute("aVar", new THREE.Float32BufferAttribute(this.vr, 1));
     g.setIndex(this.vertices > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
@@ -160,8 +202,9 @@ export function alongY(at: THREE.Vector3, dir: THREE.Vector3, sx = 1, sy = 1, sz
 
 /** A tube through points with a radius per point; `sides` around. Open ends unless capped. */
 export function tube(points: THREE.Vector3[], radii: number[], sides = 6, cap = true): THREE.BufferGeometry {
-  const pos: number[] = [], nor: number[] = [], idx: number[] = [];
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
   const n = points.length;
+  let along = 0;
   let prevSide = new THREE.Vector3(1, 0, 0);
   for (let i = 0; i < n; i++) {
     const a = points[Math.max(0, i - 1)], b = points[Math.min(n - 1, i + 1)];
@@ -176,7 +219,10 @@ export function tube(points: THREE.Vector3[], radii: number[], sides = 6, cap = 
       const d = side.clone().multiplyScalar(Math.cos(ang)).add(up.clone().multiplyScalar(Math.sin(ang)));
       const p = points[i].clone().addScaledVector(d, radii[i]);
       pos.push(p.x, p.y, p.z); nor.push(d.x, d.y, d.z);
+      // (Round and back again: no seam where the ends meet.)
+      uv.push(Math.abs((k / sides) * 2 - 1) * Math.PI * radii[i], along);
     }
+    if (i < n - 1) along += points[i].distanceTo(points[i + 1]);
   }
   for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) {
     const a = i * sides + k, b = i * sides + ((k + 1) % sides), c = a + sides, d = b + sides;
@@ -185,12 +231,13 @@ export function tube(points: THREE.Vector3[], radii: number[], sides = 6, cap = 
   if (cap) {
     const last = points[n - 1], tg = last.clone().sub(points[n - 2]).normalize();
     const ci = pos.length / 3;
-    pos.push(last.x, last.y, last.z); nor.push(tg.x, tg.y, tg.z);
+    pos.push(last.x, last.y, last.z); nor.push(tg.x, tg.y, tg.z); uv.push(0, along);
     for (let k = 0; k < sides; k++) idx.push((n - 1) * sides + k, (n - 1) * sides + ((k + 1) % sides), ci);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   return g;
 }
@@ -200,7 +247,7 @@ export function tube(points: THREE.Vector3[], radii: number[], sides = 6, cap = 
  * midrib (fold > 0 makes a V). The strip faces `side` (the direction of its width).
  */
 export function ribbon(spine: THREE.Vector3[], w: number[], side: THREE.Vector3, fold = 0.25): THREE.BufferGeometry {
-  const pos: number[] = [], idx: number[] = [];
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
   const n = spine.length;
   for (let i = 0; i < n; i++) {
     const a = spine[Math.max(0, i - 1)], b = spine[Math.min(n - 1, i + 1)];
@@ -211,6 +258,7 @@ export function ribbon(spine: THREE.Vector3[], w: number[], side: THREE.Vector3,
     const lift = nrm.clone().multiplyScalar(w[i] * fold);
     const l = p.clone().addScaledVector(sd, -w[i]).add(lift), r = p.clone().addScaledVector(sd, w[i]).add(lift);
     pos.push(l.x, l.y, l.z, p.x, p.y, p.z, r.x, r.y, r.z);
+    uv.push(-1, i / (n - 1), 0, i / (n - 1), 1, i / (n - 1));
   }
   for (let i = 0; i < n - 1; i++) {
     const a = i * 3;
@@ -218,6 +266,7 @@ export function ribbon(spine: THREE.Vector3[], w: number[], side: THREE.Vector3,
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
@@ -280,3 +329,48 @@ export function curve(a: THREE.Vector3, c: THREE.Vector3, b: THREE.Vector3, n: n
 }
 
 export const V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+/**
+ * A board or beam, `w` by `h` by `d`, its edges taken off by `bevel` and shaded round (0: sharp,
+ * 12 triangles; otherwise 44). Its uv is in metres: across the grain, along the grain, which runs
+ * along the longest side; `shift` moves the grain so no two boards look the same.
+ */
+export function beam(w: number, h: number, d: number, bevel = 0, shift = 0): THREE.BufferGeometry {
+  const H = [w / 2, h / 2, d / 2], b = Math.min(bevel, H[0] * 0.6, H[1] * 0.6, H[2] * 0.6);
+  const long = w >= h && w >= d ? 0 : h >= d ? 1 : 2;
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [];
+  const put = (p: number[], n: number[], face: number) => {
+    pos.push(p[0], p[1], p[2]); nor.push(n[0], n[1], n[2]);
+    const o = [0, 1, 2].filter((k) => k !== long);
+    const across = face === o[0] ? p[o[1]] : face === o[1] ? p[o[0]] + 0.31 : p[o[0]] + p[o[1]];
+    uv.push(across + shift * 0.77, (face === long ? p[o[0]] : p[long]) + shift);
+  };
+  const N = (a: number, s: number) => { const n = [0, 0, 0]; n[a] = s; return n; };
+  /** A point on face (a, s), at the corner the signs give. */
+  const P = (a: number, sg: number[]) => [0, 1, 2].map((k) => sg[k] * (k === a ? H[k] : H[k] - b));
+  const tri = (v: [number[], number[], number][]) => {
+    const [A, B, D] = v.map((x) => new THREE.Vector3(...(x[0] as [number, number, number])));
+    const n = B.clone().sub(A).cross(D.clone().sub(A));
+    const m = new THREE.Vector3(v[0][1][0] + v[1][1][0] + v[2][1][0], v[0][1][1] + v[1][1][1] + v[2][1][1], v[0][1][2] + v[1][1][2] + v[2][1][2]);
+    for (const x of n.dot(m) >= 0 ? v : [v[0], v[2], v[1]]) put(x[0], x[1], x[2]);
+  };
+  const quad = (q: [number[], number[], number][]) => { tri([q[0], q[1], q[2]]); tri([q[0], q[2], q[3]]); };
+  for (let a = 0; a < 3; a++) {
+    const o = [(a + 1) % 3, (a + 2) % 3];
+    for (const s of [-1, 1]) {
+      const at = (u: number, v: number): [number[], number[], number] => { const g = [0, 0, 0]; g[a] = s; g[o[0]] = u; g[o[1]] = v; return [P(a, g), N(a, s), a]; };
+      quad([at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)]);
+    }
+    if (b > 0) for (const s of [-1, 1]) for (const t of [-1, 1]) {
+      // the edge between faces a (s) and o[0] (t), running along o[1]
+      const at = (f: number, e: number): [number[], number[], number] => { const g = [0, 0, 0]; g[a] = s; g[o[0]] = t; g[o[1]] = e; return [P(f, g), f === a ? N(a, s) : N(o[0], t), f]; };
+      quad([at(a, -1), at(o[0], -1), at(o[0], 1), at(a, 1)]);
+    }
+  }
+  if (b > 0) for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) { const g = [x, y, z]; tri([[P(0, g), N(0, x), 0], [P(1, g), N(1, y), 1], [P(2, g), N(2, z), 2]]); }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  return out;
+}

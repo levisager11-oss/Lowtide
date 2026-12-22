@@ -3,7 +3,7 @@
 // lobster pots, a bird perch, and torches and lanterns (their flames go into the glow mesh).
 import * as THREE from "three";
 import { hash2 } from "../../core/noise";
-import { C, curve, Geo, M, mix, mul, tube, V3, vary, type RGB } from "./geo";
+import { beam, C, curve, Geo, M, mix, mul, SURF, tube, V3, vary, type RGB } from "./geo";
 
 type R = () => number;
 /** Toy scale of the woodwork laid along paths (boards, posts, ropes): chunky, to match the toy-scale castles. */
@@ -18,21 +18,37 @@ const WOOD = C(0xb4906a), WOOD_D = C(0x7e6248), WOOD_B = C(0xd6c2a2);
 /** Weathered wood: per piece a slightly different tone. */
 export const woodTone = (r: number, dark = 0): RGB => mix(mix(WOOD, WOOD_B, r * 0.6), WOOD_D, dark);
 
-function plank(g: Geo, m: THREE.Matrix4, w: number, h: number, d: number, c: RGB, sway = 0): void {
-  g.add(new THREE.BoxGeometry(w, h, d), {
-    m, flat: true,
-    color: (lp, _wp, n) => (n.y > 0.5 ? mix(c, [1, 0.96, 0.88], 0.12) : n.y < -0.5 ? mul(c, 0.6) : mul(c, 0.85 + 0.15 * Math.sign(lp.x + lp.z))),
-    mat: [sway, 0, 0, 1],
+/** How finely woodwork is made: 0 sharp edges and few sides, 1 and 2 edges taken off, rounder posts. */
+let fine = 1;
+export const setWoodDetail = (q: number): void => { fine = q; };
+let nth = 0;
+
+export function plank(g: Geo, m: THREE.Matrix4, w: number, h: number, d: number, c: RGB, sway = 0): void {
+  g.add(beam(w, h, d, fine ? Math.min(w, h, d) * 0.28 : 0, (nth++ * 0.618) % 3), {
+    m,
+    color: (_lp, _wp, n) => (n.y > 0.5 ? mix(c, [1, 0.96, 0.88], 0.12) : n.y < -0.5 ? mul(c, 0.6) : mul(c, 0.9)),
+    mat: [sway, 0, 0, 1], surf: [SURF.WOOD, 1, 1],
   });
 }
 
-function post(g: Geo, x: number, y0: number, z: number, h: number, rad: number, c: RGB, lean = new THREE.Vector2(), sides = 7, cap: RGB | null = null): THREE.Vector3 {
+/** A round post with its head taken off to a soft edge. */
+function stake(rad: number, h: number, sides: number): THREE.BufferGeometry {
+  const r0 = rad * 0.92, e = rad * 0.22;
+  const g = new THREE.LatheGeometry([new THREE.Vector2(rad, -h / 2), new THREE.Vector2(rad * 0.96, 0), new THREE.Vector2(r0, h / 2 - e), new THREE.Vector2(r0 - e, h / 2 - e * 0.15), new THREE.Vector2(0.0001, h / 2)], sides);
+  // (lathe runs its uv the same way as a cylinder's: round, then up; make "up" go by height)
+  const p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setY(i, p.getY(i) / h + 0.5);
+  return g;
+}
+
+export function post(g: Geo, x: number, y0: number, z: number, h: number, rad: number, c: RGB, lean = new THREE.Vector2(), sides = 7, cap: RGB | null = null): THREE.Vector3 {
   const top = V3(x + lean.x * h, y0 + h, z + lean.y * h);
-  const geo = new THREE.CylinderGeometry(rad * 0.92, rad, h + 0.3, sides, 2);
+  sides = [Math.min(sides, 6), sides + 1, sides + 4][fine];
+  const geo = fine ? stake(rad, h + 0.3, sides) : new THREE.CylinderGeometry(rad * 0.92, rad, h + 0.3, sides, 2);
   const q = new THREE.Quaternion().setFromUnitVectors(V3(0, 1, 0), V3(lean.x, 1, lean.y).normalize());
   const m = new THREE.Matrix4().compose(V3(x + lean.x * h * 0.5, y0 + (h - 0.3) / 2, z + lean.y * h * 0.5), q, V3(1, 1, 1));
   g.add(geo, {
-    m, flat: sides <= 6,
+    m, surf: [SURF.WOOD, 6.28 * rad, h + 0.3],
     color: (lp, wp, n) => {
       const t = (lp.y + (h + 0.3) / 2) / (h + 0.3);
       let cc = mix(mul(c, 0.7), c, Math.min(1, t * 1.5));
@@ -53,9 +69,9 @@ export function lamp(g: Geo, glow: Geo, at: THREE.Vector3, kind: "torch" | "lant
     const pole = C(0xc8a868);
     g.add(new THREE.CylinderGeometry(0.03, 0.035, h + 0.3, 6, 4), {
       m: M(at.x, at.y + (h - 0.3) / 2, at.z),
-      color: (lp) => (Math.abs(Math.sin((lp.y + 2) * 11)) < 0.12 ? mul(pole, 0.6) : pole), mat: [0, 0, 0, 1],
+      color: (lp) => (Math.abs(Math.sin((lp.y + 2) * 11)) < 0.12 ? mul(pole, 0.6) : pole), mat: [0, 0, 0, 1], surf: [SURF.WOOD, 0.2, h],
     });
-    g.add(new THREE.CylinderGeometry(0.075, 0.04, 0.16, 7, 1, true), { m: M(at.x, at.y + h, at.z), color: C(0x6a4a2c), mat: [0, 0, 0, 0.8] });
+    g.add(new THREE.CylinderGeometry(0.075, 0.04, 0.16, 7, 1, true), { m: M(at.x, at.y + h, at.z), color: C(0x7a5632), mat: [0, 0, 0, 0.8], surf: [SURF.FUR, 0.4, 0.16] });
     const f = V3(at.x, at.y + h + 0.15, at.z);
     glow.add(new THREE.ConeGeometry(0.06, 0.22, 6, 1), { m: M(f.x, f.y, f.z), color: (lp) => mix([1.0, 0.45, 0.08], [1.0, 0.86, 0.45], Math.min(1, Math.max(0, 0.5 - lp.y * 3))), mat: [0, 0, 0, 1] });
     glow.add(new THREE.ConeGeometry(0.04, 0.3, 5, 1), { m: M(f.x, f.y + 0.04, f.z, 0, 0.6, 0), color: [1.0, 0.6, 0.15], mat: [0, 0, 0, 1] });
@@ -63,7 +79,7 @@ export function lamp(g: Geo, glow: Geo, at: THREE.Vector3, kind: "torch" | "lant
   }
   // a post with an arm and a hanging lantern (cream frame, warm glass)
   const top = post(g, at.x, at.y, at.z, h, 0.05, woodTone(0.3), new THREE.Vector2(), 6);
-  g.add(new THREE.BoxGeometry(0.34, 0.04, 0.04), { m: M(top.x + 0.15, top.y - 0.05, top.z), color: woodTone(0.2, 0.2), mat: [0, 0, 0, 1], flat: true });
+  g.add(beam(0.34, 0.04, 0.04, fine ? 0.012 : 0, 0.4), { m: M(top.x + 0.15, top.y - 0.05, top.z), color: woodTone(0.2, 0.2), mat: [0, 0, 0, 1], surf: [SURF.WOOD, 1, 1] });
   const L = V3(top.x + 0.28, top.y - 0.25, top.z);
   g.add(new THREE.ConeGeometry(0.09, 0.08, 4, 1), { m: M(L.x, L.y + 0.14, L.z, 0, Math.PI / 4, 0), color: PAINT.teal, mat: [0, 0, 0, 1], flat: true });
   g.add(new THREE.BoxGeometry(0.13, 0.025, 0.13), { m: M(L.x, L.y - 0.1, L.z), color: PAINT.teal, mat: [0, 0, 0, 1], flat: true });
@@ -123,7 +139,7 @@ export function ropeFence(g: Geo, path: THREE.Vector2[], ground: Ground, r: R, s
       if (prev && prev2) {
         for (const [s, e] of [[prev, ropeAt], [prev2, lowAt]] as const) {
           const mid = s.clone().lerp(e, 0.5); mid.y -= 0.18 + s.distanceTo(e) * 0.04;
-          g.add(tube(curve(s, mid, e, 5), [0.02, 0.02, 0.02, 0.02, 0.02, 0.02], 4, false), { color: PAINT.rope, mat: [0.15, 0, 0, 0.9] });
+          g.add(tube(curve(s, mid, e, 5), [0.02, 0.02, 0.02, 0.02, 0.02, 0.02], 4, false), { color: PAINT.rope, mat: [0.15, 0, 0, 0.9], surf: [SURF.FUR, 1, 1] });
         }
       }
       prev = ropeAt; prev2 = lowAt;
@@ -210,21 +226,23 @@ export function rowingBoat(g: Geo, at: THREE.Vector3, yaw: number, hull: RGB, st
     const y = -D * (1 - Math.pow(Math.abs(v), 2.2)) * (1 - bow * bow * 0.5) + bow * bow * 0.22 + (inner ? 0.04 : 0);
     return V3(x, y + D, u * L / 2);
   };
-  const pos: number[] = [], cols: RGB[] = [];
+  const pos: number[] = [], nor: number[] = [], uvs: number[] = [], cols: RGB[] = [];
+  const NU2 = fine === 2 ? NU * 2 : NU, NV2 = NV * 2;
+  const nrm = (u: number, v: number, inner: boolean) => {
+    const e = 0.01, uu = Math.min(0.985, Math.max(-0.985, u)), vv = Math.min(0.97, Math.max(-0.97, v));
+    const n = surf(uu + e, vv, inner).sub(surf(uu - e, vv, inner)).cross(surf(uu, vv + e, inner).sub(surf(uu, vv - e, inner))).normalize();
+    return inner ? n.negate() : n;
+  };
   for (const inner of [false, true]) {
-    for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
-      const u0 = -1 + (2 * i) / NU, u1 = -1 + (2 * (i + 1)) / NU, v0 = -1 + (2 * j) / NV, v1 = -1 + (2 * (j + 1)) / NV;
-      const a = surf(u0, v0, inner), b = surf(u1, v0, inner), c = surf(u0, v1, inner), d = surf(u1, v1, inner);
-      const quad = inner ? [a, c, b, b, c, d] : [a, b, c, b, d, c];
-      for (const p of quad) {
-        pos.push(p.x, p.y, p.z);
-        const edge = Math.abs(p.x) / (W / 2);
-        let col: RGB;
-        if (inner) col = woodTone(0.5 + 0.3 * Math.sin(p.z * 9), 0.1);
-        else col = p.y > D * 0.78 ? stripe : p.y > D * 0.65 ? PAINT.cream : hull;
-        if (!inner && p.y < 0.06) col = mul(col, 0.7);
-        void edge;
-        cols.push(col);
+    for (let i = 0; i < NU2; i++) for (let j = 0; j < NV2; j++) {
+      const u0 = -1 + (2 * i) / NU2, u1 = -1 + (2 * (i + 1)) / NU2, v0 = -1 + (2 * j) / NV2, v1 = -1 + (2 * (j + 1)) / NV2;
+      const quad: [number, number][] = inner ? [[u0, v0], [u0, v1], [u1, v0], [u1, v0], [u0, v1], [u1, v1]] : [[u0, v0], [u1, v0], [u0, v1], [u1, v0], [u1, v1], [u0, v1]];
+      // painted strakes: each band of the hull one plank, a dark seam between them
+      const mid = Math.abs(v0 + v1) / 2, band = Math.floor(mid * 8);
+      for (const [u, v] of quad) {
+        const p = surf(u, v, inner), n = nrm(u, v, inner);
+        pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); uvs.push(v * W * 0.6 + band * 0.4, p.z);
+        cols.push(inner ? woodTone(0.45 + 0.1 * (band % 3), 0.1) : mul(mid > 0.85 ? stripe : mid > 0.74 ? PAINT.cream : hull, (0.95 + 0.05 * (band % 2)) * (Math.abs(v) < 0.2 ? 0.75 : 1)));
       }
     }
   }
@@ -237,15 +255,16 @@ export function rowingBoat(g: Geo, at: THREE.Vector3, yaw: number, hull: RGB, st
   m.premultiply(new THREE.Matrix4().makeTranslation(at.x, at.y - 0.06, at.z));
   const hg = new THREE.BufferGeometry();
   hg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  hg.computeVertexNormals();
-  let k = 0;
-  g.add(hg, { m, color: () => cols[k++], mat: [0, 0, 0, 1] });
-  for (const rr of rim) g.add(tube(rr, rr.map(() => 0.03), 5, false), { m, color: stripe, mat: [0, 0, 0, 1] });
+  hg.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  hg.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  g.add(hg, { m, color: (_l, _w, _n, i) => cols[i], mat: (l) => [0, 0, 0, 0.55 + 0.45 * Math.min(1, l.y / D)], surf: [SURF.WOOD, 1, 1] });
+
+  for (const rr of rim) g.add(tube(rr, rr.map(() => 0.03), fine ? 7 : 5, false), { m, color: stripe, mat: [0, 0, 0, 1], surf: [SURF.GLOSS, 1, 1] });
   // thwarts
   for (const u of [-0.45, 0.1]) {
     const p = surf(u, 0, true);
     const half = (W / 2) * Math.sqrt(1 - Math.pow(Math.abs(u), u > 0 ? 2.2 : 5)) * 0.85;
-    g.add(new THREE.BoxGeometry(half * 2, 0.035, 0.2), { m: m.clone().multiply(M(0, D * 0.62, p.z)), color: woodTone(0.6), mat: [0, 0, 0, 1], flat: true });
+    g.add(beam(half * 2, 0.035, 0.2, fine ? 0.012 : 0, 0.4), { m: m.clone().multiply(M(0, D * 0.62, p.z)), color: woodTone(0.6), mat: [0, 0, 0, 1], surf: [SURF.WOOD, 1, 1] });
   }
   if (!upturned) {
     // oars resting across the boat
@@ -270,7 +289,7 @@ export function signpost(g: Geo, at: THREE.Vector3, yaw: number, r: R): void {
     sh.moveTo(0, -0.06); sh.lineTo(L - 0.08, -0.06); sh.lineTo(L, 0); sh.lineTo(L - 0.08, 0.06); sh.lineTo(0, 0.06); sh.closePath();
     const eg = new THREE.ExtrudeGeometry(sh, { depth: 0.025, bevelEnabled: false });
     const [body, tip] = cols[i];
-    g.add(eg, { m: M(top.x, y, top.z, 0, a, (r() - 0.5) * 0.08).multiply(M(-0.05, 0, -0.012)), flat: true, color: (lp) => (lp.x > L - 0.12 ? tip : lp.x < 0.04 ? tip : body), mat: [0, 0, 0, 1] });
+    g.add(eg, { surf: [SURF.WOOD, 0.4, 0.2], m: M(top.x, y, top.z, 0, a, (r() - 0.5) * 0.08).multiply(M(-0.05, 0, -0.012)), flat: true, color: (lp) => (lp.x > L - 0.12 ? tip : lp.x < 0.04 ? tip : body), mat: [0, 0, 0, 1] });
   }
 }
 
@@ -298,15 +317,21 @@ export function lobsterPots(g: Geo, at: THREE.Vector3, yaw: number, r: R): void 
 export function perch(g: Geo, x: number, z: number, ground: Ground, h = 1.6): THREE.Vector3 {
   const gy = ground(x, z);
   const top = post(g, x, gy - 0.2, z, h + 0.2, 0.06, woodTone(0.3, 0.35), new THREE.Vector2(0.03, 0.01), 6);
-  g.add(new THREE.BoxGeometry(0.6, 0.05, 0.06), { m: M(top.x, top.y - 0.05, top.z, 0, 0.4, 0.05), color: woodTone(0.4, 0.2), mat: [0, 0, 0, 1], flat: true });
+  g.add(beam(0.6, 0.05, 0.06, fine ? 0.012 : 0, 0.4), { m: M(top.x, top.y - 0.05, top.z, 0, 0.4, 0.05), color: woodTone(0.4, 0.2), mat: [0, 0, 0, 1], surf: [SURF.WOOD, 1, 1] });
   return top.clone().add(V3(0, 0.0, 0));
 }
 
-/** A striped beach umbrella? No: a driftwood log lying on the sand. */
+/** A driftwood log lying on the sand: bent, forked, bleached by sun and salt. */
 export function driftwood(g: Geo, at: THREE.Vector3, yaw: number, len: number, r: R): void {
-  const pts = [V3(-len / 2, 0.06, 0), V3(-len / 6, 0.09, (r() - 0.5) * 0.15), V3(len / 6, 0.08, (r() - 0.5) * 0.15), V3(len / 2, 0.05, 0)];
-  g.add(tube(pts, [0.09, 0.11, 0.1, 0.07], 6, true), { m: M(at.x, at.y, at.z, 0, yaw), color: (lp, _wp, n) => mix(WOOD_B, mul(WOOD_B, 0.6), Math.max(0, -n.y)), mat: [0, 0, 0, 1] });
-  g.add(tube([V3(len / 6, 0.08, 0), V3(len / 6 + 0.2, 0.25, 0.3)], [0.04, 0.02], 5, true), { m: M(at.x, at.y, at.z, 0, yaw), color: WOOD_B, mat: [0, 0, 0, 1] });
+  const m = M(at.x, at.y, at.z, 0, yaw), sides = [6, 9, 13][fine], pale = mix(WOOD_B, [0.85, 0.82, 0.78], 0.35);
+  const limb = (pts: THREE.Vector3[], r0: number, r1: number) => {
+    const path = new THREE.CatmullRomCurve3(pts).getPoints(fine ? 12 : 5), n = path.length - 1;
+    g.add(tube(path, path.map((_p, i) => (r0 + (r1 - r0) * (i / n)) * (1 + 0.09 * Math.sin(i * 2.1 + r0 * 90) + (i === 0 ? 0.12 : 0))), sides, true), { m, color: (_lp, _wp, n2) => mix(pale, mul(pale, 0.55), Math.max(0, -n2.y)), mat: (lp) => [0, 0, 0, Math.min(1, 0.5 + lp.y * 4)], surf: [SURF.WOOD, 1, 1] });
+  };
+  const b = (r() - 0.5) * 0.2;
+  limb([V3(-len / 2, 0.07, 0), V3(-len / 5, 0.1, b), V3(len / 6, 0.09, -b * 0.6), V3(len / 2, 0.16, b * 0.8)], 0.115, 0.05);
+  limb([V3(len / 7, 0.09, 0), V3(len / 7 + 0.14, 0.2, 0.14), V3(len / 7 + 0.34, 0.34, 0.26)], 0.055, 0.016);
+  limb([V3(-len / 7, 0.09, 0), V3(-len / 7 + 0.1, 0.17, -0.16), V3(-len / 7 + 0.3, 0.16, -0.33)], 0.045, 0.014);
 }
 
 export { vary };

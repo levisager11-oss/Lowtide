@@ -5,6 +5,8 @@
 //   FOG       distance haze that fades into the sky's horizon colour
 //   PLOT      sampling the simulation's grids (ground, water) with manual bilinear filtering, and the
 //             smoothed ground (bicubic, baked at twice the grid's resolution, with its slope)
+//   DETAIL    lookups into the tiling detail textures (grains, ripples, cracks: see detail.ts)
+//   SHADOWS   shadows of things from the maps looking down the sun: propShadow(worldPos)
 //   LIGHTS    warm point lights (lanterns, torches, lamps): pointLights(worldPos, normal)
 //   SEA       the sea surface height: swell, incoming wave fronts, run-up, and the plot's own water
 //   SAND      the sand material (shared by the plot and the beach around it)
@@ -130,6 +132,69 @@ float foamWeb(vec2 p, float amount) {
   float w = texture(uDetailTex, p).a, w2 = texture(uDetailTex, p * 2.63 + 0.31).a;
   float h = w * 0.68 + w2 * 0.42;
   return smoothstep(1.02 - amount * 1.05, 1.16 - amount * 0.86, h) * smoothstep(0.0, 0.12, amount);
+}
+`;
+
+export const SHADOWS = /* glsl */ `
+uniform sampler2D uPropShadow;
+uniform mat4 uPropShadowMatrix;
+uniform float uPropShadowOn;
+uniform vec2 uPropShadowTexel;
+uniform sampler2D uPropShadow2;
+uniform mat4 uPropShadowMatrix2;
+uniform float uPropShadowOn2;
+uniform vec2 uPropShadowTexel2;
+// Shadows of things (flags, rocks, the crab, palms, the hut) from a depth map looking down the
+// sun: bilinear percentage-closer taps on a small disc, soft and clean.
+float shadowTap(sampler2D map, vec2 uv, float z) {
+  vec2 sz = vec2(textureSize(map, 0));
+  vec2 c = uv * sz - 0.5;
+  vec2 i = floor(c); vec2 f = c - i;
+  ivec2 b = ivec2(i);
+  ivec2 mx = ivec2(sz) - 1;
+  float s00 = step(z, texelFetch(map, clamp(b, ivec2(0), mx), 0).r);
+  float s10 = step(z, texelFetch(map, clamp(b + ivec2(1, 0), ivec2(0), mx), 0).r);
+  float s01 = step(z, texelFetch(map, clamp(b + ivec2(0, 1), ivec2(0), mx), 0).r);
+  float s11 = step(z, texelFetch(map, clamp(b + ivec2(1, 1), ivec2(0), mx), 0).r);
+  return mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);
+}
+float shadowDisc(sampler2D map, vec2 uv, float z, vec2 r) {
+#if QUALITY == 0
+  return shadowTap(map, uv, z);
+#else
+  // A rotated disc of taps (rotation per pixel, interleaved), about 2.5 texels wide.
+  float a = fract(dot(gl_FragCoord.xy, vec2(0.7548777, 0.5698403))) * 6.2831853;
+  mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a));
+  float sum = 0.0;
+  #if QUALITY == 2
+  const int NT = 8;
+  #else
+  const int NT = 4;
+  #endif
+  for (int k = 0; k < NT; k++) {
+    float t = (float(k) + 0.5) / float(NT);
+    float ang = float(k) * 2.39996323;
+    vec2 o = R * vec2(cos(ang), sin(ang)) * sqrt(t);
+    sum += shadowTap(map, uv + o * r, z);
+  }
+  return sum / float(NT);
+#endif
+}
+// 1 lit .. 0 shadowed. The near map where it reaches (crisp), the wide one around it.
+float propShadow(vec3 wp) {
+  if (uPropShadowOn > 0.5) {
+    vec4 sc = uPropShadowMatrix * vec4(wp, 1.0);
+    vec3 s = sc.xyz / sc.w * 0.5 + 0.5;
+    if (s.x > 0.01 && s.y > 0.01 && s.x < 0.99 && s.y < 0.99 && s.z < 1.0)
+      return shadowDisc(uPropShadow, s.xy, s.z - 0.0015, uPropShadowTexel * 1.6);
+  }
+  if (uPropShadowOn2 > 0.5) {
+    vec4 sc = uPropShadowMatrix2 * vec4(wp, 1.0);
+    vec3 s = sc.xyz / sc.w * 0.5 + 0.5;
+    if (s.x > 0.0 && s.y > 0.0 && s.x < 1.0 && s.y < 1.0 && s.z < 1.0)
+      return shadowDisc(uPropShadow2, s.xy, s.z - 0.0012, uPropShadowTexel2 * 1.3);
+  }
+  return 1.0;
 }
 `;
 

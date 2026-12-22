@@ -8,7 +8,7 @@
 // water dark, saturated and glossy. Fine grain and glitter only up close; a sparse sprinkle of
 // pebbles and shell crumbs on untouched sand. Under water: the sea's colour by depth and a bright
 // caustic net.
-import { DETAIL, FOG, GLOBALS, LIGHTS, NOISE, PLOT, SEA, SKY } from "./common";
+import { DETAIL, FOG, GLOBALS, LIGHTS, NOISE, PLOT, SHADOWS, SEA, SKY } from "./common";
 import { PACK_FLOOR_START, PACK_MOIST_FLOOR } from "../../sim/params";
 import { MOIST_FLOOR_LOOSE, MOIST_FLOOR_PACK_START } from "../../sim/sand";
 
@@ -76,14 +76,6 @@ const SAND_PARS = /* glsl */ `
 ${DETAIL}
 uniform sampler2D uSurface;   // RGBA8: normal x, normal z, moisture, packing (linear)
 uniform sampler2D uShade;     // RGBA8: sun visibility, ambient occlusion, disturbed (linear)
-uniform sampler2D uPropShadow;
-uniform mat4 uPropShadowMatrix;
-uniform float uPropShadowOn;
-uniform vec2 uPropShadowTexel;
-uniform sampler2D uPropShadow2;
-uniform mat4 uPropShadowMatrix2;
-uniform float uPropShadowOn2;
-uniform vec2 uPropShadowTexel2;
 uniform vec3 uSandDry;
 uniform vec3 uSandDamp;
 uniform vec3 uSandWet;
@@ -102,59 +94,7 @@ const float PACK_MOIST_FLOOR = ${glf(PACK_MOIST_FLOOR)};
 const float MOIST_FLOOR_LOOSE = ${glf(MOIST_FLOOR_LOOSE)};
 const float MOIST_FLOOR_PACK_START = ${glf(MOIST_FLOOR_PACK_START)};
 
-// Shadows of things (flags, rocks, the crab, palms, the hut) from a depth map looking down the
-// sun: bilinear percentage-closer taps on a small disc, soft and clean.
-float shadowTap(sampler2D map, vec2 uv, float z) {
-  vec2 sz = vec2(textureSize(map, 0));
-  vec2 c = uv * sz - 0.5;
-  vec2 i = floor(c); vec2 f = c - i;
-  ivec2 b = ivec2(i);
-  ivec2 mx = ivec2(sz) - 1;
-  float s00 = step(z, texelFetch(map, clamp(b, ivec2(0), mx), 0).r);
-  float s10 = step(z, texelFetch(map, clamp(b + ivec2(1, 0), ivec2(0), mx), 0).r);
-  float s01 = step(z, texelFetch(map, clamp(b + ivec2(0, 1), ivec2(0), mx), 0).r);
-  float s11 = step(z, texelFetch(map, clamp(b + ivec2(1, 1), ivec2(0), mx), 0).r);
-  return mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);
-}
-float shadowDisc(sampler2D map, vec2 uv, float z, vec2 r) {
-#if QUALITY == 0
-  return shadowTap(map, uv, z);
-#else
-  // A rotated disc of taps (rotation per pixel, interleaved), about 2.5 texels wide.
-  float a = fract(dot(gl_FragCoord.xy, vec2(0.7548777, 0.5698403))) * 6.2831853;
-  mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a));
-  float sum = 0.0;
-  #if QUALITY == 2
-  const int NT = 8;
-  #else
-  const int NT = 4;
-  #endif
-  for (int k = 0; k < NT; k++) {
-    float t = (float(k) + 0.5) / float(NT);
-    float ang = float(k) * 2.39996323;
-    vec2 o = R * vec2(cos(ang), sin(ang)) * sqrt(t);
-    sum += shadowTap(map, uv + o * r, z);
-  }
-  return sum / float(NT);
-#endif
-}
-// 1 lit .. 0 shadowed. The near map where it reaches (crisp), the wide one around it.
-float propShadow(vec3 wp) {
-  if (uPropShadowOn > 0.5) {
-    vec4 sc = uPropShadowMatrix * vec4(wp, 1.0);
-    vec3 s = sc.xyz / sc.w * 0.5 + 0.5;
-    if (s.x > 0.01 && s.y > 0.01 && s.x < 0.99 && s.y < 0.99 && s.z < 1.0)
-      return shadowDisc(uPropShadow, s.xy, s.z - 0.0015, uPropShadowTexel * 1.6);
-  }
-  if (uPropShadowOn2 > 0.5) {
-    vec4 sc = uPropShadowMatrix2 * vec4(wp, 1.0);
-    vec3 s = sc.xyz / sc.w * 0.5 + 0.5;
-    if (s.x > 0.0 && s.y > 0.0 && s.x < 1.0 && s.y < 1.0 && s.z < 1.0)
-      return shadowDisc(uPropShadow2, s.xy, s.z - 0.0012, uPropShadowTexel2 * 1.3);
-  }
-  return 1.0;
-}
-
+${SHADOWS}
 // Ray against the hut's cabin box: is the sun blocked? (Only beyond the shadow map's reach.)
 float hutShadow(vec3 wp) {
   vec3 inv = 1.0 / max(abs(uSunDir), vec3(1e-4)) * sign(uSunDir + 1e-6);

@@ -35,6 +35,19 @@ export function createSceneryMaterials(u: Shared): SceneryMaterials {
   const land = make({});
   const plants = make({ INSTANCED: "" });
   const sea = make({ INSTANCED: "", SEA: "" });
+  // What the shadow pass draws them with: the same shape and sway, no colour (and so no reading of
+  // the very shadow map being drawn).
+  const depthOf = (m: THREE.ShaderMaterial): THREE.ShaderMaterial => {
+    const d = new THREE.ShaderMaterial({
+      vertexShader: sceneryVertex, fragmentShader: "void main() { gl_FragColor = vec4(1.0); }",
+      uniforms: m.uniforms, defines: { ...m.defines }, side: THREE.DoubleSide, colorWrite: false,
+    });
+    m.userData.depth = d;
+    return d;
+  };
+  const depths = [land, plants, sea].map(depthOf);
+  // Leaves and lace are cut out in the shader: their edges are as smooth as every other edge.
+  for (const m of [land, plants, sea]) m.alphaToCoverage = true;
   const glow = make({ EMISSIVE: "" });
   const blob = new THREE.ShaderMaterial({
     vertexShader: blobVertex, fragmentShader: blobFragment, uniforms: { ...u },
@@ -54,6 +67,6 @@ export function createSceneryMaterials(u: Shared): SceneryMaterials {
     setSeaGlow(c) { (sea.uniforms.uGlowTint.value as THREE.Color).copy(c); },
     setDay(d) { day.value = d; },
     all: () => mats,
-    dispose() { for (const m of mats) m.dispose(); },
+    dispose() { for (const m of [...mats, ...depths]) m.dispose(); },
   };
 }

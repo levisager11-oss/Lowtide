@@ -1,8 +1,9 @@
 // The far distance: headlands with painted cliffs and green tops, sea stacks, a lighthouse, an
 // islet, and the volcano. Big soft shapes that read as painted scenery behind the beach.
 import * as THREE from "three";
-import { fbm2, hash2, noise2 } from "../../core/noise";
-import { C, Geo, M, mix, mul, V3, type RGB } from "./geo";
+import { fbm2, hash2, noise2, rng } from "../../core/noise";
+import { C, Geo, M, mix, mul, SURF, tube, V3, vary, type RGB } from "./geo";
+import { clump, frond, petal } from "./foliage";
 import { PAINT } from "./wood";
 
 export interface FarPaint {
@@ -64,14 +65,43 @@ export function headland(g: Geo, root: THREE.Vector2, tip: THREE.Vector2, width:
   });
 }
 
-/** Little trees standing on far land: pine cones or palm tufts. */
-export function farTrees(g: Geo, spots: THREE.Vector3[], p: FarPaint, size: number, seed: number): void {
+/**
+ * Trees on far land. `fine` 0: specks on a headland half a mile out (a cone, a tuft of six
+ * leaves); 1 and 2: the wood behind the beach, near enough to see palm fronds stir and pines
+ * stand in tiers.
+ */
+export function farTrees(g: Geo, spots: THREE.Vector3[], p: FarPaint, size: number, seed: number, fine: 0 | 1 | 2 = 0): void {
   if (p.treeKind === "none") return;
   spots.forEach((s, i) => {
     const k = size * (0.7 + hash2(i, 5, seed) * 0.6);
     if (p.treeKind === "pine") {
-      g.add(new THREE.ConeGeometry(k * 0.35, k, 5, 1), { m: M(s.x, s.y + k * 0.45, s.z), color: (lp) => mix(mul(p.trees, 0.6), p.trees, lp.y / k + 0.5), mat: [0, 0, 0, 0.8], flat: true });
-    } else {
+      if (!fine) { g.add(new THREE.ConeGeometry(k * 0.35, k, 5, 1), { m: M(s.x, s.y + k * 0.45, s.z), color: (lp) => mix(mul(p.trees, 0.6), p.trees, lp.y / k + 0.5), mat: [0, 0, 0, 0.8], flat: true }); return; }
+      const tiers = fine === 2 ? 5 : 4;
+      g.add(new THREE.CylinderGeometry(k * 0.02, k * 0.035, k * 0.5, 5, 1, true), { m: M(s.x, s.y + k * 0.2, s.z), color: C(0x6a4a34), mat: [0, 0, 0, 0.5] });
+      for (let t = 0; t < tiers; t++) {
+        const u = t / tiers, rad = k * 0.3 * (1 - u * 0.78), y = s.y + k * (0.2 + 0.66 * u), hh = k * 0.3 * (1 - 0.35 * u);
+        const cone = new THREE.ConeGeometry(rad, hh, fine === 2 ? 11 : 8, 1, true), cp = cone.attributes.position;
+        // boughs: every other point of the hem hangs lower and further out
+        for (let v = 0; v < cp.count; v++) if (cp.getY(v) < 0) { const j = v % 2, a = Math.atan2(cp.getZ(v), cp.getX(v)); const kk = (j ? 1.12 : 0.8) + 0.12 * Math.sin(a * 3 + i + t); cp.setXYZ(v, cp.getX(v) * kk, cp.getY(v) - (j ? 0.12 : 0) * hh, cp.getZ(v) * kk); }
+        cone.computeVertexNormals();
+        g.add(cone, { m: M(s.x, y + hh * 0.5, s.z, 0, hash2(i, t, seed) * 6.28, 0), color: (lp) => mul(mix(mul(p.trees, 0.5), mix(p.trees, [0.6, 0.8, 0.3], 0.12), lp.y / hh + 0.5), 0.85 + 0.3 * hash2(i, 9, seed)), mat: (lp) => [0.4 + u, 0.1, 0, 0.45 + 0.55 * (lp.y / hh + 0.5)] });
+      }
+      return;
+    }
+    if (fine) {
+      const r = rng(Math.round(i * 71 + seed * 13));
+      const la = r() * 6.28, lean = k * (0.1 + 0.22 * r());
+      const at = (t: number) => V3(s.x + Math.cos(la) * lean * t * t, s.y - 0.4 + (k + 0.4) * t, s.z + Math.sin(la) * lean * t * t);
+      const ts = fine === 2 ? [0, 0.3, 0.6, 1] : [0, 0.5, 1];
+      g.add(tube(ts.map(at), ts.map((t) => k * (0.026 - 0.01 * t)), fine === 2 ? 5 : 4, false), { color: (_l, wp) => mix(C(0x7a6248), C(0xb89c7c), (wp.y - s.y) / k), mat: (_l, wp) => [Math.max(0, (wp.y - s.y) / k) ** 2, 0, 0, 0.75], surf: [SURF.WOOD, 1, 1] });
+      const top = at(1), n = fine === 2 ? 13 : 9, tone = 0.8 + 0.35 * r(), leaf = mul(mix(p.trees, C(0x6a9a2a), r() * 0.3), tone);
+      for (let f = 0; f < n; f++) {
+        const u = f / n;
+        frond(g, top, f * 2.39996 + r(), r, { len: k * (0.46 + 0.1 * r()) * (1 - 0.3 * u * u), rise: 0.05 + 0.95 * u, droop: 0.85 - 0.25 * u + 0.2 * r(), pairs: fine === 2 ? 4 : 3, rows: -1, leaflet: 0.27, width: 0, leaf: mix(mul(leaf, 0.75), leaf, u), tip: mix(leaf, [0.7, 0.8, 0.15], 0.15), rib: mix(leaf, [0.8, 0.75, 0.35], 0.5), sway: [1, 2.4], occ: 0.5 + 0.3 * u });
+      }
+      return;
+    }
+    {
       g.add(new THREE.CylinderGeometry(k * 0.03, k * 0.04, k, 4, 1, true), { m: M(s.x, s.y + k * 0.5, s.z, 0.1, 0, 0.12), color: C(0x8a6a4a), mat: [0, 0, 0, 1] });
       // a crown of drooping fronds: six long leaves, each a pair of triangles bent at the middle
       const tx = s.x + k * 0.1, ty = s.y + k, tz = s.z + k * 0.06;
@@ -84,6 +114,21 @@ export function farTrees(g: Geo, spots: THREE.Vector3[], p: FarPaint, size: numb
         cols.push(mul(p.trees, 0.7), p.trees, p.trees, p.trees, mix(p.trees, [0.9, 1, 0.5], 0.15), p.trees);
       }
       g.tris(pts, cols, [0, 0.4, 0, 1]);
+    }
+  });
+}
+
+/** Undergrowth along the wood behind the beach: heaps of big leaves, some in flower. */
+export function thicket(g: Geo, spots: THREE.Vector3[], leaves: RGB[], flowers: RGB[], q: number, seed: number): void {
+  spots.forEach((s, i) => {
+    const r = rng(Math.round(i * 37 + seed * 7 + 3)), size = 1.1 + r() * 1.3;
+    const leaf = vary(leaves[Math.floor(r() * leaves.length)], r(), 0.16);
+    const on = clump(g, V3(s.x, s.y + size * 0.35, s.z), size, size * (0.6 + r() * 0.25), r, {
+      n: [8, 14, 24][q], leaf, len: size * 0.55, width: size * [0.28, 0.21, 0.16][q], sway: 0.7, low: -0.1, foot: 0.35, trans: 0.4,
+    });
+    if (flowers.length && r() < 0.4) {
+      const c = flowers[Math.floor(r() * flowers.length)];
+      for (let k = 0; k < [5, 9, 16][q]; k++) { const [p, n] = on(k); if (p.y < s.y + size * 0.3) continue; petal(g, { at: p, up: n, out: V3(r() - 0.5, 0.2, r() - 0.5), len: size * 0.17, width: size * 0.1, a0: 1.2, a1: 1.6, rows: 1, throat: mul(c, 0.8), body: c, rim: mul(c, 1.1), tint: [0, 0], soft: true, sway: 0.7 }); }
     }
   });
 }
@@ -231,7 +276,7 @@ export function volcano(g: Geo, glow: Geo, x: number, z: number, height: number,
  * also hides where the beach's ground ends), and spots for a wood along its crest and back. The
  * ridge's ends sink into the sea at the sides. `ground` is the beach's height; `sand` the dry sand.
  */
-export function duneRidge(g: Geo, ground: (x: number, z: number) => number, sand: RGB, p: FarPaint, seed: number, trees: THREE.Vector3[], NU = 120, NV = 9): void {
+export function duneRidge(g: Geo, ground: (x: number, z: number) => number, sand: RGB, p: FarPaint, seed: number, trees: THREE.Vector3[], NU = 120, NV = 9, face: THREE.Vector3[] = []): void {
   const X = 150, Z0 = -42.5, DEPTH = 34;
   const pos: number[] = [], idx: number[] = [], hn: number[] = [];
   for (let j = 0; j <= NV; j++) {
@@ -253,6 +298,7 @@ export function duneRidge(g: Geo, ground: (x: number, z: number) => number, sand
       if (ends < 1) y = y * ends + (1 - ends) * -3;       // the ends sink into the sea
       pos.push(x, y, z);
       hn.push(prof * ends);
+      if (j > 0 && v < crestV && ends > 0.6) face.push(V3(x, y, z));
       if (v > crestV * 0.7 && v < 0.95 && ends > 0.6 && hash2(i, j, seed) < 0.45) trees.push(V3(x + (hash2(i, j, seed + 1) - 0.5) * 3, y - 0.3, z));
     }
   }
@@ -271,9 +317,9 @@ export function duneRidge(g: Geo, ground: (x: number, z: number) => number, sand
       // sand on the steep seaward faces, marram and scrub over the tops and the back
       const steep = 1 - THREE.MathUtils.smoothstep(n.y, 0.7, 0.95);
       const patch = fbm2(wp.x * 0.07, wp.z * 0.07, 3, seed + 2);
-      const green = mix(mix(p.top, sand, 0.25), p.topLit, THREE.MathUtils.smoothstep(patch, 0.35, 0.7));
+      const green = mix(mix(p.top, sand, 0.1), p.topLit, THREE.MathUtils.smoothstep(patch, 0.4, 0.8) * 0.6);
       const cover = THREE.MathUtils.smoothstep(hn[i], 0.08, 0.45) * (1 - steep * 0.45) * THREE.MathUtils.smoothstep(patch, 0.2, 0.42);
-      return mix(mix(dry, shade, steep * 0.5), green, cover * 0.9);
+      return mix(mix(dry, shade, steep * 0.5), green, cover * 0.95);
     },
     mat: (_lp, _wp, n) => [0, 0, 0, 0.75 + 0.25 * Math.max(0, n.y)],
   });
