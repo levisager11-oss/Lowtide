@@ -414,6 +414,12 @@ void main() {
 
   // Foam: breaking crests and the run-up's edge.
   float foam = clamp(vFoam, 0.0, 1.0);
+  // The white water of a breaker is torn: tongues running back from the crest, holes in between.
+  if (foam > 0.01) {
+    float torn = texture(uWaveTex, vec2(p.x * 0.19, p.y * 0.055 + uTime * 0.012)).r;
+    foam *= mix(1.0, 0.25 + 1.5 * smoothstep(0.3, 0.68, torn), (1.0 - 0.55 * foam) * (1.0 - byPlot));
+    foam = min(foam, 1.0);
+  }
   float shore = (1.0 - smoothstep(0.004, 0.03, depth)) * 0.6;
   vec2 fq = p * (1.15 / TOY) + vec2(0.0, uTime * 0.03);
   float fm = foamWeb(fq, foam);

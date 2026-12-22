@@ -29,6 +29,9 @@ export function createChallenges(ctx: Ctx): Panel {
     }
     flipped = el;
     if (el) {
+      // The back is wider than the tag: at the wall's sides it moves inwards.
+      const g = grid.getBoundingClientRect(), r = el.getBoundingClientRect(), cx = r.left + r.width / 2, half = 96;
+      el.style.setProperty("--shift", `${Math.round(Math.max(g.left - 6 - (cx - half), Math.min(0, g.right + 6 - (cx + half))))}px`);
       el.classList.add("is-flipped");
       el.querySelector(".ctag__front")?.setAttribute("inert", "");
       el.querySelector(".ctag__back")?.removeAttribute("inert");

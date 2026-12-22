@@ -89,7 +89,7 @@
 
 @media (orientation: landscape) and (max-height: 520px) {
   .tboard-wrap--forecast { top: calc(var(--sa-t) + 8px); }
-  .fc { width: 380px; }
+  .fc { width: min(94vw, 380px); }
   .fc .chalkboard__slate { gap: 4px; padding: 8px 14px 10px; }
   .fc__title { font-size: 23px; }
   .end { width: min(92vw, 700px); display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; align-items: start; gap: 12px 16px; padding: 14px; }
@@ -110,6 +110,18 @@
 }
 @media (min-width: 900px) and (min-height: 600px) {
   .tboard-wrap--forecast { top: calc(var(--sa-t) + 60px); }
-  .fc { width: 440px; }
+  .fc { width: min(94vw, 440px); }
   .tboard-wrap--result, .tboard-wrap--end { padding-top: 40px; }
+}
+/* The narrowest phones: closer rows and a smaller flag, so the forecast stays on its board. */
+@media (max-width: 345px) {
+  .fc__grid { gap: 4px; }
+  .fc__rows { min-width: 0; }
+  .fc__row { grid-template-columns: 80px 1fr; gap: 4px; }
+  .fc__label { font-size: 16px; }
+  .fc__marks { gap: 4px; }
+  .fc__marks--waves .fc__mark { width: 14px; }
+  .fc__flag { width: 56px; }
+  .fc__flag .warnflag { width: 48px; height: 58px; }
+  .fc__level { font-size: 18px; }
 }

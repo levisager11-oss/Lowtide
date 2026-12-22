@@ -13,7 +13,8 @@
          the title's painted sign, drawn with plain shapes so it needs nothing from the network. The
          word is the title's stencil lettering as outlines (Stardos Stencil, SIL OFL). */
       #splash { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
-        background: #1f5d66; pointer-events: none; transition: opacity .5s ease; }
+        background: radial-gradient(ellipse 60vw 34vh at 50% 60%, rgba(255, 244, 200, .75), transparent 70%) 0 0 / 100% 60% no-repeat,
+          linear-gradient(180deg, #1f8fb6 0, #6fd0dc 40%, #d6f4e6 60%, #1a93a6 60.2%, #2fb9b8 72%, #8fe3cf 82%, #fff6de 83%, #e9cf9c 84%, #f3dfb4 100%); pointer-events: none; transition: opacity .5s ease; }
       #splash.is-gone { opacity: 0; }
       .splash__hang { position: relative; width: min(88vw, 560px); margin-top: -6vh; transform-origin: 50% -60vh; animation: splash-sway 5.5s ease-in-out infinite alternate; }
       .splash__rope { position: absolute; bottom: 100%; width: 5px; height: 100vh; border-radius: 3px;

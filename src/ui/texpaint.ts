@@ -61,7 +61,10 @@ function peelField(seed: number, upright = false): Float64Array {
   const f = new Float64Array(PEEL * PEEL);
   for (let y = 0, k = 0; y < PEEL; y++) for (let x = 0; x < PEEL; x++, k++) {
     const u = upright ? y / PEEL : x / PEEL, v = upright ? x / PEEL : y / PEEL;
-    f[k] = fbm(u * 5, v * 11, 5, 11, seed) * 0.72 + vnoise(u * 28, v * 44, 28, 44, seed + 3) * 0.28;
+    // (On a wall the paint comes off in long narrow strips along its boards.)
+    f[k] = upright
+      ? fbm(u * 3, v * 17, 3, 17, seed) * 0.76 + vnoise(u * 22, v * 64, 22, 64, seed + 3) * 0.24
+      : fbm(u * 5, v * 11, 5, 11, seed) * 0.72 + vnoise(u * 28, v * 44, 28, 44, seed + 3) * 0.28;
   }
   return f;
 }
@@ -154,8 +157,8 @@ export function texJobs(): [string, () => [number, number, Uint8ClampedArray]][]
     ["--tex-peel-letters", () => peelMask(0.765, p95())],
     ["--tex-peel-heavy", () => peelMask(0.585, p93())],
     ["--tex-peel-heavy-rim", () => peelRim(0.585, p93())],
-    ["--tex-peel-v", () => peelMask(0.61, p97())],
-    ["--tex-peel-v-rim", () => peelRim(0.61, p97())],
+    ["--tex-peel-v", () => peelMask(0.655, p97())],
+    ["--tex-peel-v-rim", () => peelRim(0.655, p97())],
     ["--tex-fade", fade],
     ["--tex-chalk", chalkDustField],
     ["--tex-chalkdust", chalkDust],

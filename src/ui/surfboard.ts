@@ -10,8 +10,8 @@ const ART: Record<Board, { base: [string, string]; rail: string; art: string }> 
     <circle cx="332" cy="50" r="34" fill="#ffc23a"/><circle cx="332" cy="50" r="24" fill="#ffe07a"/>
     <path d="M262 58q14 -9 28 0t28 0t28 0t28 0t28 0t28 0V92H262Z" fill="#1f9aa0"/><path d="M250 68q14 -8 28 0t28 0t28 0t28 0t28 0t28 0V92H250Z" fill="#14727e"/>` },
   reef: { base: ["#ffd24a", "#f7b126"], rail: "#a8690e", art: `
-    <path d="M52 0C66 24 38 60 58 92L84 92C64 60 92 24 78 0Z" fill="#fff4d8"/><path d="M84 0C98 24 70 60 90 92L98 92C78 60 106 24 92 0Z" fill="#18a0a4"/>
-    <path d="M352 0C366 24 338 60 358 92L372 92C352 60 380 24 366 0Z" fill="#ee5a3a"/>` },
+    <path d="M28 0C42 24 14 60 34 92L60 92C40 60 68 24 54 0Z" fill="#fff4d8"/><path d="M60 0C74 24 46 60 66 92L74 92C54 60 82 24 68 0Z" fill="#18a0a4"/>
+    <path d="M368 0C382 24 354 60 374 92L388 92C368 60 396 24 382 0Z" fill="#ee5a3a"/>` },
   palm: { base: ["#3cc4b4", "#1f9ea0"], rail: "#0f5a62", art: `
     <g fill="#0f7c80" transform="translate(36 10) scale(.84)"><path d="M300 92C312 60 330 44 352 34C336 32 322 36 312 44C322 28 338 20 356 22C346 12 330 14 318 22C328 8 346 4 360 14C362 4 372 0 384 2C374 8 370 14 368 20C382 14 396 20 404 30C392 26 380 26 370 30C384 36 390 46 390 58C382 46 372 40 362 38C346 48 330 66 324 92Z"/></g>` },
   stripe: { base: ["#fffaf0", "#efe2c8"], rail: "#a48a62", art: `

@@ -352,6 +352,7 @@
 /* ---------- The crab's chalk note ---------- */
 .note { position: relative; display: block; max-width: min(260px, 62vw); text-align: left; transform: rotate(-2deg); transform-origin: 0 0; }
 .note[hidden] { display: none; }
+@media (max-width: 345px) and (max-height: 480px) { .note { max-width: 132px; } }
 .note__slate { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; padding: 8px 12px 8px 8px; }
 .note__crab { grid-row: span 2; width: 44px; height: 32px; color: var(--chalk-pink); }
 .note__text { font-size: 18px; line-height: 1.1; }

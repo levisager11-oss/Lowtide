@@ -109,7 +109,7 @@
 .surf { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .arrow__text { position: relative; display: flex; flex-direction: column; justify-content: center; width: 100%; padding: 0 23% 5px 13%; text-align: left; }
 .arrow--l .arrow__text { padding: 0 13% 5px 23%; text-align: right; }
-.arrow--reef .arrow__text { padding-right: 25%; padding-left: 18%; }
+.arrow--reef .arrow__text { padding-right: 21%; padding-left: 14%; }
 .arrow:active .arrow__board { transform: translateY(4px) scale(.985); }
 .arrow:active { filter: drop-shadow(0 2px 2px rgba(20,10,0,.4)); }
 @media (hover: hover) { .arrow--r:hover .arrow__board { transform: translateX(8px); } .arrow--l:hover .arrow__board { transform: translateX(-8px); } }
@@ -219,14 +219,24 @@
   .title__shells { top: calc(var(--sa-t, 0px) + 74px + 21.8vw); right: calc(var(--sa-r, 0px) + 12px); }
 }
 
+/* The shortest phones held upright: slimmer boards, so all four stand clear of the plates. */
+@media (orientation: portrait) and (max-height: 640px) and (max-width: 520px) {
+  .signpost { top: 232px; gap: 5px; }
+  .arrow { height: 51px; }
+  .arrow__label { font-size: 21px; }
+  .arrow__sub { font-size: 13.5px; margin-top: 1px; }
+}
+@media (max-width: 345px) { .plate { width: 55px; } .plate__label { font-size: 9px; } }
+
 /* ---------- Toki's small box on a phone: everything smaller so the signpost and plates fit ---------- */
 @media (max-height: 480px) and (max-width: 560px) {
-  .title__sign { width: 46vw; top: 8px; left: calc(var(--sa-l) + 8px); }
+  .title__sign { width: 45vw; top: 12px; left: calc(var(--sa-l) + 14px); }
   .logo { font-size: clamp(26px, 8.4vw, 36px); }
   .signpost { top: 6px; gap: 4px; width: 49vw; right: calc(var(--sa-r) + 10px); }
   .arrow { height: 41px; filter: drop-shadow(0 4px 3px rgba(20,10,0,.35)); }
   .signpost__post { width: 12px; }
   .arrow__label { font-size: 12px; line-height: 1; }
+  .arrow--reef .arrow__label { font-size: 11px; }
   .arrow__sub { display: none; }
   .arrow--r { transform: translateX(3px) rotate(-1.2deg); }
   .arrow--l { transform: translateX(-3px) rotate(1deg); }
@@ -236,7 +246,7 @@
   .hutrow { width: 64vw; bottom: calc(var(--sa-b) + 6px); }
   .plate { width: 52px; height: 48px; padding: 3px 2px; gap: 1px; }
   .plate__icon { width: 20px; height: 20px; }
-  .plate__label { font-size: 7.5px; }
+  .plate__label { font-size: 7.2px; }
 }
 
 /* ---------- The newest shared castles, pinned to a line in the top-left corner (wide screens) ---------- */

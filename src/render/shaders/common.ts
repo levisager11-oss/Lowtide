@@ -414,13 +414,18 @@ float frontsH(vec2 p, inout float foam) {
     vec4 fr = uFronts[i];
     if (fr.y <= 0.0) continue;
     float zc = fr.x + sin(p.x * 0.045 + fr.w) * 0.9 + sin(p.x * 0.13 + fr.w * 2.3) * 0.35;
-    float dz = p.y - zc;                            // > 0: behind the crest, out at sea
     float near = 1.0 - smoothstep(PLOT_HALF + 1.0, PLOT_HALF + 16.0, zc);   // 1 close to the shore
+    // Out at sea the crest bows and stands higher in places: there it breaks first, and the white
+    // spreads sideways from them as the wave runs in (by the plot it is one line again).
+    float peak = 0.5 + 0.5 * sin(p.x * 0.19 + fr.w * 3.1 + 1.7 * sin(p.x * 0.083 + fr.w));
+    float off = 1.0 - smoothstep(0.62, 0.97, near);
+    zc += off * (sin(p.x * 0.071 + fr.w * 1.7) * 1.1 - peak * 0.8 + sin(p.x * 0.52 + fr.w * 5.0) * 0.22);
+    float dz = p.y - zc;                            // > 0: behind the crest, out at sea
     float w = dz < 0.0 ? mix(1.6, 0.55, near) : mix(3.6, 2.6, near);
     float prof = exp(-dz * dz / (w * w));
-    float amp = fr.y * (0.16 + 0.22 * near);
+    float amp = fr.y * (0.16 + 0.22 * near) * mix(1.0, 0.7 + 0.5 * peak, off);
     h += amp * prof;
-    float brk = smoothstep(0.25, 0.9, near * (0.5 + fr.y));
+    float brk = smoothstep(0.25, 0.9, near * (0.5 + fr.y) - off * (0.42 - 0.62 * peak));
     foam += brk * fr.y * (smoothstep(0.35, 0.95, prof) * (dz < 0.6 ? 1.0 : 0.6) + (dz > 0.0 ? exp(-dz / 3.5) * 0.45 : 0.0));
   }
   return h;
