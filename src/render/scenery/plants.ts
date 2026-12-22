@@ -343,15 +343,15 @@ export function branchCoral(g: Geo, r: R, q: number): void {
 
 /** Table coral: broad plates on short stems, one above the other, their rims pale. */
 export function tableCoral(g: Geo, r: R, q: number): void {
-  const plates = q === 0 ? 2 : 3, seg = [9, 14, 20][q];
+  const plates = q === 0 ? 2 : 3, seg = [10, 18, 26][q];
   for (let k = 0; k < plates; k++) {
     const y = 0.13 + k * 0.13, R0 = 0.46 - k * 0.1, a0 = r() * 6.28;
     const cx = Math.cos(k * 2.3 + a0) * 0.12 * (k > 0 ? 1 : 0.3), cz = Math.sin(k * 2.3 + a0) * 0.12 * (k > 0 ? 1 : 0.3);
     g.add(tube([V3(cx * 0.4, 0, cz * 0.4), V3(cx, y - 0.02, cz)], [0.05, 0.1], 6, false), { color: [0.6, 0.55, 0.55], mat: [0, 0.1, 1, 0.5], surf: [SURF.CORAL, 1, 1] });
-    const rim = Array.from({ length: seg }, (_v, i) => R0 * (0.8 + 0.2 * Math.sin(i * 1.9 + a0) * Math.sin(i * 0.7 + k) + r() * 0.12));
+    const rim = Array.from({ length: seg }, (_v, i) => { const a = (i / seg) * 6.283; return R0 * (0.88 + 0.09 * Math.sin(a * 3 + a0) + 0.05 * Math.sin(a * 5 + a0 * 2 + k) + 0.03 * Math.sin(a * 9 + k * 2)); });
     const row = (f: number, h: number, c: RGB, up: number, occ: number) => rim.map((rr, i) => {
       const a = (i / seg) * 6.283;
-      return g.vert(V3(cx + Math.cos(a) * rr * f, y + h + (r() - 0.5) * 0.012, cz + Math.sin(a) * rr * f), V3(Math.cos(a) * 0.35, up, Math.sin(a) * 0.35).normalize(), c, [0, 0.25, 1, occ], [SURF.CORAL, 0, 0]);
+      return g.vert(V3(cx + Math.cos(a) * rr * f, y + h + 0.012 * f * Math.sin(a * 4 + a0 + k), cz + Math.sin(a) * rr * f), V3(Math.cos(a) * 0.35, up, Math.sin(a) * 0.35).normalize(), c, [0, 0.25, 1, occ], [SURF.CORAL, 0, 0]);
     });
     const mid = g.vert(V3(cx, y - 0.02, cz), V3(0, 1, 0), [0.85, 0.82, 0.82], [0, 0.2, 1, 0.8], [SURF.CORAL, 0, 0]);
     const a1 = row(0.55, 0.0, [0.92, 0.9, 0.9], 1, 0.9), b1 = row(1, 0.045, [1.2, 1.17, 1.14], 1, 1), c1 = row(0.97, 0.015, [0.8, 0.76, 0.76], -0.6, 0.6), d1 = row(0.25, -0.045, [0.5, 0.45, 0.45], -1, 0.35);

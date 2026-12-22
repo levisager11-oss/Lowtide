@@ -4,7 +4,7 @@
 // caustics: see sand.ts). The surfaces add what the surface itself does: reflection of the sky
 // (fresnel), the sun's glitter, foam, murk from sand in the water, and the night sea's glow.
 // They are drawn with premultiplied alpha (ONE, ONE_MINUS_SRC_ALPHA).
-import { FOG, GLOBALS, LIGHTS, NOISE, PLOT, SEA, SKY } from "./common";
+import { DETAIL, FOG, GLOBALS, LIGHTS, NOISE, PLOT, SEA, SKY } from "./common";
 import { CUMULUS } from "./sky";
 
 const TONE = /* glsl */ `
@@ -25,12 +25,26 @@ float ggxW(vec3 N, vec3 V, vec3 L, float rough) {
   return D * (nl / (nl * (1.0 - k) + k)) * (nv / (nv * (1.0 - k) + k)) / (4.0 * nv);
 }
 
-// Lacy foam: ridges of noise that break into holes as the foam thins out.
-float foamLace(vec2 q, float amount) {
-  float r = 1.0 - abs(vnoise2(q) * 2.0 - 1.0);
-  float r2 = 1.0 - abs(vnoise2(q * 2.7 + 4.1) * 2.0 - 1.0);
-  float lace = r * 0.55 + r2 * 0.3 + vnoise2(q * 0.5 + 9.0) * 0.25;
-  return smoothstep(1.08 - amount * 0.75, 1.2 - amount * 0.6, lace) * smoothstep(0.0, 0.15, amount);
+// Little waves on the sheltered shallows: soft lines of lace that form over a hand's depth of
+// water, wander in and break up on the sand (a picture only; the sim's own waves are drawn by its
+// foam). By depth and place alone, so the plot's water and the sea beside it carry the same line.
+float wavelets(vec2 p, float depth) {
+  float n = texture(uDetailTex, p * (0.028 / TOY)).r - 0.5;
+  float d = depth / (0.16 * TOY) + n * 1.6;
+  float ph = d + uTime * 0.11, c = floor(ph), f = fract(ph);
+  // how far behind its line, in metres: on a flat bed the lines stay as narrow as on a steep one
+  vec2 px = dFdx(p), py = dFdy(p);
+  float det = px.x * py.y - px.y * py.x;
+  vec2 gr = vec2(dFdx(d) * py.y - dFdy(d) * px.y, dFdy(d) * px.x - dFdx(d) * py.x) / (abs(det) > 1e-9 ? det : 1e-9);
+  float w = f / max(length(gr), 0.05), foot = max(length(px), length(py));
+  float at = (1.0 - f) * (1.0 - smoothstep(0.08, 0.3, foot)), line = smoothstep(0.0, 0.03, w) * exp(-w * 3.2);
+  float live = smoothstep(0.01 * TOY, 0.05 * TOY, depth) * (1.0 - smoothstep(0.1 * TOY, 0.24 * TOY, depth));
+  float along = smoothstep(0.42, 0.62, texture(uDetailTex, vec2(p.x * 0.05 + c * 0.37, p.y * 0.05 + c * 0.13) / TOY).r);
+  return line * live * along * at;
+}
+float waveletFoam(vec2 p, float depth) {
+  float w = wavelets(p, depth);
+  return w <= 0.01 ? 0.0 : max(w * w * 0.8, foamWeb(p * (2.4 / TOY) + 0.1, w * 0.9)) * 0.7;
 }
 
 // The colour light picks up in water of a depth (as on the sand under it, see sand.ts).
@@ -46,8 +60,8 @@ float sparkles(vec2 p, float scale, vec3 R, float sharp) {
   vec2 cell = floor(cp);
   float h = hash12(cell + floor(uTime * 4.0 + hash12(cell) * 3.0) * 1.37);
   vec2 off = hash22(cell + 3.1) - 0.5;
-  float dotm = smoothstep(0.24, 0.0, length(fract(cp) - 0.5 - off * 0.5));
-  return step(0.88, h) * dotm * pow(max(dot(R, uSunDir), 0.0), sharp);
+  float dotm = smoothstep(0.15, 0.0, length(fract(cp) - 0.5 - off * 0.6));
+  return step(0.9, h) * dotm * pow(max(dot(R, uSunDir), 0.0), sharp);
 }
 
 // Put a surface layer over what is behind it: c, a are premultiplied colour and coverage so far.
@@ -105,6 +119,7 @@ void main() {
 export const plotWaterFragment = /* glsl */ `
 ${GLOBALS}
 ${NOISE}
+${DETAIL}
 ${SKY}
 ${FOG}
 ${PLOT}
@@ -151,15 +166,10 @@ void main() {
   float ph0 = fract(uTime * 0.45), ph1 = fract(uTime * 0.45 + 0.5);
   float wb = abs(ph0 - 0.5) * 2.0;
   vec2 flow = clamp(vel, vec2(-1.5), vec2(1.5)) * 0.55;
-  vec3 r0 = vnoise2d((p - flow * ph0) * (11.0 / TOY) + vec2(uTime * 0.35, 0.0));
-  vec3 r1 = vnoise2d((p - flow * ph1) * (11.0 / TOY) + vec2(5.3, uTime * 0.3));
-  vec2 g = mix(r0.yz, r1.yz, wb);
-#if QUALITY > 0
-  vec3 r2 = vnoise2d(p * (31.0 / TOY) + vec2(-uTime * 0.8, uTime * 0.6));
-  g += r2.yz * 0.45;
-#endif
-  float amp = (0.006 + 0.022 * min(speed, 1.2)) * smoothstep(0.0, 0.03, depth);
-  vec3 N = normalize(normalize(vN) + vec3(-g.x, 0.0, -g.y) * amp * 3.0);
+  float still = 1.0 - smoothstep(0.1, 0.5, speed);
+  vec2 g = mix(waveSlope(p - flow * ph0, 0.62 / TOY, uTime * 1.3, 0.55), waveSlope(p - flow * ph1 + 2.7, 0.62 / TOY, uTime * 1.3, 0.55), wb) * 1.9;
+  float amp = (0.05 + 0.07 * min(speed, 1.2) + 0.012 * still) * smoothstep(0.0, 0.03, depth);
+  vec3 N = normalize(normalize(vN) + vec3(-g.x, 0.0, -g.y) * amp);
 
   float NdV = max(dot(N, V), 0.0);
   float F = 0.02 + 0.98 * pow(1.0 - NdV, 5.0);
@@ -168,7 +178,7 @@ void main() {
   vec3 H = normalize(V + L);
   float Fs = 0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0);
   vec3 spec = uSunColor * sunVis * ggxW(N, V, L, 0.05) * Fs * 1.2;
-  spec += uSunColor * sunVis * sparkles(p, 22.0 / TOY, R, 900.0) * 3.0 * smoothstep(0.004, 0.03, depth);
+  spec += uSunColor * sunVis * sparkles(p, 26.0 / TOY, R, 900.0) * 2.6 * smoothstep(0.004, 0.03, depth);
 
   // A faint body colour so clear water still reads as water over the sand, murk from sand
   // stirred up in it, and the sky's reflection on top.
@@ -183,8 +193,9 @@ void main() {
   over(c, a, refl, F * 0.75);
 
   // Foam: from the foam field, plus a soft line where the water runs out on the sand.
-  vec2 fq0 = (p - flow * ph0 * 0.9) * (16.0 / TOY), fq1 = (p - flow * ph1 * 0.9) * (16.0 / TOY) + 7.7;
-  float lace = mix(foamLace(fq0, foam), foamLace(fq1, foam), wb);
+  vec2 fq0 = (p - flow * ph0 * 0.9) * (1.15 / TOY), fq1 = (p - flow * ph1 * 0.9) * (1.15 / TOY) + 0.37;
+  float lace = mix(foamWeb(fq0, foam), foamWeb(fq1, foam), wb);
+  lace = max(lace, waveletFoam(p, depth));
   // A thin lacy line hugging every shoreline, breathing gently.
   float breathe = 0.5 + 0.5 * sin(uTime * 0.9 + vnoise2(p * (1.7 / TOY)) * 6.0);
   float band = 1.0 - smoothstep(0.0015, 0.005 + 0.004 * breathe + speed * 0.015, depth);
@@ -197,7 +208,7 @@ void main() {
   float wallLine = (1.0 - smoothstep(0.003 * TOY, 0.012 * TOY, toShore)) * smoothstep(0.6, 2.0, slope) * 0.6;
   band = max(band, wallLine);
   float shore = band * clamp(0.6 + speed * 1.5 + foam, 0.0, 1.0);
-  float sl = foamLace(p * (30.0 / TOY) + vec2(uTime * 0.25, -uTime * 0.2), 0.75);
+  float sl = foamWeb(p * (2.1 / TOY) + vec2(uTime * 0.018, -uTime * 0.014), 0.8);
   float shoreLace = shore * mix(0.45, 1.0, sl);
   // Foam rings round things standing in the water (rocks, the chest, stakes, plants).
   float ring = 0.0;
@@ -209,7 +220,7 @@ void main() {
     float wdt = (0.022 + 0.02 * min(speed, 1.0)) * TOY * (0.8 + 0.4 * breathe);
     ring = max(ring, (1.0 - smoothstep(0.0, wdt, d)) * smoothstep(-0.03 * TOY, 0.0, d + 0.02 * TOY));
   }
-  ring *= mix(0.55, 1.0, foamLace(p * (24.0 / TOY) + vec2(uTime * 0.3, uTime * 0.2), 0.8)) * smoothstep(0.004, 0.02, depth);
+  ring *= mix(0.55, 1.0, foamWeb(p * (1.7 / TOY) + vec2(uTime * 0.02, uTime * 0.014), 0.85)) * smoothstep(0.004, 0.02, depth);
   float fm = clamp(max(max(lace, shoreLace * 0.9), ring * 0.9), 0.0, 1.0);
   vec3 foamCol = uFoamColor * (uSunColor * max(dot(N, L), 0.0) * (0.5 + 0.5 * sunVis) * 0.9 + mix(vec3(dot(uAmbient, vec3(0.333))), uAmbient, 0.5) * 1.3);
   foamCol += uFoamColor * pointLights(vWorld, vec3(0.0, 1.0, 0.0));
@@ -269,6 +280,7 @@ void main() {
 export const seaFragment = /* glsl */ `
 ${GLOBALS}
 ${NOISE}
+${DETAIL}
 ${SKY}
 ${CUMULUS}
 ${FOG}
@@ -314,19 +326,15 @@ void main() {
 
   // Detail waves: layered noise slopes, each faded out before it gets smaller than a pixel.
   vec3 N = normalize(vN);
-  vec3 n1 = vnoise2d(p * 0.33 + vec2(0.1, 0.24) * uTime);
-  vec3 n2 = vnoise2d(p * 1.25 + vec2(-0.2, 0.42) * uTime + 3.1);
-  vec2 g = n1.yz * 0.33 * 0.5 * (1.0 - smoothstep(0.6, 3.0, fw));
-  g += n2.yz * 1.25 * 0.07 * (1.0 - smoothstep(0.15, 0.8, fw));
-#if QUALITY > 0
-  vec3 n3 = vnoise2d(p * (4.6 / TOY) + vec2(0.3, 0.9) * uTime + 7.7);
-  g += n3.yz * (4.6 / TOY) * 0.012 * TOY * (1.0 - smoothstep(0.04 * TOY, 0.2 * TOY, fw));
-#endif
+  // (Close by the same ripples as on the plot's water; two larger ones carry on into the distance,
+  // where the texture's own smaller copies calm them down.)
+  vec2 g = waveSlope(p, 0.62 / TOY, uTime * 1.3, 0.55) * 0.13 * (1.0 - smoothstep(12.0, 60.0, dist));
+  g += waveSlope(p + 5.1, 0.095, uTime * 0.55, 0.0) * 0.3 + waveSlope(p.yx * 1.0 + 9.7, 0.021, uTime * 0.2, 0.0) * 0.26 * smoothstep(8.0, 40.0, dist);
   float chop = 0.6 + uSwell * 2.0;
   // Beside the plot the sea takes on the look of the plot's own water (calmer, clearer, no clouds
   // mirrored in it), so at high water the plot's outline does not show as a line in the sea.
   float byPlot = 1.0 - smoothstep(0.0, 4.5, simOut(p));
-  N = normalize(N + vec3(-g.x, 0.0, -g.y) * chop * (1.0 - 0.8 * byPlot));
+  N = normalize(N + vec3(-g.x, 0.0, -g.y) * chop * (1.0 - 0.45 * byPlot));
 
   // Unresolved waves far away widen the sun's reflection into a long glittering path.
   float rough = mix(0.06, 0.2, smoothstep(4.0, 300.0, dist));
@@ -352,14 +360,22 @@ void main() {
   vec2 cell = floor(cp);
   float h = hash12(cell + floor(uTime * 5.0 + hash12(cell) * 3.0) * 1.37);
   vec2 off = hash22(cell + 3.1) - 0.5;
-  float dotm = smoothstep(0.22, 0.0, length(fract(cp) - 0.5 - off * 0.5));
-  float sp = step(0.9, h) * dotm * pow(max(dot(R, L), 0.0), mix(700.0, 140.0, smoothstep(5.0, 300.0, dist)));
-  spec += uSunColor * sp * 5.0;
+  float dotm = smoothstep(0.13, 0.0, length(fract(cp) - 0.5 - off * 0.6));
+  float sp = step(0.88, h) * dotm * pow(max(dot(R, L), 0.0), mix(700.0, 140.0, smoothstep(5.0, 300.0, dist)));
+  spec += uSunColor * sp * 3.2;
 
   // Out where the beach is far below, the sea is a body of colour of its own: the shallows'
   // turquoise near the shore deepening to the open sea's blue; the sky's reflection on top.
   float offShore = length(p - vec2(0.0, PLOT_HALF));
-  vec3 bodyCol = mix(mix(uWaterScatter, waterTintW(max(depth, 0.2)), 0.45), uSeaFar, smoothstep(6.0, 90.0, offShore)) * waterLight();
+  vec3 near = mix(uWaterScatter, waterTintW(max(depth, 0.2)), 0.45);
+  // The lagoon behind the reef: pale banks of sand showing through, dark gardens of weed and coral
+  // between them, out to where the bottom falls away.
+  float lagoon = smoothstep(7.0, 20.0, offShore) * (1.0 - smoothstep(45.0, 120.0, offShore));
+  float bk = texture(uDetailTex, p * vec2(0.0075, 0.0125) + 0.17).r * 0.7 + texture(uDetailTex, p * vec2(0.021, 0.034) + 0.6).r * 0.3;
+  vec3 bodyCol = mix(near, uSeaFar, smoothstep(10.0, 110.0, offShore));
+  bodyCol = mix(bodyCol, mix(uWaterScatter, uWaterMid, 0.6) * 1.12, smoothstep(0.5, 0.72, bk) * 0.75 * lagoon);
+  bodyCol *= 1.0 - 0.42 * smoothstep(0.46, 0.3, bk) * lagoon;
+  bodyCol *= waterLight();
   // A touch lighter in the troughs facing the sun: the swell's body lit through.
   bodyCol *= 1.0 + 0.25 * clamp(dot(N, vec3(0.0, 0.0, -1.0)) * 4.0, 0.0, 1.0) * (1.0 - byPlot);
   // It takes over with the length of the view's path through the water (the sand below fades
@@ -380,8 +396,9 @@ void main() {
   // Foam: breaking crests and the run-up's edge.
   float foam = clamp(vFoam, 0.0, 1.0);
   float shore = (1.0 - smoothstep(0.004, 0.03, depth)) * 0.6;
-  vec2 fq = p * (9.0 / TOY) + vec2(0.0, uTime * 0.6);
-  float fm = max(foamLace(fq, foam), shore * (0.5 + 0.5 * vnoise2(p * (20.0 / TOY) + uTime * 0.3)));
+  vec2 fq = p * (1.15 / TOY) + vec2(0.0, uTime * 0.03);
+  float fm = max(foamWeb(fq, foam), shore * mix(0.4, 1.0, foamWeb(p * (2.1 / TOY) + vec2(uTime * 0.018, -uTime * 0.014), 0.8)));
+  fm = max(fm, waveletFoam(p, depth));
   fm *= 1.0 - smoothstep(30.0, 90.0, dist);
   vec3 foamCol = uFoamColor * (uSunColor * max(dot(N, L), 0.0) * 0.9 + uAmbient * 1.15 + pointLights(vWorld, vec3(0.0, 1.0, 0.0)));
   over(c, a, foamCol, fm * 0.92);

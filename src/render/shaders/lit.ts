@@ -355,7 +355,7 @@ void main() {
     // A sea fan: a lace of branches running out from its foot.
     vec4 d = texture(uDetailTex, vLocal.xy * (1.5 / TOY) + 0.2);
     float web = max(d.a, texture(uDetailTex, vLocal.xy * (3.4 / TOY)).a * 0.9);
-    float f = web - (0.42 + 0.3 * vSurf.y - 0.5 * smoothstep(3.0, 14.0, dist));
+    float f = web - (0.44 + 0.3 * vSurf.y - 0.2 * smoothstep(3.0, 14.0, dist));
     cov = clamp(f / max(fwidth(f), 1e-3) + 0.5, 0.0, 1.0);
     albedo *= 0.75 + 0.5 * web;
   } else if (kind == 4.0) {
@@ -480,7 +480,8 @@ void main() {
 // ---------------------------------------------------------------------------------------------
 // Small life: gulls sitting and gliding, a boat and buoys bobbing far out, butterflies by day,
 // fireflies at night. One instanced kit, each variant with its own motion.
-//   variant 0 gull sitting, 1 gull gliding, 2 sailing boat, 3 buoy, 4 butterfly, 5 firefly
+//   variant 0 gull sitting, 1 gull gliding, 2 sailing boat, 3 buoy, 4 butterfly, 5 firefly,
+//   6 reef fish, 7 slender fish, 8 turtle, 9 ray, 10 dolphin, 11 wader, 12 parrot
 // iPos: centre xyz, yaw     iShape: scale, radius (gliders/butterflies), phase, variant
 
 export const lifeVertex = /* glsl */ `
@@ -516,8 +517,8 @@ void main() {
     float a = t * sp + ph;
     c += vec3(cos(a), 0.0, sin(a)) * iShape.y + vec3(0.0, sin(t * 0.4 + ph) * 0.8, 0.0);
     yaw = -a;
-    float flap = sin(t * 5.0 + ph) * smoothstep(0.6, 1.0, sin(t * 0.35 + ph * 2.0));
-    p.y += abs(aMat.x) * flap * 0.35 * iShape.x * abs(p.x) / max(iShape.x, 1e-3);
+    float flap = sin(t * 5.0 + ph - abs(aMat.x) * 1.1) * smoothstep(0.6, 1.0, sin(t * 0.35 + ph * 2.0));
+    p.y += abs(aMat.x) * flap * 0.5 * abs(p.x);
     p = rotX(0.35) * p;   // bank (local z is along the wing after yaw below)
     n = rotX(0.35) * n;
   } else if (v < 2.5) {
@@ -537,6 +538,66 @@ void main() {
     yaw = -a * 1.3 + 1.57;
     float flap = sin(t * 17.0 + ph * 5.0) * 1.1;
     p = rotZ(-aMat.x * (0.3 + flap * 0.5)) * p;
+    p *= step(0.2, uDay);
+  } else if (v > 5.5 && v < 7.5) {
+    // Fish: a shoal wanders over the reef in long loops, each with its own place in it, a wave
+    // running down every body. They keep under the surface and leave when the tide does.
+    float sh = fract(iPos.x * 0.37 + iPos.z * 0.71) * 6.283, R = iShape.y;
+    float a = t * (v < 6.5 ? 0.13 : 0.2) + sh;
+    vec3 rnd = fract(sin(vec3(ph * 127.1, ph * 311.7, ph * 74.7) + iPos.xzx) * 43758.55);
+    float ra = rnd.x * 6.283, rr = sqrt(rnd.y) * (0.75 + 0.2 * sin(t * 0.4 + sh));
+    vec3 off = vec3(cos(ra) * rr * 1.25, 0.0, sin(ra) * rr * 0.8);
+    off += 0.05 * vec3(sin(t * 0.9 + ph * 9.0), 0.0, cos(t * 0.8 + ph * 4.0));
+    c += vec3(sin(a) * R, 0.0, sin(2.0 * a + 1.0) * R * 0.3) + off;
+    vec2 dir = vec2(cos(a), 2.0 * cos(2.0 * a + 1.0) * 0.3);
+    yaw = atan(dir.x, dir.y) + 0.12 * sin(t * 1.1 + ph * 6.0);
+    float room = uSeaLevel - iPos.y;
+    c.y = min(max(iPos.y + 0.14, uSeaLevel - 0.34 - rnd.z * 0.34), uSeaLevel - 0.33);
+    p.x += sin(position.z * 14.0 + t * 9.0 + ph * 5.0) * 0.016 * smoothstep(0.1, -0.15, position.z) * iShape.x;
+    p *= smoothstep(0.4, 0.52, room);
+  } else if (v > 7.5 && v < 9.5) {
+    // Turtle and ray: slow wide circles just under the surface, flippers and wings rowing.
+    float a = t * (v < 8.5 ? 0.075 : 0.11) + ph;
+    c += vec3(cos(a), 0.0, sin(a) * 0.45) * iShape.y;
+    yaw = atan(-sin(a), cos(a) * 0.45);
+    float w = abs(aMat.x);
+    if (v < 8.5) {
+      float row = sin(t * 1.5 + ph);
+      p = mix(p, rotZ(aMat.x * (0.02 + row * 0.42)) * p, step(0.01, w));
+      p.z += w * cos(t * 1.5 + ph) * 0.09 * iShape.x;
+    } else p.y += sin(t * 1.7 + ph - w * 1.4) * w * w * 0.3 * iShape.x;
+    c.y = max(iPos.y + 0.15, uSeaLevel - (v < 8.5 ? 0.36 : 0.46) + 0.12 * sin(t * 0.23 + ph));
+    p *= smoothstep(0.3, 0.5, uSeaLevel - iPos.y);
+  } else if (v > 9.5 && v < 10.5) {
+    // Dolphin: far out, every now and then a leap, nose up and over.
+    float cyc = fract(t / 17.0 + ph), k = cyc * 17.0 / 2.1 - 0.0;       // 0..1 through the leap
+    float x = clamp(k, 0.0, 1.0), run = (x - 0.5) * 5.2;
+    c += vec3(sin(yaw), 0.0, cos(yaw)) * run;
+    c.y = uSeaLevel - 1.1 + 2.9 * (1.0 - (2.0 * x - 1.0) * (2.0 * x - 1.0));
+    float pitch = (2.0 * x - 1.0) * 1.05;
+    p.y += sin(position.z * 1.8 + 1.4 - x * 4.0) * 0.07 * iShape.x;
+    p = rotX(pitch) * p; n = rotX(pitch) * n;
+    p *= step(0.0, k) * step(k, 1.0);
+  } else if (v > 10.5 && v < 11.5) {
+    // Wader: ankle deep in the shallows, walking up the beach with the tide; dips its bill.
+    float up = uSeaLevel - iPos.y;
+    c.y = uSeaLevel; c.z -= up * iShape.y;
+    c.y -= 0.13;
+    float dip = smoothstep(0.35, 0.75, sin(t * 0.31 + ph * 3.0)) * aMat.x;
+    if (aMat.x > 0.0) {
+      vec3 b = vec3(0.0, 0.92, 0.2) * iShape.x;
+      p = b + rotX(dip * 2.15 + 0.07 * sin(t * 0.9 + ph) * aMat.x) * (p - b);
+      p.z += dip * 0.12 * iShape.x;
+    }
+    yaw += sin(t * 0.13 + ph) * 0.5;
+  } else if (v > 11.5) {
+    // Parrot: quick wing beats, round the palms.
+    float sp = 0.24, a = t * sp + ph;
+    c += vec3(cos(a), 0.0, sin(a) * 0.6) * iShape.y + vec3(0.0, sin(t * 0.7 + ph) * 1.1, 0.0);
+    yaw = atan(-sin(a), cos(a) * 0.6);
+    float beat = sin(t * 13.0 + ph * 40.0 - abs(aMat.x) * 0.9) * 0.75 + 0.15;
+    p = mix(p, rotZ(aMat.x == 0.0 ? 0.0 : sign(aMat.x) * beat * (0.5 + 0.5 * abs(aMat.x))) * p, step(0.001, abs(aMat.x)));
+    p = rotZ(-0.3) * p; n = rotZ(-0.3) * n;
     p *= step(0.2, uDay);
   } else {
     // Firefly: drifts, blinks.
@@ -572,6 +633,7 @@ void main() {
   vec3 V = normalize(cameraPosition - vWorld);
   vec3 col = sceneryShade(vColor, N, V, vWorld, 1.0, 0.4);
   col += vColor * vGlow * 6.0;
+  if (vWorld.y < uSeaLevel) col = underWater(col, vColor, N, vWorld, V, causticCheap(vWorld.xz * 2.2, uTime * 1.1) * 0.8);
   gl_FragColor = vec4(applyFog(col, vWorld), 1.0);
   ${TONE}
 }

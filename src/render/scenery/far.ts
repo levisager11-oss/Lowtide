@@ -2,7 +2,7 @@
 // islet, and the volcano. Big soft shapes that read as painted scenery behind the beach.
 import * as THREE from "three";
 import { fbm2, hash2, noise2, rng } from "../../core/noise";
-import { C, Geo, M, mix, mul, SURF, tube, V3, vary, type RGB } from "./geo";
+import { C, Geo, M, mix, mul, smooth, SURF, tube, V3, vary, type RGB } from "./geo";
 import { clump, frond, petal } from "./foliage";
 import { PAINT } from "./wood";
 
@@ -31,12 +31,13 @@ export function headland(g: Geo, root: THREE.Vector2, tip: THREE.Vector2, width:
   for (let i = 0; i < pos.count; i++) {
     const u = pos.getX(i) + 0.5, v = pos.getY(i) * 2;
     const taper = 1 - Math.pow(u, 2.5) * 0.7;
-    const wv = width * (0.4 + 0.6 * taper) * (1 + (fbm2(u * 5, 1.3, 3, seed) - 0.5) * 0.5);
+    // bays and points, and gullies the rain has cut into the cliffs
+    const wv = width * (0.4 + 0.6 * taper) * (1 + (fbm2(u * 5, 1.3, 3, seed) - 0.5) * 0.7 - Math.abs(noise2(u * 34, v > 0 ? 3 : 9, seed) - 0.5) * 0.16);
     const across = Math.abs(v);
     // a plateau with rounded shoulders and steep cliffs to the sea
     const plateau = 1 - Math.pow(Math.min(1, across / 0.78), 5);
     const cliff = Math.min(1, Math.max(0, (1 - across) / 0.22));
-    const hills = 0.72 + 0.4 * fbm2(u * 6, v * 1.5 + 4, 3, seed + 3);
+    const hills = 0.35 + 1.15 * fbm2(u * 5, v * 1.3 + 4, 3, seed + 3) + 0.12 * Math.abs(noise2(u * 22, v * 5, seed + 8) - 0.5);
     let h = height * (0.3 + 0.7 * taper) * hills * (plateau * 0.85 + 0.15) * Math.pow(cliff, 0.5);
     if (u > 0.97) h *= Math.max(0, (1 - u) / 0.03);
     if (across > 0.985) h = -5;
@@ -47,15 +48,24 @@ export function headland(g: Geo, root: THREE.Vector2, tip: THREE.Vector2, width:
     if (plateau > 0.6 && h > height * 0.2 && hash2(Math.round(u * NU), Math.round(v * NV), seed) < 0.18) trees.push(V3(x, h, z));
   }
   geo.computeVertexNormals();
-  const nrm = geo.attributes.normal;
+  let up = 0;
+  for (let i = 0; i < pos.count; i++) up += geo.attributes.normal.getY(i);
+  if (up < 0) {      // laid the other way round: turn its faces up
+    const ix = geo.index!;
+    for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i); ix.setX(i, ix.getX(i + 1)); ix.setX(i + 1, a); }
+    geo.computeVertexNormals();
+  }
+  const nrm = geo.attributes.normal, palmy = p.treeKind === "palm";
   g.add(geo, {
     color: (_lp, wp, _n, i) => {
       const ny = nrm.getY(i);
-      const flat = THREE.MathUtils.smoothstep(ny, 0.55, 0.8);
+      // in the tropics the green hangs over the cliffs; it is mottled like a wood seen from far off
+      const leafy = noise2(wp.x * 0.045 + wp.y * 0.05, wp.z * 0.045, seed + 4);
+      const flat = palmy ? THREE.MathUtils.smoothstep(ny + (leafy - 0.5) * 0.7, 0.2, 0.5) : THREE.MathUtils.smoothstep(ny, 0.55, 0.8);
       const band = 0.5 + 0.5 * Math.sin(wp.y * 0.55 + noise2(wp.x * 0.02, wp.z * 0.02, seed) * 3);
       let c = mix(p.cliff, p.strata, band * 0.7);
       c = mix(c, lift(p.cliff, 0.15), THREE.MathUtils.smoothstep(hn[i], 0.5, 1) * 0.4);
-      const grass = mix(p.top, p.topLit, THREE.MathUtils.smoothstep(ny, 0.85, 1) * fbm2(wp.x * 0.03, wp.z * 0.03, 2, seed));
+      const grass = mul(mix(p.top, p.topLit, THREE.MathUtils.smoothstep(ny, 0.7, 1) * fbm2(wp.x * 0.03, wp.z * 0.03, 2, seed)), 0.72 + 0.5 * noise2(wp.x * 0.11, wp.z * 0.11, seed + 6));
       c = mix(c, grass, flat * THREE.MathUtils.smoothstep(hn[i], 0.08, 0.25));
       if (wp.y < 2.2) c = mix(p.base, c, Math.max(0, wp.y / 2.2));
       if (wp.y > -0.6 && wp.y < 0.7) c = mix(c, [0.95, 0.97, 1.0], 0.75);      // a ring of surf at the foot
@@ -133,31 +143,62 @@ export function thicket(g: Geo, spots: THREE.Vector3[], leaves: RGB[], flowers: 
   });
 }
 
-/** A sea stack: a tall eroded pillar with a green cap and pale bird streaks. */
-export function seaStack(g: Geo, x: number, z: number, h: number, r: number, seed: number, p: FarPaint): void {
-  const geo = new THREE.CylinderGeometry(r * 0.75, r, h + 4, 9, 8);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
-    const a = Math.atan2(pz, px);
-    const t = (py + (h + 4) / 2) / (h + 4);
-    const k = 1 + (noise2(a * 1.6, t * 3, seed) - 0.5) * 0.5 - Math.sin(t * 9 + seed) * 0.06;
-    const cap = t > 0.97 ? 0.75 : 1;
-    pos.setXYZ(i, px * k * cap, py + (t > 0.97 ? (noise2(a * 2, 9, seed) - 0.5) * r * 0.3 : 0), pz * k * cap);
+/**
+ * A pillar of rock in the sea: undercut where the waves gnaw at it, fluted and stained by the rain,
+ * overgrown on top. `fine` 0: a coarse one. Adds places for bushes and trees to `spots`.
+ */
+export function seaStack(g: Geo, x: number, z: number, h: number, r: number, seed: number, p: FarPaint, fine: 0 | 1 | 2, spots: THREE.Vector3[]): void {
+  const NA = [14, 26, 40][fine], NT = [9, 18, 28][fine], sea = -0.42, foot = -3;
+  const lean = (noise2(seed, 1, 3) - 0.5) * 0.3, slant = (noise2(seed, 8, 3) - 0.5) * 1.1, tw = noise2(seed, 2, 3) * 6.28, squash = 0.75 + 0.35 * noise2(seed, 5, 3);
+  const pos: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= NT; i++) {
+    const t = i / NT, y = foot + (h - foot) * (1 - Math.pow(1 - t, 1.25)), up = (y - sea) / (h - sea);
+    // the notch at the water line, a belly over it, shoulders rounding in to the top
+    const notch = 1 - 0.3 * Math.exp(-Math.pow((y - sea - h * 0.035) / (h * 0.055), 2));
+    const body = (1.02 - 0.24 * up + 0.07 * Math.sin(up * 5 + seed)) * notch * Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, (up - 0.7) / 0.3), 2.6)));
+    for (let j = 0; j <= NA; j++) {
+      const a = (j / NA) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      const flute = Math.abs(noise2(ca * 2.6 + 9, sa * 2.6 + up * 0.7, seed) - 0.5) * 2, big = noise2(ca * 1.1 + 4, sa * 1.1 + up * 1.5, seed + 3) - 0.5;
+      const ledge = Math.pow(Math.abs(Math.sin(up * 11 + big * 5 + seed)), 6);
+      const k = r * body * (1 + big * 0.95 + (flute - 0.3) * 0.26 - ledge * 0.09);
+      const top = (Math.max(0, up - 0.45) * ca * slant + (noise2(ca * 1.6, sa * 1.6, seed + 7) - 0.5) * Math.max(0, up - 0.6) * 1.8) * r * Math.min(1, body * 1.6);
+      pos.push(ca * k + lean * h * up * up, y + top, sa * k * squash);
+    }
   }
+  for (let i = 0; i < NT; i++) for (let j = 0; j < NA; j++) {
+    const a = i * (NA + 1) + j, b = a + NA + 1;
+    idx.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const palmy = p.treeKind === "palm";
   g.add(geo, {
-    m: M(x, (h + 4) / 2 - 4, z, 0, seed, 0), flat: true,
+    m: M(x, 0, z, 0, tw, 0), surf: [SURF.ROCK, 0, 0],
     color: (lp, wp, n) => {
-      const t = (lp.y + (h + 4) / 2) / (h + 4);
-      let c = mix(p.cliff, p.strata, 0.5 + 0.5 * Math.sin(wp.y * 1.3 + seed));
-      if (n.y > 0.5 && t > 0.9) c = mix(p.top, p.topLit, n.y);
-      if (wp.y < 1.2) c = mix(p.base, c, Math.max(0, wp.y / 1.2));
-      if (wp.y > -0.4 && wp.y < 0.35) c = mix(c, [0.95, 0.97, 1], 0.7);
-      if (hash2(Math.round(Math.atan2(lp.z, lp.x) * 3), 1, seed) > 0.75 && t > 0.6) c = mix(c, [0.95, 0.94, 0.9], 0.45);
+      const up = (lp.y - sea) / (h - sea), a = Math.atan2(lp.z, lp.x);
+      const band = 0.5 + 0.5 * Math.sin(lp.y * 1.1 + noise2(Math.cos(a) * 2, Math.sin(a) * 2, seed) * 5);
+      let c = mix(p.cliff, p.strata, band * 0.6);
+      const run = noise2(Math.cos(a) * 7 + 3, Math.sin(a) * 7 + lp.y * 0.05, seed + 1);   // stains running down
+      c = mix(c, mul(p.strata, 0.55), smooth(0.58, 0.8, run) * 0.6 * smooth(0.0, 0.4, up));
+      c = mix(c, lift(p.cliff, 0.35), smooth(0.4, 0.2, run) * 0.5);
+      const grow = noise2(Math.cos(a) * 3 + lp.y * 0.12, Math.sin(a) * 3 + lp.y * 0.2, seed + 2);
+      const green = Math.max(smooth(0.35, 0.7, n.y) * smooth(0.12, 0.3, up), palmy ? smooth(0.5, 0.75, grow * 0.6 + up * 0.5) * 0.9 : smooth(0.8, 0.95, up) * 0.7);
+      c = mix(c, mix(p.top, p.topLit, 0.2 + 0.6 * grow), green);
+      if (wp.y < sea + 1.4) c = mix(mul(p.base, 0.8), c, Math.max(0, (wp.y - sea) / 1.4));
+      if (wp.y < sea + 0.45) c = mix(c, [0.95, 0.97, 1], 0.8);      // surf at the foot
       return c;
     },
-    mat: [0, 0, 0, 1],
+    mat: (lp) => [0, 0, 0, Math.min(1, 0.45 + Math.max(0, lp.y - sea) / (h * 0.3))],
   });
+  // where something can hold on: the rim of the top, and a ledge here and there
+  const cy = Math.cos(tw), sy = Math.sin(tw);
+  for (let i = Math.floor(NT * 0.45); i <= NT; i++) for (let j = 0; j < NA; j++) {
+    const o = (i * (NA + 1) + j) * 3, nn = geo.attributes.normal;
+    if (nn.getY(i * (NA + 1) + j) < 0.42 || hash2(i * 31 + j, seed, 5) > (i > NT * 0.8 ? 0.2 : 0.35) * 30 / NA) continue;
+    spots.push(V3(x + pos[o] * cy + pos[o + 2] * sy, pos[o + 1] - r * 0.04, z - pos[o] * sy + pos[o + 2] * cy));
+  }
 }
 
 /** A lighthouse on a rocky base with a keeper's house. Returns the lamp position. */
