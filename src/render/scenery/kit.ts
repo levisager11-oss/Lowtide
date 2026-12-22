@@ -78,7 +78,7 @@ function kitPart(base: THREE.BufferGeometry, pos: number[], shape: number[], tin
   const n = pos.length / 4;
   const g = new THREE.InstancedBufferGeometry();
   g.index = base.index;
-  for (const k of ["position", "normal", "color", "aMat", "aVar"]) if (base.attributes[k]) g.setAttribute(k, base.attributes[k]);
+  for (const k of ["position", "normal", "color", "aMat", "aSurf", "aVar"]) if (base.attributes[k]) g.setAttribute(k, base.attributes[k]);
   g.setAttribute("iPos", new THREE.InstancedBufferAttribute(new Float32Array(pos), 4));
   g.setAttribute("iShape", new THREE.InstancedBufferAttribute(new Float32Array(shape), 4));
   g.setAttribute("iTint", new THREE.InstancedBufferAttribute(new Float32Array(tint), 3));

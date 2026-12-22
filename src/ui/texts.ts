@@ -161,7 +161,7 @@ const T: Record<string, [string, string]> = {
   "ui.gallery.by": ["by {name}", "von {name}"],
   "ui.gallery.remixed": ["remixed", "umgebaut"],
   "ui.gallery.visit": ["Visit {name} by {by}", "{name} von {by} besuchen"],
-  "ui.gallery.picks.by": ["the hut", "die Hütte"],
+  "ui.gallery.picks.by": ["the hut", "der Hütte"],
 
   // ---- Visit ----
   "ui.visit.by": ["by {name}", "von {name}"],

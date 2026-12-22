@@ -35,7 +35,15 @@ interface Live {
   /** For buried treasures: when the next faint glint shows. */
   nextGlint: number;
   seen: boolean;
+  /** Seconds since a player put it there (it drops in and settles with a little bounce); done: -1. */
+  pop: number;
+  /** The lean as shown: it follows the thing's own on a spring, so what topples lands and rocks. */
+  lean: number;
+  leanV: number;
 }
+
+/** How long a placed thing takes to drop in and settle (s), and when it touches the sand. */
+const POP = 0.6, LAND = 0.1;
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -71,6 +79,11 @@ export function createProps(ctx: RenderCtx): PropSystem {
     buriedGlints.push({ s, t: 0, on: false });
   }
 
+  /** Things a player has just put down: they drop in (see POP). */
+  const fresh = new Set<number>();
+  const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const offPlace = ctx.bus.on("game:place", (e) => { if (calm) return; const L = live.get(e.id); if (L) L.pop = 0; else fresh.add(e.id); });
+
   function make(t: Thing): Live {
     const obj = instance(t.kind, t.variant);
     const holder = new THREE.Group();
@@ -87,7 +100,7 @@ export function createProps(ctx: RenderCtx): PropSystem {
       lantern: !!obj.userData.lantern, torch: !!obj.userData.torch, sway: !!obj.userData.sway,
       seed: (t.id * 0.6180339) % 1,
       nextGlint: time + 1 + Math.random() * 5,
-      seen: true,
+      seen: true, pop: fresh.delete(t.id) ? 0 : -1, lean: -1, leanV: 0,
     };
     group.add(holder);
     return L;
@@ -106,7 +119,7 @@ export function createProps(ctx: RenderCtx): PropSystem {
 
   const qYaw = new THREE.Quaternion(), qTilt = new THREE.Quaternion(), axis = new THREE.Vector3();
 
-  function place(L: Live) {
+  function place(L: Live, dt: number) {
     const t = L.thing;
     const def = thingDef(t.kind);
     const h = L.holder;
@@ -124,6 +137,12 @@ export function createProps(ctx: RenderCtx): PropSystem {
       yaw += Math.sin(time * 0.21 + L.seed * 9) * 0.6;
     }
     if (t.state === "fallen" && def.cls === "piece") y -= 0.03 * TOY * (1 - t.integrity);
+    if (t.state === "floating" || L.lean < 0) { L.lean = tilt; L.leanV = 0; }
+    else if (Math.abs(tilt - L.lean) > 1e-3 || Math.abs(L.leanV) > 1e-3) {
+      for (let left = Math.min(dt, 0.1); left > 0; left -= 0.01) { const s = Math.min(left, 0.01); L.leanV += ((tilt - L.lean) * 190 - L.leanV * 15) * s; L.lean += L.leanV * s; }
+      if (L.lean < 0) { L.lean = 0; L.leanV = 0; }
+      tilt = L.lean;
+    }
     // Lying down: lift it so it rests on its side, not half in the sand.
     if (tilt > 0.6 && def.cls === "stake") y += 0.012 * TOY * t.scale;
     h.position.set(t.x, y, t.z);
@@ -137,6 +156,16 @@ export function createProps(ctx: RenderCtx): PropSystem {
       h.quaternion.copy(qYaw);
     }
     h.scale.setScalar(t.scale);
+    if (L.pop >= 0) {
+      // Drops from a hand's height, lands, squashes a little and stands up again.
+      L.pop += dt;
+      if (L.pop >= POP) L.pop = -1;
+      else if (L.pop < LAND) { const u = 1 - L.pop / LAND; h.position.y += u * u * 0.16 * TOY; h.scale.multiplyScalar(1 - 0.3 * u); }
+      else {
+        const u = (L.pop - LAND) / (POP - LAND), sq = Math.sin(u * Math.PI * 3.2) * Math.exp(-u * 4.2) * 0.26;
+        h.scale.set(t.scale * (1 + sq * 0.6), t.scale * (1 - sq), t.scale * (1 + sq * 0.6));
+      }
+    }
   }
 
   function animate(L: Live, dt: number) {
@@ -266,7 +295,7 @@ export function createProps(ctx: RenderCtx): PropSystem {
       const vis = t.state !== "buried";
       L.holder.visible = vis;
       if (vis) {
-        place(L);
+        place(L, dt);
         animate(L, dt);
       } else if (thingDef(t.kind).treasure || t.kind === "bottle") {
         buried(L);
@@ -366,6 +395,7 @@ export function createProps(ctx: RenderCtx): PropSystem {
       live.clear();
       for (const l of lights) { ctx.scene.remove(l); l.dispose(); }
       lights.length = 0;
+      offPlace();
       crab.dispose();
       envMapper.dispose();
       for (const g of ghostMats.values()) g.dispose();

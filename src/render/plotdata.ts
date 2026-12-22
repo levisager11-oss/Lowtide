@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { CELL, CELLS, N, NZ } from "../core/constants";
 import type { Sim } from "../core/contracts";
 import type { Shared } from "./uniforms";
-import { shadeFragment, shadeVertex, smoothFragment } from "./shaders/shade";
+import { faceFragment, shadeFragment, shadeVertex, smoothFragment } from "./shaders/shade";
 import { TILE_CELLS } from "./shaders/common";
 import { DRAWN_REACH, drawnHeights } from "./display";
 
@@ -285,6 +285,12 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
     vertexShader: shadeVertex, fragmentShader: smoothFragment, uniforms: u, depthTest: false, depthWrite: false,
   });
   u.uSmooth.value = smoothRT.texture;
+  // Which way built faces look: the same pass at one texel per cell, baked just before.
+  const faceRT = mkSmoothRT(N);
+  const faceMat = new THREE.ShaderMaterial({
+    vertexShader: shadeVertex, fragmentShader: faceFragment, uniforms: u, depthTest: false, depthWrite: false,
+  });
+  u.uFace.value = faceRT.texture;
 
   // ---- The shade bake: a full-screen pass into a small texture.
   let shadeRes = N;
@@ -348,18 +354,24 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
     },
     bakeShade(gl, sunMoved) {
       if (smoothDirty) {
-        // Texels of the smoothed ground the changed cells reach (the bicubic looks 2 cells out).
-        const k = smoothRes / N, m = 3, resZ = (smoothRes * NZ) / N;
-        const x0 = Math.max(0, Math.floor((smoothDirty.i0 - m) * k)), x1 = Math.min(smoothRes, Math.ceil((smoothDirty.i1 + 1 + m) * k));
-        const y0 = Math.max(0, Math.floor((smoothDirty.j0 - m) * k)), y1 = Math.min(resZ, Math.ceil((smoothDirty.j1 + 1 + m) * k));
+        const d = smoothDirty;
         smoothDirty = null;
         const prev = gl.getRenderTarget();
-        quad.material = smoothMat;
-        smoothRT.scissor.set(x0, y0, x1 - x0, y1 - y0);
-        smoothRT.scissorTest = true;
-        gl.setRenderTarget(smoothRT);
-        gl.render(qScene, qCam);
-        smoothRT.scissorTest = false;
+        // Texels the changed cells reach: the wide slope looks 3 cells out, the smoothed ground two
+        // and, along a wall, two more.
+        const bake = (mat: THREE.ShaderMaterial, rt: THREE.WebGLRenderTarget, m: number) => {
+          const k = rt.width / N;
+          const x0 = Math.max(0, Math.floor((d.i0 - m) * k)), x1 = Math.min(rt.width, Math.ceil((d.i1 + 1 + m) * k));
+          const y0 = Math.max(0, Math.floor((d.j0 - m) * k)), y1 = Math.min(rt.height, Math.ceil((d.j1 + 1 + m) * k));
+          quad.material = mat;
+          rt.scissor.set(x0, y0, x1 - x0, y1 - y0);
+          rt.scissorTest = true;
+          gl.setRenderTarget(rt);
+          gl.render(qScene, qCam);
+          rt.scissorTest = false;
+        };
+        bake(faceMat, faceRT, 4);
+        bake(smoothMat, smoothRT, 5);
         gl.setRenderTarget(prev);
         quad.material = shadeMat;
       }
@@ -372,7 +384,7 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
       gl.setRenderTarget(prev);
     },
     warmUp(compile) {
-      return Promise.all([compile(new THREE.Mesh(quad.geometry, smoothMat), qCam, smoothRT), compile(new THREE.Mesh(quad.geometry, shadeMat), qCam, shadeRT)]);
+      return Promise.all([compile(new THREE.Mesh(quad.geometry, faceMat), qCam, faceRT), compile(new THREE.Mesh(quad.geometry, smoothMat), qCam, smoothRT), compile(new THREE.Mesh(quad.geometry, shadeMat), qCam, shadeRT)]);
     },
     setShadeQuality(q) {
       if (q !== tileQ) { tileQ = q; updateTiles(0, 0, N - 1, NZ - 1); }
@@ -399,7 +411,7 @@ export function createPlotData(sim: Sim, u: Shared): PlotData {
     dispose() {
       heightTex.dispose(); surfaceTex.dispose(); waterTex.dispose(); siltTex.dispose(); waterStage.dispose(); siltStage.dispose();
       shadeRT.dispose(); shadeMat.dispose(); quad.geometry.dispose();
-      smoothRT.dispose(); smoothMat.dispose(); tilesTex.dispose();
+      smoothRT.dispose(); smoothMat.dispose(); faceRT.dispose(); faceMat.dispose(); tilesTex.dispose();
     },
   };
 }

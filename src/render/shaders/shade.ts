@@ -49,6 +49,30 @@ void main() {
 }
 `;
 
+// Which way the ground falls, seen with a soft wide eye: the slope (rg) of the heights blurred by a
+// bell about three cells wide, and those blurred heights (b). A round tower pressed into 4 cm cells
+// has a stair of flats for an edge; here it is round, so its face is lit as one. Baked before the
+// smoothed ground, which also runs along these directions to straighten rims.
+export const faceFragment = /* glsl */ `
+${GLOBALS}
+${PLOT}
+varying vec2 vUv;
+void main() {
+  ivec2 b = ivec2(vUv * PLOT_DIM);
+  const float S2 = 2.2;   // the bell's variance (cells^2)
+  float sw = 0.0, sh = 0.0; vec2 m = vec2(0.0);
+  for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) {
+    vec2 o = vec2(float(x), float(y));
+    float r2 = dot(o, o);
+    if (r2 > 12.5) continue;
+    float w = exp(-r2 / (2.0 * S2));
+    float h = texelFetch(uHeight, clamp(b + ivec2(x, y), ivec2(0), PLOT_LAST), 0).r;
+    sw += w; sh += w * h; m += w * h * o;
+  }
+  gl_FragColor = vec4(m / (sw * S2 * PLOT_CELL), sh / sw, 1.0);
+}
+`;
+
 // The smoothed ground: a bicubic (Catmull-Rom) reconstruction of the 4 cm height grid at twice its
 // resolution, with its exact slope. Clamped to the four nearest cells so walls never overshoot
 // into lips and moats never get false trenches: shapes are rounded between the cells and stay
@@ -100,13 +124,40 @@ void main() {
     }
   }
   g /= PLOT_CELL;
+  float pack = texture(uSurface, vUv).a;
+  // Built faces: the cells along a rim hold a little more or less sand each, which would draw it as
+  // a row of teeth. Take the step (its foot, its top and where between them this point is) as the
+  // mean along the wall, only of places that look alike, so merlons and corners stay.
+  float faceK = smoothstep(0.03, 0.08, hi - lo) * smoothstep(0.3, 0.7, pack);
+  if (faceK > 0.0) {
+    vec2 fd = texture(uFace, vUv).rg;
+    float fl = length(fd);
+    if (fl > 0.25) {
+      vec2 tn = vec2(-fd.y, fd.x) / fl;
+      float r0 = hi - lo, sL = lo, sH = hi, sT = h, sW = 1.0;
+      for (int k = -3; k <= 3; k++) {
+        if (k == 0) continue;
+        vec2 q = clamp(c + tn * float(k) * 0.62, vec2(0.0), PLOT_DIM - 1.0);
+        vec2 qi = floor(q), qf = q - qi; ivec2 a = ivec2(qi);
+        float v00 = hAt(a), v10 = hAt(a + ivec2(1, 0)), v01 = hAt(a + ivec2(0, 1)), v11 = hAt(a + ivec2(1, 1));
+        float l = min(min(v00, v10), min(v01, v11)), u = max(max(v00, v10), max(v01, v11));
+        vec2 dv = vec2(l - lo, u - hi) / (0.05 + 0.22 * r0);
+        float w = exp(-float(k * k) / 5.0 - dot(dv, dv));
+        sW += w; sL += w * l; sH += w * u;
+        sT += w * mix(mix(v00, v10, qf.x), mix(v01, v11, qf.x), qf.y);
+      }
+      lo = mix(lo, sL / sW, faceK); hi = mix(hi, sH / sW, faceK); h = mix(h, sT / sW, faceK);
+      lo4 = min(lo4, lo); hi4 = max(hi4, hi);
+      // Its slope runs straight down the face.
+      g = mix(g, fd / fl * length(g), faceK * smoothstep(0.25, 0.6, fl));
+    }
+  }
   float hc = clamp(h, lo, hi);
   if (hc != h) {
     // Where the curve would overshoot, flatten it out.
     h = hc;
   }
   // Packed sand: a touch steeper slopes (crisper molds); loose sand stays soft.
-  float pack = texture(uSurface, vUv).a;
   float gl = length(g);
   g *= 1.0 + pack * 0.35 * smoothstep(0.4, 2.0, gl);
   // Cut sand (molded, patted, wall-brushed): keep the plateaus flat and put the whole change between

@@ -1,171 +1,174 @@
-// Trees and big plants for silhouette and depth, merged into the beach's static scenery:
-// wind-shaped pines, coconut palms, birches and rowans, big round bushes.
+// Trees and big plants for silhouette and depth, merged into the beach's static scenery: coconut
+// palms, bananas, great flowering bushes, wind-shaped pines, birches and rowans. `q` is the
+// picture level (0, 1, 2); `far` trees standing well behind the beach are drawn more simply.
 import * as THREE from "three";
-import { C, curve, Geo, M, mix, mul, ribbon, tube, V3, vary, type RGB } from "./geo";
+import { C, curve, Geo, M, mix, mul, SURF, tube, V3, vary, type RGB } from "./geo";
+import { bract, clump, flower, frangipani, frond, hibiscus, leaf, SHAPES, type R } from "./foliage";
 
-type R = () => number;
-
-function trunk(g: Geo, pts: THREE.Vector3[], r0: number, r1: number, sides: number, paint: (t: number, lp: THREE.Vector3, n: THREE.Vector3) => RGB, sway: (t: number) => number): void {
-  const radii = pts.map((_p, i) => r0 + (r1 - r0) * (i / (pts.length - 1)));
+function trunk(g: Geo, pts: THREE.Vector3[], radii: number[], sides: number, paint: (t: number, lp: THREE.Vector3, n: THREE.Vector3) => RGB, sway: (t: number) => number, wood: [number, number] = [1, 1]): void {
   const h0 = pts[0].y, h1 = pts[pts.length - 1].y;
   g.add(tube(pts, radii, sides, true), {
     color: (lp, _wp, n) => paint((lp.y - h0) / Math.max(1e-3, h1 - h0), lp, n),
-    mat: (lp) => { const t = (lp.y - h0) / Math.max(1e-3, h1 - h0); return [sway(t), 0, 0, 0.45 + 0.55 * Math.min(1, t * 3)]; },
+    mat: (lp) => { const t = (lp.y - h0) / Math.max(1e-3, h1 - h0); return [sway(t), 0, 0, 0.4 + 0.6 * Math.min(1, t * 3)]; },
+    surf: [SURF.WOOD, wood[0], wood[1]],
   });
 }
-
-/** A clump of foliage: a flat-shaded lumpy ball, darker beneath, sunlit on top. */
-function foliage(g: Geo, c: THREE.Vector3, rx: number, ry: number, leaf: RGB, sway: number, r: R, detail = 1): void {
-  const b = new THREE.IcosahedronGeometry(1, detail);
-  const p = b.attributes.position;
-  const ph = r() * 20;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const k = 1 + Math.sin(x * 5.1 + ph) * Math.sin(z * 4.7 + y * 3.3 + ph) * 0.16;
-    p.setXYZ(i, x * rx * k, y * ry * k, z * rx * k);
-  }
-  const dark = mul(leaf, 0.42), lite = mix(leaf, [1, 0.97, 0.7], 0.22);
-  g.add(b, {
-    m: M(c.x, c.y, c.z, 0, r() * 6, 0), flat: true,
-    color: (lp, _wp, n) => { const up = lp.y / ry * 0.5 + 0.5; return mix(dark, n.y > 0.45 ? lite : leaf, Math.min(1, up * 0.9 + Math.max(0, n.y) * 0.4)); },
-    mat: (lp) => [sway * (0.7 + 0.3 * (lp.y / ry)), 0.3, 0, 0.35 + 0.65 * (lp.y / ry * 0.5 + 0.5)],
-  });
-}
+const taper = (n: number, r0: number, r1: number) => Array.from({ length: n }, (_v, i) => r0 + (r1 - r0) * (i / (n - 1)));
 
 /** A wind-shaped pine: a leaning trunk and flat cloud-like layers of needles. */
-export function pine(g: Geo, at: THREE.Vector3, h: number, lean: THREE.Vector2, r: R, leaf: RGB = C(0x3f6e3a)): void {
+export function pine(g: Geo, at: THREE.Vector3, h: number, lean: THREE.Vector2, r: R, leafC: RGB = C(0x3f6e3a), q = 1): void {
   const top = V3(at.x + lean.x * h * 0.45, at.y + h * 0.82, at.z + lean.y * h * 0.45);
   const mid = V3(at.x + lean.x * h * 0.05, at.y + h * 0.45, at.z + lean.y * h * 0.05);
-  const pts = curve(V3(at.x, at.y - 0.3, at.z), mid, top, 6);
-  const bark = C(0x7a5038), barkL = C(0xa8704a);
-  trunk(g, pts, h * 0.045, h * 0.018, 7, (t, _lp, n) => mix(mul(bark, 0.8), barkL, Math.max(0, n.x * 0.5 + 0.5) * 0.6 + t * 0.2), (t) => t * t * 1.2);
-  // a couple of branches out to the side clouds
-  const clouds: [THREE.Vector3, number][] = [];
-  clouds.push([top.clone().add(V3(0, h * 0.05, 0)), h * 0.32]);
-  for (let i = 0; i < 3; i++) {
-    const t = 0.55 + i * 0.12;
-    const p = pts[Math.round(t * (pts.length - 1))];
-    const a = r() * Math.PI * 2;
-    const len = h * (0.22 + r() * 0.12);
+  const pts = curve(V3(at.x, at.y - 0.3, at.z), mid, top, 7);
+  const bark = C(0x7a4e36), barkL = C(0xb8764a);
+  trunk(g, pts, taper(8, h * 0.045, h * 0.016), 8, (t) => mix(mul(bark, 0.8), barkL, t * 0.8), (t) => t * t * 1.2);
+  const clouds: [THREE.Vector3, number][] = [[top.clone().add(V3(0, h * 0.05, 0)), h * 0.3]];
+  for (let i = 0; i < 4; i++) {
+    const t = 0.5 + i * 0.12, p = pts[Math.round(t * (pts.length - 1))];
+    const a = i * 2.4 + r(), len = h * (0.22 + r() * 0.12);
     const e = V3(p.x + Math.cos(a) * len + lean.x * len * 0.6, p.y + len * 0.35, p.z + Math.sin(a) * len + lean.y * len * 0.6);
-    g.add(tube([p, p.clone().lerp(e, 0.5).add(V3(0, len * 0.12, 0)), e], [h * 0.016, h * 0.012, h * 0.008], 5, false), { color: bark, mat: [t * t, 0, 0, 0.6] });
-    clouds.push([e, h * (0.17 + r() * 0.08)]);
+    g.add(tube([p, p.clone().lerp(e, 0.5).add(V3(0, len * 0.12, 0)), e], [h * 0.016, h * 0.012, h * 0.008], 5, false), { color: bark, mat: [t * t, 0, 0, 0.6], surf: [SURF.WOOD, 1, 1] });
+    clouds.push([e, h * (0.17 + r() * 0.07)]);
   }
-  for (const [c, rad] of clouds) {
-    foliage(g, c, rad, rad * 0.42, vary(leaf, r(), 0.1), 1.2, r);
-    foliage(g, c.clone().add(V3((r() - 0.5) * rad, rad * 0.25, (r() - 0.5) * rad)), rad * 0.65, rad * 0.32, vary(mix(leaf, [0.6, 0.75, 0.3], 0.15), r(), 0.1), 1.3, r, 0);
-  }
+  clouds.forEach(([c, rad], i) => {
+    clump(g, c, rad, rad * 0.42, r, { n: Math.round([26, 60, 100][q] * (i ? 0.7 : 1)), leaf: vary(leafC, r(), 0.1), len: rad * 0.42, width: rad * [0.09, 0.06, 0.045][q], shape: SHAPES.lance, veins: 0, sway: 1.2, low: -0.35, droop: -0.1, trans: 0.25 });
+  });
 }
 
-/** A coconut palm: a ringed, curving trunk; drooping feathery fronds; coconuts. */
-export function palm(g: Geo, at: THREE.Vector3, h: number, lean: THREE.Vector2, r: R, leaf: RGB = C(0x4f9a38)): void {
-  const segs = 10;
-  const pt = (t: number) => V3(at.x + lean.x * h * t * t, at.y - 0.2 + h * t, at.z + lean.y * h * t * t);
-  const pts: THREE.Vector3[] = [];
-  for (let i = 0; i <= segs; i++) pts.push(pt(i / segs));
-  const bark = C(0xb08a62), ring = C(0x7a5c40);
-  trunk(g, pts, h * 0.026, h * 0.017, 8, (t) => {
-    const band = Math.abs(Math.sin(t * h * 9.5));
-    return mix(ring, mix(bark, C(0xd2b08a), t * 0.4), Math.min(1, band * 1.6));
-  }, (t) => t * t * 1.6);
-  const top = pt(1);
-  const nf = 11;
-  const leafD = mul(leaf, 0.55), leafL = mix(leaf, [0.95, 1, 0.5], 0.25);
-  for (let f = 0; f < nf; f++) {
-    const ang = (f / nf) * Math.PI * 2 + r() * 0.35;
-    const L = h * (0.38 + r() * 0.14);
-    const up = f % 3 === 0 ? 0.55 : 0.25;
-    const droop = 0.8 + r() * 0.5;
-    const dx = Math.cos(ang), dz = Math.sin(ang);
-    const rach = (t: number) => V3(top.x + dx * L * t, top.y + up * L * t - droop * L * t * t * 0.85, top.z + dz * L * t);
-    const NS = 9;
-    const tri: number[] = [], cols: RGB[] = [], mats: [number, number, number, number][] = [];
-    for (let s = 0; s < NS; s++) {
-      const t0 = s / NS, t1 = (s + 1) / NS;
-      const a = rach(t0), b = rach(t1);
-      const wl = L * 0.28 * Math.sin(Math.PI * Math.min(1, t0 * 1.05 + 0.1));
-      for (const side of [-1, 1]) {
-        const sx = -dz * side, sz = dx * side;
-        const tip = V3(a.x + sx * wl + dx * wl * 0.45, a.y - wl * 0.5, a.z + sz * wl + dz * wl * 0.45);
-        tri.push(a.x, a.y, a.z, b.x, b.y, b.z, tip.x, tip.y, tip.z);
-        const c0 = mix(leafD, leaf, 0.3 + t0 * 0.5), c1 = mix(leaf, leafL, t0);
-        cols.push(c0, c0, c1);
-        const sw0 = 1.6 + t0 * 2.2, sw1 = 1.6 + t1 * 2.2;
-        mats.push([sw0, 0.6, 0, 0.6 + 0.4 * t0], [sw1, 0.6, 0, 0.6 + 0.4 * t1], [sw0 + 0.4, 0.7, 0, 0.9]);
-      }
-    }
-    g.tris(tri, cols, mats);
+/** A coconut palm: a ringed trunk swinging up to a crown of feathery fronds, dead ones hanging under
+ *  it, coconuts between. */
+export function palm(g: Geo, at: THREE.Vector3, h: number, lean: THREE.Vector2, r: R, leafC: RGB = C(0x4f9a38), q = 1, far = false): void {
+  const lod = far ? Math.max(0, q - 1) : q;
+  // The trunk swings out low down and rights itself towards the crown.
+  const pt = (t: number) => V3(at.x + lean.x * h * (1 - Math.pow(1 - t, 1.9)) * 0.95, at.y - 0.25 + (h + 0.25) * t, at.z + lean.y * h * (1 - Math.pow(1 - t, 1.9)) * 0.95);
+  const segs = [9, 26, 40][lod];
+  const pts: THREE.Vector3[] = [], rad: number[] = [];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    pts.push(pt(t));
+    const foot = Math.pow(Math.max(0, 1 - t * 9), 2) * 0.55;
+    // Every other ring stands out a little: the scars of fallen fronds.
+    rad.push(h * (0.0225 - 0.007 * t) * (1 + foot) * (lod === 0 ? 1 : i % 2 ? 1.07 : 0.94));
   }
-  for (let k = 0; k < 4; k++) {
-    const a = (k / 4) * Math.PI * 2 + r();
-    g.add(new THREE.IcosahedronGeometry(h * 0.022, 0), { m: M(top.x + Math.cos(a) * h * 0.025, top.y - h * 0.03, top.z + Math.sin(a) * h * 0.025), color: C(0x6a4a26), mat: [1.6, 0, 0, 0.6], flat: true });
+  const bark = C(0xb59a7c), scar = C(0x7c654f);
+  trunk(g, pts, rad, [6, 8, 10][lod], (t, lp) => {
+    const i = Math.round(t * segs);
+    const c = mix(mix(C(0x8a7058), bark, Math.min(1, t * 5)), C(0xcdb698), t * 0.35);
+    return lod === 0 || i % 2 ? c : mix(c, scar, 0.5 + 0.2 * Math.sin(lp.x * 31 + lp.z * 27));
+  }, (t) => t * t * 1.6, [1, 0.6]);
+  const top = pt(1).add(V3(0, -h * 0.004, 0));
+  // Fibre and old leaf bases round the crown's foot.
+  g.add(new THREE.CylinderGeometry(h * 0.026, h * 0.017, h * 0.05, 8, 1, true), { m: M(top.x, top.y - h * 0.012, top.z), color: (lp) => (lp.y > 0 ? mix(leafC, C(0x9a7a4a), 0.55) : C(0x7a5a3a)), mat: [1.6, 0, 0, 0.55], surf: [SURF.FUR, 0.6, 0.4] });
+  const strip = q === 0 || far, nf = [11, 15, 20][lod], pairs = strip ? [4, 5, 6][lod] : [11, 19, 27][lod];
+  const tip = mix(leafC, [0.75, 0.85, 0.15], 0.16), rib = mix(leafC, [0.8, 0.75, 0.3], 0.55);
+  for (let f = 0; f < nf; f++) {
+    const k = f / nf;                       // 0 the lowest, oldest fronds .. 1 the spear in the middle
+    const L = h * (0.44 + r() * 0.08) * (1 - 0.32 * k * k);
+    frond(g, top, f * 2.39996 + r() * 0.3, r, {
+      len: L, rise: 0.08 + 1.05 * Math.pow(k, 1.2) + r() * 0.1, droop: 0.78 - 0.25 * k + r() * 0.16, pairs, rows: strip ? -1 : lod === 2 ? 1 : 0,
+      leaflet: 0.3, width: [0.0175, 0.0115, 0.0085][lod], leaf: vary(mix(mix(leafC, C(0xa09030), 0.16 * (1 - k)), leafC, k), r(), 0.1), tip, rib,
+      sway: [1.6, 3.8], thick: 0.0085, bare: 0.1, occ: 0.42 + 0.3 * k,
+    });
+  }
+  // Two or three dead ones hang down against the trunk.
+  for (let f = 0; f < (lod === 0 ? 1 : 3); f++) {
+    frond(g, top.clone().add(V3(0, -h * 0.012, 0)), f * 2.3 + r() * 2, r, { len: h * 0.27, rise: -0.55, droop: 1.35, pairs: strip ? 4 : Math.round(pairs * 0.6), rows: strip ? -1 : 0, leaflet: 0.2, width: 0.012, leaf: C(0xa8824c), tip: C(0xcaa870), rib: C(0x8a6a40), sway: [1.6, 2.6], occ: 0.5 });
+  }
+  const nuts = lod === 0 ? 4 : 8;
+  for (let k = 0; k < nuts; k++) {
+    const a = k * 2.4 + r() * 0.5, d = h * (0.022 + r() * 0.012), s = h * (0.0165 + r() * 0.004);
+    const c = r() < 0.6 ? C(0x7aa03a) : r() < 0.6 ? C(0xd89a3a) : C(0x7a4e2a);
+    g.add(new THREE.IcosahedronGeometry(1, lod === 0 ? 0 : 1).scale(s, s * 1.2, s), { m: M(top.x + Math.cos(a) * d, top.y - h * (0.018 + r() * 0.02), top.z + Math.sin(a) * d), color: (lp) => mul(c, 0.75 + 0.35 * (lp.y / s)), mat: [1.6, 0, 0, 0.6], surf: [SURF.GLOSS, 1, 1] });
   }
 }
 
 /** A birch (white trunk with dark marks) or a rowan (red berries). */
-export function birch(g: Geo, at: THREE.Vector3, h: number, r: R, leaf: RGB, berries?: RGB): void {
+export function birch(g: Geo, at: THREE.Vector3, h: number, r: R, leafC: RGB, berries?: RGB, q = 1): void {
   const lean = V3((r() - 0.5) * 0.25, 1, (r() - 0.5) * 0.25);
   const top = at.clone().addScaledVector(lean, h * 0.75);
-  const pts = curve(V3(at.x, at.y - 0.2, at.z), at.clone().addScaledVector(lean, h * 0.4).add(V3((r() - 0.5) * 0.3, 0, (r() - 0.5) * 0.3)), top, 6);
+  const pts = curve(V3(at.x, at.y - 0.2, at.z), at.clone().addScaledVector(lean, h * 0.4).add(V3((r() - 0.5) * 0.3, 0, (r() - 0.5) * 0.3)), top, 14);
   const white = berries ? C(0x8a7a6a) : C(0xf0ece2), mark = C(0x3a3430);
-  trunk(g, pts, h * 0.03, h * 0.014, 7, (t, lp) => {
+  trunk(g, pts, taper(15, h * 0.028, h * 0.012), 8, (t, lp) => {
     if (berries) return mix(mul(white, 0.8), white, t);
-    const m = Math.sin(lp.y * 17 + Math.sin(lp.x * 40) * 2) > 0.82 ? 1 : 0;
-    return mix(mix(mul(white, 0.8), white, Math.min(1, t * 2)), mark, m * 0.85 + (t < 0.08 ? 0.5 : 0));
-  }, (t) => t * t * 0.8);
-  const n = 6;
+    const m = Math.sin(lp.y * 17 + Math.sin(lp.x * 40) * 2) > 0.7 ? 1 : 0;
+    return mix(mix(mul(white, 0.85), white, Math.min(1, t * 2)), mark, m * 0.8 + (t < 0.08 ? 0.5 : 0));
+  }, (t) => t * t * 0.8, [1, 0.3]);
+  const n = 7;
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + r();
-    const y = h * (0.5 + r() * 0.4);
-    const d = h * (0.1 + r() * 0.1) * (1 - (y / h - 0.5));
+    const a = i * 2.4 + r(), y = h * (0.45 + (i / n) * 0.45), d = h * (0.13 + r() * 0.08) * (1.25 - y / h);
+    const foot = at.clone().addScaledVector(lean, y - h * 0.08);
     const c = V3(at.x + lean.x * y + Math.cos(a) * d, at.y + y, at.z + lean.z * y + Math.sin(a) * d);
-    const rad = h * (0.13 + r() * 0.06);
-    foliage(g, c, rad, rad * 0.8, vary(leaf, r(), 0.12), 0.9, r);
-    if (berries) {
-      for (let k = 0; k < 4; k++) {
-        const bb = c.clone().add(V3((r() - 0.5) * rad * 1.4, -rad * 0.5 + r() * rad * 0.4, (r() - 0.5) * rad * 1.4));
-        g.add(new THREE.IcosahedronGeometry(h * 0.02, 0), { m: M(bb.x, bb.y, bb.z), color: berries, mat: [0.9, 0.3, 0, 1], flat: true });
-      }
-    }
+    g.add(tube([foot, c], [h * 0.009, h * 0.005], 4, false), { color: berries ? mul(white, 0.8) : mix(white, mark, 0.3), mat: [0.5, 0, 0, 0.5], surf: [SURF.WOOD, 1, 1] });
+    const rad = h * (0.125 + r() * 0.05);
+    const on = clump(g, c, rad, rad * 0.85, r, { n: [22, 44, 80][q], leaf: vary(leafC, r(), 0.12), len: rad * 0.42, width: rad * [0.2, 0.15, 0.12][q], sway: 0.9, low: -0.8, trans: 0.6 });
+    if (berries) for (let k = 0; k < 4; k++) { const [p] = on(k * 3 + 6); for (let j = 0; j < 3; j++) g.add(new THREE.IcosahedronGeometry(h * 0.012, 0), { m: M(p.x + (r() - 0.5) * h * 0.03, p.y + (r() - 0.5) * h * 0.02, p.z + (r() - 0.5) * h * 0.03), color: berries, mat: [0.9, 0.3, 0, 1], surf: [SURF.GLOSS, 1, 1] }); }
   }
 }
 
-/** A big round bush (silver-leaved, red-leaved, gorse with yellow flowers...). */
-export function bush(g: Geo, at: THREE.Vector3, size: number, r: R, leaf: RGB, flowers?: RGB, nFlowers = 0): void {
-  const n = 4 + Math.floor(r() * 3);
-  const centres: [THREE.Vector3, number][] = [];
+export type BushFlower = "hibiscus" | "bougain" | "frangipani" | "plain";
+
+/** A great round bush, in flower: heaps of leaves with blossoms (or, for bougainvillea, whole
+ *  cascades of coloured bracts) on them. */
+export function bush(g: Geo, at: THREE.Vector3, size: number, r: R, leafC: RGB, flowers: RGB | undefined, nFlowers: number, q: number, kind: BushFlower = "plain"): void {
+  const n = 5, spin = r() * 6.28;
+  const spots: ((k: number) => [THREE.Vector3, THREE.Vector3])[] = [];
   for (let i = 0; i < n; i++) {
-    const a = r() * Math.PI * 2, d = i === 0 ? 0 : size * (0.35 + r() * 0.3);
-    const rad = size * (i === 0 ? 0.55 : 0.35 + r() * 0.15);
-    const c = V3(at.x + Math.cos(a) * d, at.y + rad * 0.65, at.z + Math.sin(a) * d);
-    foliage(g, c, rad, rad * 0.8, vary(leaf, r(), 0.08), 0.35, r);
-    centres.push([c, rad]);
+    const a = spin + i * 1.7, d = i === 0 ? 0 : size * (0.42 + r() * 0.16);
+    const rad = size * (i === 0 ? 0.5 : 0.32 + r() * 0.1);
+    const c = V3(at.x + Math.cos(a) * d, at.y + rad * (i === 0 ? 0.95 : 0.6), at.z + Math.sin(a) * d);
+    spots.push(clump(g, c, rad, rad * 0.88, r, {
+      n: Math.round([44, 90, 170][q] * (i === 0 ? 1.2 : 0.7)), leaf: vary(leafC, r(), 0.08), len: size * [0.2, 0.17, 0.145][q], width: size * [0.072, 0.058, 0.048][q], sway: 0.35, low: -0.7, foot: 0.32,
+    }));
   }
-  if (flowers) {
-    for (let i = 0; i < nFlowers; i++) {
-      const [c, rad] = centres[Math.floor(r() * centres.length)];
-      const th = r() * Math.PI * 2, ph = r() * 1.3;
-      const p = c.clone().add(V3(Math.cos(th) * Math.sin(ph), Math.cos(ph) * 0.8, Math.sin(th) * Math.sin(ph)).multiplyScalar(rad * 0.98));
-      g.add(new THREE.OctahedronGeometry(size * 0.045, 0), { m: M(p.x, p.y, p.z, r(), r(), 0), color: flowers, mat: [0.35, 0.5, 0, 1], flat: true });
-    }
+  if (!flowers) return;
+  const paint = (from: number) => { for (let i = from * 3; i < g.col.length; i += 3) { const v = i / 3, k = g.mat[v * 4 + 2]; g.col[i] *= 1 + (flowers[0] - 1) * k; g.col[i + 1] *= 1 + (flowers[1] - 1) * k; g.col[i + 2] *= 1 + (flowers[2] - 1) * k; g.mat[v * 4 + 2] = 0; g.mat[v * 4] *= 0.4; } };
+  const from = g.vertices;
+  const count = Math.round(nFlowers * [0.55, 0.8, 1][q]);
+  for (let i = 0; i < count; i++) {
+    const [p, nn] = spots[i % n](Math.floor(i / n) + 1);
+    if (p.y < at.y + size * 0.1) continue;
+    const s = size * (0.9 + r() * 0.35);
+    if (kind === "hibiscus") hibiscus(g, p, nn, s * 0.088, r() * 6.28, q === 2 ? 2 : 1);
+    else if (kind === "frangipani") frangipani(g, p, nn, s * 0.064, r() * 6.28, q === 2 ? 2 : 1);
+    else if (kind === "bougain") for (let k = 0; k < [2, 3, 5][q]; k++) bract(g, p.clone().add(V3(r() - 0.5, (r() - 0.5) * 0.7, r() - 0.5).multiplyScalar(size * 0.13)), nn.clone().add(V3(r() - 0.5, r() * 0.3, r() - 0.5)).normalize(), s * [0.064, 0.055, 0.047][q], r() * 6.28);
+    else flower(g, p, nn, s * 0.05, r() * 6.28, 5, { width: 0.5, a0: 0.8, a1: 1.5, rows: 1, throat: [0.8, 0.7, 0.5], body: [1, 1, 1], rim: [1.1, 1.1, 1.1] });
   }
+  paint(from);
 }
 
-/** A tall clump of broad leaves (banana-like) for the lagoon. */
-export function banana(g: Geo, at: THREE.Vector3, h: number, r: R, leaf: RGB = C(0x5aa83c)): void {
-  const stem = C(0x8aa050);
-  trunk(g, [V3(at.x, at.y - 0.1, at.z), V3(at.x, at.y + h * 0.3, at.z), V3(at.x + 0.05, at.y + h * 0.55, at.z)], h * 0.05, h * 0.035, 6, (t) => mix(mul(stem, 0.7), stem, t), (t) => t * 0.6);
-  const top = V3(at.x + 0.05, at.y + h * 0.55, at.z);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + r() * 0.5;
-    const dir = V3(Math.cos(a), 0, Math.sin(a));
-    const L = h * (0.45 + r() * 0.15);
-    const spine = curve(top, top.clone().add(V3(dir.x * L * 0.3, L * 0.55, dir.z * L * 0.3)), top.clone().add(V3(dir.x * L * 0.9, L * 0.25, dir.z * L * 0.9)), 6);
-    const ws = spine.map((_p, k) => (k === 0 ? 0.01 : 0.17 * L * Math.sin(Math.PI * (k / (spine.length - 1)) * 0.92 + 0.1)));
-    const c = vary(leaf, r(), 0.1);
-    g.add(ribbon(spine, ws, V3(-dir.z, 0, dir.x), 0.25), {
-      color: (_lp, wp) => mix(mul(c, 0.6), mix(c, [0.95, 1, 0.55], 0.2), Math.min(1, wp.distanceTo(top) / L)),
-      mat: (_lp, wp) => [0.4 + Math.min(1, wp.distanceTo(top) / L) * 1.4, 0.7, 0, 0.5 + 0.5 * Math.min(1, wp.distanceTo(top) / L)],
-    });
+/** A banana plant: a thick stem of old leaf sheaths, great torn leaves, a hand of fruit. */
+export function banana(g: Geo, at: THREE.Vector3, h: number, r: R, leafC: RGB = C(0x5aa83c), q = 1): void {
+  const stemC = C(0x97a858);
+  for (let s = 0; s < 2; s++) {
+    const k = s === 0 ? 1 : 0.62, ox = s * h * 0.22, oz = s * -h * 0.12, H = h * k;
+    const foot = V3(at.x + ox, at.y - 0.1, at.z + oz), top = V3(at.x + ox + 0.05 * k, at.y + H * 0.52, at.z + oz);
+    trunk(g, [foot, foot.clone().lerp(top, 0.5), top], [H * 0.06, H * 0.048, H * 0.032], 8, (t, lp) => mix(mix(C(0x8a6a44), stemC, Math.min(1, t * 1.4)), mul(stemC, 0.7), 0.5 + 0.5 * Math.sin(lp.y * 14 / h + lp.x * 30)), (t) => t * 0.6, [1, 0.5]);
+    const nl = [6, 7, 9][q];
+    for (let i = 0; i < nl; i++) {
+      const a = i * 2.39996 + r() * 0.3, d = V3(Math.cos(a), 0, Math.sin(a)), u = i / nl;
+      const L = H * (0.56 + r() * 0.12) * (1 - 0.25 * u);
+      // The blade tears between its veins: notches along both edges.
+      const cuts = [0, 5, 8][q], ts: number[] = [0.08];
+      if (!cuts) ts.push(0.35, 0.7, 0.92);
+      for (let c = 0; c < cuts; c++) { const t0 = 0.12 + (c / cuts) * 0.8, dd = 0.8 / cuts; ts.push(t0 + dd * 0.08, t0 + dd * 0.78, t0 + dd * 0.9); }
+      const c = vary(leafC, r(), 0.1), torn = 0.25 + r() * 0.4;
+      leaf(g, {
+        at: top, dir: V3(d.x * (0.75 - 0.5 * u), 0.75 + 0.6 * u, d.z * (0.75 - 0.5 * u)), len: L, width: L * 0.155, ts,
+        shape: (t) => { const w = SHAPES.paddle(t); if (!cuts || t < 0.12) return w * (t < 0.1 ? 0.35 : 1); const f = ((t - 0.12) / 0.8 * cuts) % 1; return w * (f > 0.86 ? 1 - torn * (0.6 + 0.4 * Math.sin(t * 40 + i)) : 1); },
+        sweep: () => 0.04, droop: 0.72 - 0.45 * u, fold: 0.22, veins: 22, wave: 0.03, foot: mix(mul(c, 0.7), [0.7, 0.75, 0.25], 0.2), tip: mix(c, [0.85, 0.9, 0.25], 0.12), trans: 0.75,
+        sway: (t) => 0.4 + t * 1.4, occ: (t) => 0.5 + 0.5 * t,
+      });
+    }
+    if (s === 0 && q > 0) {
+      // the fruit: hands of bananas on a bent stalk, the red bud below
+      const f = top.clone().add(V3(h * 0.09, -h * 0.02, h * 0.1)), end = f.clone().add(V3(h * 0.02, -h * 0.17, h * 0.03));
+      g.add(tube([top, top.clone().add(V3(h * 0.05, h * 0.05, h * 0.06)), f, end], [h * 0.009, h * 0.009, h * 0.008, h * 0.006], 5, false), { color: stemC, mat: [0.5, 0, 0, 0.8] });
+      for (let k = 0; k < 14; k++) {
+        const a = k * 1.05, y = Math.floor(k / 7), p = f.clone().add(V3(0, -h * (0.03 + 0.045 * y), 0)), d = V3(Math.cos(a), 0, Math.sin(a));
+        const s0 = h * 0.02, b = p.clone().addScaledVector(d, s0 * 1.5).add(V3(0, s0 * 0.1, 0)), e = p.clone().addScaledVector(d, s0 * 1.7).add(V3(0, s0 * 1.7, 0));
+        g.add(tube([p, b, e], [s0 * 0.3, s0 * 0.42, s0 * 0.16], 5, true), { color: y ? C(0xa8b840) : C(0xf2cc3a), mat: [0.5, 0, 0, 0.9], surf: [SURF.GLOSS, 1, 1] });
+      }
+      g.add(new THREE.SphereGeometry(h * 0.017, 8, 6), { m: M(end.x, end.y - h * 0.018, end.z, 0, 0, 0, 1, 1.7, 1), color: C(0x8a2a4a), mat: [0.5, 0.1, 0, 1], surf: [SURF.GLOSS, 1, 1] });
+    }
   }
 }

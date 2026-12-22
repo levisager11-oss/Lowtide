@@ -7,6 +7,7 @@ import * as THREE from "three";
 import {
   Builder, cone, curve, cyl, extrude, fbm3, fitTo, ico, jitter, lathe, mix, noise3, paint, rgb, sat, shade, shellSurface,
   sphere, sstep, surface, tf, torus, tube, warp,
+  smoothNormals,
 } from "./kit";
 
 type Model = (variant: number) => THREE.Object3D;
@@ -277,10 +278,35 @@ const reeds: Model = (variant) => {
   return b.done("reeds");
 };
 
+/** A profile with its corners rounded: the same points, joined by a smooth curve. */
+function rounded(p: [number, number][], n: number): [number, number][] {
+  return new THREE.SplineCurve(p.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(n).map((v) => [Math.max(v.x, 1e-4), v.y]);
+}
+
 /** A small cactus: a ribbed column with arms. Variants: two arms, one arm, a flowering barrel. */
 const cactus: Model = (variant) => {
   const b = new Builder();
-  const green = rgb(0x4a8a4a), dark = rgb(0x2f6a3a), spine = rgb(0xf4ecd8);
+  const green = rgb(0x6fae58), dark = rgb(0x2a6238), spine = rgb(0xfff6dc);
+  /** Tufts of spines along the ribs of a column (or an arm: `at`). */
+  const spines = (r: number, y0: number, y1: number, step: number, at: [number, number] = [0, 0], ribs = 8) => {
+    for (let k = 0; k < ribs; k++) for (let y = y0 + (k % 2) * step * 0.5; y < y1; y += step) {
+      const a = (k / ribs) * Math.PI * 2, x = Math.cos(a), z = Math.sin(a);
+      for (const [t, u] of [[0.5, 0.35], [-0.5, 0.2], [0, 0.7]]) {
+        const g = cone(0.0006, 0.007, 3); g.translate(0, 0.0035, 0);
+        g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x - z * t, u - 0.3, z + x * t).normalize()));
+        g.translate(at[0] + x * r * 1.06, y, at[1] + z * r * 1.06);
+        b.add(g, "satin", 0xfff6dc);
+      }
+    }
+  };
+  const bloom = (x: number, y: number, z: number, s: number, hex: number) => {
+    for (let ring = 0; ring < 2; ring++) for (let k = 0; k < 7; k++) {
+      const a = ((k + ring * 0.5) / 7) * Math.PI * 2, g = sphere(1, 6, 4);
+      tf(g, [0, 0, 0], [0, 0, 0], [s * 0.3, s * 0.72, s * 0.1]); g.translate(0, s * 0.62, 0); g.rotateX(ring ? 0.45 : 0.95); g.rotateY(a); g.translate(x, y, z);
+      b.add(paint(g, (_px, py) => mix(rgb(hex), [1, 0.9, 0.8], sat((py - y) / (s * 1.4)) * 0.35)), "satin");
+    }
+    b.add(tf(sphere(s * 0.22, 6, 4), [x, y + s * 0.3, z]), "satin", 0xffe27a);
+  };
   const ribbed = (g: THREE.BufferGeometry) => {
     warp(g, (v) => { const a = Math.atan2(v.z, v.x); const k = 1 + 0.08 * Math.cos(a * 8); v.x *= k; v.z *= k; });
     return paint(g, (x, y, z) => {
@@ -290,29 +316,31 @@ const cactus: Model = (variant) => {
       return c;
     });
   };
-  const column = (r0: number, h: number) => lathe([[r0 * 0.9, 0], [r0, h * 0.1], [r0, h * 0.85], [r0 * 0.8, h * 0.96], [r0 * 0.3, h], [0.0001, h]], 24);
+  const column = (r0: number, h: number) => lathe(rounded([[r0 * 0.9, 0], [r0, h * 0.1], [r0 * 1.04, h * 0.5], [r0, h * 0.85], [r0 * 0.8, h * 0.95], [r0 * 0.4, h * 0.99], [0.0001, h]], 18), 64);
   if (variant % 3 === 2) {
     // A round barrel with a crown of flowers.
-    const g = lathe([[0.03, 0], [0.042, 0.02], [0.044, 0.05], [0.036, 0.08], [0.018, 0.094], [0.0001, 0.096]], 24);
-    b.add(ribbed(g), "satin");
+    const g = smoothNormals(ribbed(lathe(rounded([[0.03, 0], [0.042, 0.02], [0.044, 0.05], [0.036, 0.08], [0.018, 0.094], [0.0001, 0.096]], 16), 64)));
+    b.add(g, "satin");
+    spines(0.043, 0.02, 0.075, 0.014);
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
-      const f = cone(0.007, 0.012, 6);
-      f.rotateX(Math.PI);
-      tf(f, [Math.cos(a) * 0.012, 0.1, Math.sin(a) * 0.012]);
-      b.add(f, "satin", i % 2 ? 0xff6a8a : 0xf6c445);
+      bloom(Math.cos(a) * 0.016, 0.092, Math.sin(a) * 0.016, 0.014, i % 2 ? 0xff4f86 : 0xffc22e);
     }
     return b.done("cactus");
   }
-  b.add(ribbed(column(0.022, 0.31)), "satin");
+  b.add(smoothNormals(ribbed(column(0.024, 0.31))), "satin");
+  spines(0.024, 0.02, 0.3, 0.026);
+  bloom(0, 0.306, 0, 0.018, 0xff4f86);
   const arms = variant % 3 === 0 ? [1, -1] : [1];
   for (const s of arms) {
     const h0 = s > 0 ? 0.11 : 0.15, up = s > 0 ? 0.09 : 0.07;
     const arm = tube(curve([[0, h0, 0], [s * 0.04, h0 + 0.01, 0], [s * 0.05, h0 + 0.03, 0], [s * 0.05, h0 + up, 0]]), 14, 12, () => 0.014);
-    b.add(paint(arm, () => green), "satin");
-    const cap = sphere(0.014, 12, 8);
+    b.add(paint(arm, (x, y, z) => mix(dark, green, sat(fbm3(x * 90, y * 20, z * 90, 2, 3) * 1.5))), "satin");
+    const cap = sphere(0.014, 14, 8);
     tf(cap, [s * 0.05, h0 + up, 0]);
     b.add(paint(cap, () => green), "satin");
+    spines(0.014, h0 + 0.035, h0 + up, 0.018, [s * 0.05, 0], 6);
+    bloom(s * 0.05, h0 + up + 0.012, 0, 0.012, 0xffc22e);
   }
   return b.done("cactus");
 };
@@ -327,7 +355,7 @@ const clayPot: Model = (variant) => {
     return c;
   });
   if (variant % 3 === 1) {
-    const g = lathe([[0.0001, 0], [0.012, 0.004], [0.04, 0.05], [0.046, 0.09], [0.036, 0.13], [0.014, 0.15], [0.016, 0.17], [0.018, 0.172], [0.015, 0.172]], 22);
+    const g = lathe(rounded([[0.0001, 0], [0.012, 0.004], [0.04, 0.05], [0.046, 0.09], [0.036, 0.13], [0.014, 0.15], [0.016, 0.17], [0.018, 0.172], [0.015, 0.172]], 36), 36);
     band(g, 0.1, 0.11);
     g.rotateZ(Math.PI / 2 - 0.1);
     tf(g, [0.08, 0.046, 0]);
@@ -341,11 +369,11 @@ const clayPot: Model = (variant) => {
     return b.done("clay_pot");
   }
   if (variant % 3 === 2) {
-    const g = lathe([[0.0001, 0], [0.03, 0.004], [0.052, 0.022], [0.06, 0.044], [0.056, 0.047], [0.05, 0.03], [0.03, 0.014], [0.0001, 0.011]], 24);
+    const g = lathe(rounded([[0.0001, 0], [0.03, 0.004], [0.052, 0.022], [0.06, 0.044], [0.056, 0.047], [0.05, 0.03], [0.03, 0.014], [0.0001, 0.011]], 32), 40);
     b.add(band(g, 0.028, 0.036), "glaze");
     return b.done("clay_pot");
   }
-  const g = lathe([[0.0001, 0], [0.03, 0.003], [0.05, 0.04], [0.052, 0.07], [0.04, 0.11], [0.022, 0.13], [0.024, 0.15], [0.028, 0.152], [0.024, 0.152], [0.018, 0.13]], 24);
+  const g = lathe(rounded([[0.0001, 0], [0.03, 0.003], [0.05, 0.04], [0.052, 0.07], [0.04, 0.11], [0.022, 0.13], [0.024, 0.15], [0.028, 0.153], [0.024, 0.153], [0.018, 0.13]], 40), 40);
   b.add(band(g, 0.075, 0.09), "matte");
   return b.done("clay_pot");
 };
@@ -433,8 +461,9 @@ const copperRing: Model = () => {
 
 const turquoise: Model = () => {
   const b = new Builder();
-  const g = ico(1, 2);
+  const g = ico(1, 7);
   jitter(g, 0.18, 1.6, 9);
+  jitter(g, 0.05, 5, 3, false);
   warp(g, (v) => { v.x *= 0.026; v.y *= 0.018; v.z *= 0.022; if (v.y < -0.008) v.y = -0.008; });
   tf(g, [0, 0.008, 0]);
   const blue = rgb(0x3ac0b8), sky = rgb(0x7ae0d0), vein = rgb(0x3a2a20);

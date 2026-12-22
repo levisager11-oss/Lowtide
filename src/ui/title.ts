@@ -1,9 +1,12 @@
-// The title: the LOWTIDE sign swinging on its ropes over the live beach, a signpost to the modes,
-// and a row of enamel plates for the rest of the hut.
+// The title: the LOWTIDE sign swinging on its ropes over the live beach, palm leaves and hibiscus
+// tucked behind it; the modes as surfboards on a bamboo rack; and a row of enamel plates for the rest
+// of the hut.
 import { t } from "../core/i18n";
 import type { Creation, GameState } from "../core/contracts";
 import { h, num, seeded, setText, type Child } from "./dom";
-import { hang, peel, shells, type Paint } from "./kit";
+import { hang, peel, shells } from "./kit";
+import { flora } from "./flora";
+import { surfboard, type Board } from "./surfboard";
 import { icon, type IconName } from "./icons";
 import type { Ctx, PanelName } from "./ctx";
 import { FIRST_DONE } from "../game/first";
@@ -36,27 +39,26 @@ export function createTitle(ctx: Ctx): { el: HTMLElement; update(s: GameState): 
   ), "logo");
   const sub = peel(h("p.logo-sub.painted.board.p-white", h("span.paint-ink", t("ui.title.sub"))), "sub");
   const subHang = hang(sub, { ropes: "up", length: 16, eyes: [22, 78], cls: "logo-sub-hang" });
-  const signWrap = h("div.title__sign", hang(h("div.logo-swing", logo, subHang), { ropes: "up", length: 400, eyes: [16, 84], cls: "title__logo-hang swing-in" }));
+  const signWrap = h("div.title__sign", hang(h("div.logo-swing",
+    flora("frond", "fl fl--a"), flora("frond2", "fl fl--b"), flora("monstera", "fl fl--c"), flora("frond3", "fl fl--d"), flora("frond", "fl fl--e"), flora("monstera", "fl fl--f"),
+    logo, flora("pink", "fl fl--h1"), flora("sun", "fl fl--h2"), flora("coral", "fl fl--h3"), subHang), { ropes: "up", length: 400, eyes: [16, 84], cls: "title__logo-hang swing-in" }));
 
-  // ---- Signpost ----
+  // ---- The board rack ----
   const daily = game.daily();
   const dailyLine = h("span.arrow__line");
-  const arrow = (label: string, line: Child, paint: Paint, dir: "l" | "r", onClick: () => void, key: string) => {
-    const board = peel(h(`span.arrow__board.painted.p-${paint}`,
-      h("span.arrow__label.paint-ink", label),
-      line ? h("span.arrow__sub", line) : null,
-      h("span.nail", { style: { [dir === "r" ? "left" : "right"]: "14px", top: "calc(50% - 4px)" } })), key);
-    return h("button.arrow.arrow--" + dir, { type: "button", onclick: onClick }, board);
+  const arrow = (label: string, line: Child, art: Board, dir: "l" | "r", onClick: () => void) => {
+    return h(`button.arrow.arrow--${dir}.arrow--${art}`, { type: "button", onclick: onClick },
+      h("span.arrow__board", surfboard(art, dir), h("span.arrow__text", h("span.arrow__label", label), line ? h("span.arrow__sub", line) : null)));
   };
   const post = h("nav.signpost", { "aria-label": t("ui.title.menu") },
-    h("span.signpost__post.wood", h("span.signpost__cap.wood.wood--dark"), h("span.signpost__wrap.rope")),
+    h("span.signpost__post.signpost__post--l"), h("span.signpost__post.signpost__post--r"),
     // A new keeper goes straight into the guided first castle; everyone else picks a beach.
     firstWanted(game.state)
-      ? arrow(t("ui.menu.first"), t("ui.menu.first.sub"), "red", "r", () => { ctx.sound("tap"); game.act.startFirst(); }, "a1")
-      : arrow(t("ui.menu.tides"), t("ui.menu.tides.sub"), "red", "r", go("beaches", "tide"), "a1"),
-    arrow(t("ui.menu.daily"), dailyLine, "sun", "l", () => { ctx.sound("tap"); game.act.startDaily(); }, "a2"),
-    arrow(t("ui.menu.challenges"), t("ui.menu.challenges.sub", { n: starsTotal(game) }), "foam", "r", go("challenges"), "a3"),
-    arrow(t("ui.menu.free"), t("ui.menu.free.sub"), "white", "l", go("beaches", "free"), "a4"),
+      ? arrow(t("ui.menu.first"), t("ui.menu.first.sub"), "sunset", "r", () => { ctx.sound("tap"); game.act.startFirst(); })
+      : arrow(t("ui.menu.tides"), t("ui.menu.tides.sub"), "sunset", "r", go("beaches", "tide")),
+    arrow(t("ui.menu.daily"), dailyLine, "reef", "l", () => { ctx.sound("tap"); game.act.startDaily(); }),
+    arrow(t("ui.menu.challenges"), t("ui.menu.challenges.sub", { n: starsTotal(game) }), "palm", "r", go("challenges")),
+    arrow(t("ui.menu.free"), t("ui.menu.free.sub"), "stripe", "l", go("beaches", "free")),
   );
   const setDaily = () => {
     const d = game.daily();

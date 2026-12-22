@@ -7,14 +7,15 @@ import type { BeachId } from "../../core/catalog";
 import { fbm2, hash2, rng } from "../../core/noise";
 import { C, Geo, mix, mul, V3, vary, type RGB } from "./geo";
 import { Instances } from "./kit";
-import { DRESSINGS, type Dressing, type PlantKind, type SeaKind } from "./beaches";
+import { DRESSINGS, type Dressing, type PlantKind, type SeaKind, type Species } from "./beaches";
 import * as P from "./plants";
 import { banana, birch, bush, palm, pine } from "./trees";
 import { basalt, boulder } from "./rocks";
-import { boardwalk, driftwood, groynes, jetty, lamp, lobsterPots, perch, ropeFence, rowingBoat, signpost } from "./wood";
-import { duneRidge, farTrees, headland, islet, lighthouse, seaStack, volcano } from "./far";
+import { setWoodDetail, boardwalk, driftwood, groynes, jetty, lamp, lobsterPots, perch, ropeFence, rowingBoat, signpost } from "./wood";
+import { duneRidge, farTrees, headland, islet, lighthouse, seaStack, thicket, volcano } from "./far";
 import { LOOKS } from "../looks";
 import { LIFE } from "./life";
+import { beachBall, coconut, deckChair, parasol, towel } from "./camp";
 
 export interface KitOut { name: string; base: THREE.BufferGeometry; inst: Instances; sea: boolean; }
 export interface LampOut { at: THREE.Vector3; color: THREE.Color; radius: number; phase: number; }
@@ -47,7 +48,28 @@ const distSeg = (x: number, z: number, s: Seg): number => {
   return Math.hypot(x - (s.a.x + ab.x * t), z - (s.a.y + ab.y * t));
 };
 
+/** The colours of the parasol and the chairs: canopy, its other stripe, the second chair. */
+const CREAM = C(0xf8f0e0);
+const CAMP: Record<BeachId, [RGB, RGB, RGB]> = {
+  dunes: [C(0xf05a3c), CREAM, C(0x1fa0a8)], lagoon: [C(0x18a8b0), CREAM, C(0xffa02a)], nordic: [C(0x2a5a86), CREAM, C(0xc8442f)],
+  moonlit: [C(0x4a5ac8), CREAM, C(0xf6c445)], volcanic: [C(0xffb02a), CREAM, C(0xd8402a)], coral: [C(0xf2608a), CREAM, C(0x28b0a8)], delta: [C(0xf6b030), CREAM, C(0x1f7a8a)],
+};
+
+/** The animals of each beach (tints; reef fish wear black bands over theirs). */
+const F = LIFE.reeffish, S = LIFE.fish;
+const FLAMINGO = C(0xff8a9a), EGRET = C(0xf4f4f0), HERON = C(0x9aa8b8);
+const WILD: Record<BeachId, { fish: [number, RGB[]][]; wader: RGB | null; turtle: boolean; ray: boolean; dolphins: number; parrots: number }> = {
+  dunes: { fish: [[S, [C(0x2a7af0), C(0xffa828)]], [F, [C(0xffd428), C(0xffffff)]]], wader: FLAMINGO, turtle: true, ray: false, dolphins: 3, parrots: 2 },
+  lagoon: { fish: [[F, [C(0xffd428), C(0xffffff), C(0xff8a2a)]], [S, [C(0x2a6af8), C(0xffb82a), C(0x2ad0c0)]]], wader: FLAMINGO, turtle: true, ray: true, dolphins: 2, parrots: 3 },
+  nordic: { fish: [[S, [C(0x9ab0bc), C(0xc8a060)]]], wader: HERON, turtle: false, ray: false, dolphins: 0, parrots: 0 },
+  moonlit: { fish: [[S, [C(0x9ac8ff), C(0xc8d8ff)]], [F, [C(0xdce8ff)]]], wader: EGRET, turtle: true, ray: true, dolphins: 3, parrots: 0 },
+  volcanic: { fish: [[F, [C(0xff6a2a), C(0xffc82a)]], [S, [C(0xff4a3a), C(0xffa02a)]]], wader: null, turtle: true, ray: true, dolphins: 0, parrots: 3 },
+  coral: { fish: [[F, [C(0xffd428), C(0xff8ab0), C(0xffffff)]], [S, [C(0x4a7af8), C(0xff9a4a), C(0xb06af0)]]], wader: FLAMINGO, turtle: true, ray: true, dolphins: 2, parrots: 2 },
+  delta: { fish: [[S, [C(0xff9a3a), C(0xd8c090)]]], wader: EGRET, turtle: false, ray: false, dolphins: 0, parrots: 0 },
+};
+
 export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
+  setWoodDetail(q);
   const D: Dressing = DRESSINGS[beach];
   const r = rng(D.seed);
   const G = (x: number, z: number) => beachProfile(beach, x, z);
@@ -169,6 +191,20 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   holes.push({ x: dwx, z: dwz, r: 1.5 });
   blob(dwx, dwz, 1.45, 0.4, 0.35);
 
+  // ---- Somebody's place on the beach, left of the plot: parasol, deck chairs, towel, ball.
+  {
+    const [a, b, c] = CAMP[beach], px = -HALF - 6.4, pz = -1.7, s = 1.45;
+    const on = (x: number, z: number, y = 0) => V3(x, G(x, z) + y, z);
+    parasol(near, on(px, pz), s, 0.7, a, b, q);
+    deckChair(near, on(px + 1.15, pz + 1.05), s, 0.35, b, a, q);
+    deckChair(near, on(px - 0.75, pz + 1.45), s, 0.02, c, b, q);
+    towel(near, px + 0.2, pz + 3.9, s, 0.55, G, a, b, q);
+    beachBall(near, on(px - 1.9, pz + 3.0), 0.3, [a, c, C(0xf6c445)], q);
+    coconut(near, on(px + 0.35, pz + 0.75, -0.01), s * 1.25, q);
+    holes.push({ x: px + 0.2, z: pz + 1.3, r: 2.5 }, { x: px + 0.4, z: pz + 3.8, r: 1.7 }, { x: px - 1.9, z: pz + 3.0, r: 0.5 });
+    blob(px + 0.2, pz + 0.6, 1.9, 0.5); blob(px - 1.9, pz + 3.0, 0.4, 0.5);
+  }
+
   // ---- Groynes or a jetty into the sea on the +x side; a perch on the other.
   const gullSpots: THREE.Vector3[] = [];
   if (D.groynes) {
@@ -208,7 +244,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
     if (!free(x, z, s * 0.5)) return;
     const g = Math.hypot(x, z) < HALF + 9 ? near : far;
     const y = G(x, z);
-    boulder(g, V3(x, y, z), s, D.seed + gi * 7, D.rock, { tall: 0.4 + hash2(gi, 1, D.seed) * 0.3 });
+    boulder(g, V3(x, y, z), s, D.seed + gi * 7, D.rock, { tall: 0.4 + hash2(gi, 1, D.seed) * 0.3, detail: [3, 5, 7][q] });
     holes.push({ x, z, r: s * 0.6 });
     if (y > LOW_TIDE - 0.1) blob(x, z, s * 0.85, 0.6);
     // volcanic rocks still smoulder: seams of embers running out from their feet
@@ -219,7 +255,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
       const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
       if (inPlot(px, pz, 0.5)) continue;
       const ss = s * (0.25 + r() * 0.3);
-      boulder(g, V3(px, G(px, pz), pz), ss, D.seed + gi * 7 + i + 100, D.rock, { tall: 0.35 + r() * 0.25, detail: 1 });
+      boulder(g, V3(px, G(px, pz), pz), ss, D.seed + gi * 7 + i + 100, D.rock, { tall: 0.35 + r() * 0.25, detail: [1, 3, 4][q] });
       if (G(px, pz) > LOW_TIDE) blob(px, pz, ss * 0.8, 0.5);
     }
     for (let i = 0; i < 14; i++) {
@@ -266,12 +302,15 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
       const g = nearOrFar(x, z);
       const at = V3(x, G(x, z), z);
       const lean = new THREE.Vector2(-x * 0.012 + (r() - 0.5) * 0.15, 0.12 + (r() - 0.5) * 0.1);
-      if (t.kind === "pine") pine(g, at, h, lean, r, t.leaf);
-      else if (t.kind === "palm") palm(g, at, h, new THREE.Vector2(lean.x * 2, 0.22 + r() * 0.1), r, t.leaf);
-      else if (t.kind === "birch") birch(g, at, h, r, t.leaf);
-      else if (t.kind === "rowan") birch(g, at, h, r, t.leaf, t.flowers);
-      else if (t.kind === "bush") bush(g, at, h, r, t.leaf, t.flowers, t.flowers ? Math.round(h * 18) : 0);
-      else if (t.kind === "banana") banana(g, at, h, r, t.leaf);
+      // (Each tree has its own stream of chance, so the picture level changes how finely it is
+      // drawn, never where the next one stands.)
+      const tr = rng(D.seed + Math.round(x0 * 31 + z0 * 17)), away = Math.hypot(x, z) > 24, tq = away ? Math.min(q, 1) : q;
+      if (t.kind === "pine") pine(g, at, h, lean, tr, t.leaf, tq);
+      else if (t.kind === "palm") palm(g, at, h, new THREE.Vector2(lean.x * 2.4, 0.2 + tr() * 0.12), tr, t.leaf, q, away);
+      else if (t.kind === "birch") birch(g, at, h, tr, t.leaf, undefined, tq);
+      else if (t.kind === "rowan") birch(g, at, h, tr, t.leaf, t.flowers, tq);
+      else if (t.kind === "bush") bush(g, at, h, tr, t.leaf, t.flowers, Math.round(h * (t.bloom === "bougain" ? 46 : t.bloom === "hibiscus" ? 15 : 24)), tq, t.bloom);
+      else if (t.kind === "banana") banana(g, at, h, tr, t.leaf, tq);
       const foot = t.kind === "bush" ? h * 0.9 : t.kind === "banana" ? h * 0.35 : h * 0.12;
       holes.push({ x, z, r: foot });
       blob(x, z, t.kind === "bush" ? h * 1.1 : t.kind === "banana" ? h * 0.45 : h * 0.3, 0.55);
@@ -282,7 +321,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   // edges and on the dunes, thinning to bare sand towards the water.
   // Placed at one density; lower qualities keep a share of every kind (see build() below).
   const qk = 0.85;
-  const keep = [0.4, 0.7, 1][q];
+  const keep = [0.31, 0.55, 1][q];
   const grass = new Instances();
   const species = D.species;
   const flowerInst = species.map(() => new Instances());
@@ -304,7 +343,8 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   // there, taller drifts further out.
   const maxH = (x: number, z: number) => 0.4 + plotDist(x, z) * 0.75;
   const totalW = species.reduce((s, x) => s + x.weight, 0);
-  const tallOf = (k: PlantKind) => (k === "spike" || k === "reed" ? 1 : k === "cushion" || k === "creeper" ? 0.4 : k === "daisy" ? 0.55 : 0.9);
+  const tallOf = (k: PlantKind) => (k === "spike" || k === "reed" || k === "bird" || k === "ginger" ? 1 : k === "cushion" || k === "creeper" ? 0.4 : k === "daisy" || k === "rosette" || k === "bromeliad" ? 0.5 : 0.85);
+  const BIG: PlantKind[] = ["shrub", "berryshrub", "hibiscus", "bougain", "frangipani", "seagrape", "broadleaf", "monstera", "fern", "reed", "bird", "ginger"];
   const cell = 0.9;
   const PS = 1.45;   // toy scale of the garden
   for (let gx = -30; gx < 30; gx += cell) for (let gz = -34; gz < 4; gz += cell) {
@@ -333,7 +373,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
       if (v > bestV) { bestV = v; best = i; }
     }
     const s = species[best];
-    const big = s.kind === "shrub" || s.kind === "berryshrub" || s.kind === "broadleaf" || s.kind === "fern" || s.kind === "reed";
+    const big = BIG.includes(s.kind);
     const n = big ? 1 + Math.floor(r() * 2) : 3 + Math.floor(r() * 4);
     const tc0 = Math.floor(r() * s.tints.length);
     for (let k = 0; k < n; k++) {
@@ -378,9 +418,9 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
       const sp = reef[best];
       const scale = (sp.size[0] + (sp.size[1] - sp.size[0]) * sz) * SS * (sp.kind === "grass" || sp.kind === "weed" || sp.kind === "kelp" ? 1 : 1.1);
       const tc = sp.tints[Math.floor(tint * sp.tints.length)];
-      // Most stay under water (at low tide); now and then one breaks the surface.
-      const unitH = sp.kind === "kelp" ? 1.4 : sp.kind === "grass" || sp.kind === "weed" ? 0.9 : sp.kind === "pen" ? 0.6 : sp.kind === "head" ? 0.35 : 0.5;
-      const cap = r() < 0.07 ? depth + 0.25 : depth * 0.8;
+      // Most stay under water (at low tide); now and then a head or a branch breaks the surface.
+      const unitH = sp.kind === "kelp" ? 1.4 : sp.kind === "grass" || sp.kind === "weed" ? 0.9 : sp.kind === "pen" ? 0.6 : sp.kind === "head" || sp.kind === "leaf" || sp.kind === "anemone" ? 0.38 : sp.kind === "tube" || sp.kind === "table" ? 0.62 : sp.kind === "fan" ? 0.95 : 0.6;
+      const cap = r() < 0.05 && sp.kind !== "table" && sp.kind !== "fan" ? depth + 0.2 : depth * 0.8;
       const sh = Math.min(scale, cap / unitH);
       if (sh < scale * 0.3) continue;
       reefInst[best].push(x, bed - 0.03, z, yaw, scale, sh, ph, 0, vary(tc, r(), 0.1));
@@ -426,15 +466,32 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   // ---- The far distance.
   const trees: THREE.Vector3[] = [];
   const sgn = beach === "volcanic" ? 1 : -1;
-  headland(far, new THREE.Vector2(sgn * 1300, 260), new THREE.Vector2(sgn * 330, 700), 360, beach === "nordic" ? 95 : 70, D.seed * 13, D.far, trees, q === 0 ? 50 : 80, q === 0 ? 18 : 26);
-  if (q > 0) headland(far, new THREE.Vector2(-sgn * 1600, 900), new THREE.Vector2(-sgn * 520, 1500), 500, 40, D.seed * 7 + 1, D.far, trees, 50, 18);
+  headland(far, new THREE.Vector2(sgn * 1300, 260), new THREE.Vector2(sgn * 330, 700), 360, beach === "nordic" ? 95 : 70, D.seed * 13, D.far, trees, [50, 100, 150][q], [18, 28, 36][q]);
+  if (q > 0) headland(far, new THREE.Vector2(-sgn * 1600, 900), new THREE.Vector2(-sgn * 520, 1500), 500, 40, D.seed * 7 + 1, D.far, trees, [50, 70, 100][q], [18, 22, 28][q]);
   if (q > 0) farTrees(far, trees.slice(0, q === 2 ? 220 : 120), D.far, 14, D.seed);
   // The dunes behind the beach, with a wood along them.
-  const wood: THREE.Vector3[] = [];
-  duneRidge(far, G, C(LOOKS[beach].sandDry), D.far, D.seed % 97, wood, q === 0 ? 70 : 120, q === 0 ? 6 : 9);
-  if (q > 0) farTrees(far, wood.filter((_w, i) => hash2(i, 3, D.seed) < (q === 2 ? 0.75 : 0.5)), D.far, 7, D.seed + 1);
-  const stacks: [number, number, number, number][] = [[-58, 78, 14, 4.5], [-70, 96, 8, 2.8], [-46, 120, 10, 3.2], [64, 140, 18, 5.5], [80, 150, 7, 2.4]];
-  for (const [x, z, h, rad] of stacks) seaStack(far, x * (beach === "lagoon" ? 1.6 : 1), z, h, rad, Math.round(x + z), D.far);
+  const wood: THREE.Vector3[] = [], face: THREE.Vector3[] = [];
+  duneRidge(far, G, C(LOOKS[beach].sandDry), D.far, D.seed % 97, wood, q === 0 ? 70 : 120, q === 0 ? 6 : 9, face);
+  farTrees(far, wood.filter((_w, i) => hash2(i, 3, D.seed) < [0.13, 0.25, 0.6][q]), D.far, D.far.treeKind === "palm" ? 8.5 : 7.5, D.seed + 1, q === 2 ? 2 : 1);
+  // Undergrowth between their feet, down to where the beach begins.
+  const under: THREE.Vector3[] = [], us = rng(D.seed + 77);
+  for (let i = 0; i < [48, 100, 160][q]; i++) {
+    // two of three on the side that faces the beach, in drifts, some down at its foot
+    const from = i % 3 ? face : wood, w = from[Math.floor(us() * from.length)];
+    if (!w) break;
+    if (from === face && fbm2(w.x * 0.05, w.z * 0.05, 2, D.seed + 5) < 0.42) continue;
+    under.push(V3(w.x + (us() - 0.5) * 2, w.y + 0.05, w.z + (from === face ? 0 : 1 + us() * 2)));
+  }
+  const blooms = D.trees.filter((t) => t.flowers).map((t) => t.flowers!);
+  thicket(far, under, D.far.treeKind === "palm" ? [D.far.trees, D.far.top, mix(D.far.trees, C(0x8ac03a), 0.35)] : [D.far.top, D.far.trees], D.far.treeKind === "palm" ? blooms : [], q, D.seed);
+  const stacks: [number, number, number, number][] = [[-58, 78, 13, 5.6], [-68, 90, 7, 4.2], [-46, 124, 17, 7.5], [-54, 116, 6, 3.4], [66, 140, 19, 8.6], [82, 150, 9, 5.4], [54, 152, 5, 3]];
+  const holds: THREE.Vector3[] = [];
+  for (const [x, z, h, rad] of stacks) seaStack(far, x * (beach === "lagoon" ? 1.6 : 1), z, h, rad, Math.round(x + z), D.far, q as 0 | 1 | 2, holds);
+  if (q > 0) {
+    const green = D.far.treeKind === "palm" ? [D.far.trees, D.far.top, mix(D.far.trees, C(0x8ac03a), 0.35)] : [D.far.top];
+    thicket(far, holds.filter((_h, i) => i % 3 !== 2), green, [], q - 1, D.seed + 9);
+    farTrees(far, holds.filter((h, i) => i % 5 === 2 && h.y > 5), D.far, 4.2, D.seed + 4, 1);
+  }
   let beacon: THREE.Vector3 | null = null, crater: THREE.Vector3 | null = null;
   if (beach === "nordic" || beach === "moonlit") {
     const tipX = sgn * 330 - sgn * 25, tipZ = 690;
@@ -442,7 +499,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   }
   if (D.islet) {
     const spots = islet(far, 260, 520, 40, 6, C(0xf0e6cf), C(0x3f9a40), 9);
-    for (let k = 0; k < spots.length; k++) palm(far, spots[k], 9 + (k % 3) * 2, new THREE.Vector2(0.15 * Math.sin(k), 0.1), r);
+    for (let k = 0; k < spots.length; k++) palm(far, spots[k], 9 + (k % 3) * 2, new THREE.Vector2(0.15 * Math.sin(k), 0.1), rng(k + 5), undefined, 0);
   } else if (q > 0) {
     islet(far, -210, 620, 26, 9, mul(D.far.cliff, 0.9), D.far.top, 13);
   }
@@ -453,6 +510,31 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   }
 
   // ---- Small life.
+  {
+    // In the sea: shoals over the reef, something bigger further out; waders where it meets the sand.
+    const W = WILD[beach], w = rng(D.seed + 501);
+    const shoals = [2, 5, 7][q], each = [7, 11, 16][q];
+    for (let i = 0; i < shoals; i++) {
+      const side = i % 2 ? 1 : -1, x = side * (1.5 + w() * 9), z = Z_MAX + 2.2 + w() * 5.5, R = 1.6 + w() * 2.4;
+      let bed = -9;
+      for (let k = 0; k < 12; k++) { const a = k * 0.5236; bed = Math.max(bed, G(x + Math.cos(a) * (R + 0.6), z + Math.sin(a) * (R * 0.35 + 0.6))); }
+      const [kind, tints] = W.fish[i % W.fish.length], tint = tints[Math.floor(w() * tints.length)];
+      const n = Math.round(each * (kind === LIFE.fish ? 1.3 : 0.75));
+      for (let k = 0; k < n; k++) life.push(x, bed, z, 0, (kind === LIFE.fish ? 1.25 : 1.5) * (0.8 + w() * 0.45), R, (k + w() * 0.7) * 6.283 / n, kind, vary(tint, w(), 0.12));
+    }
+    if (q > 0 && W.turtle) life.push(-7.5, Math.max(G(-11, Z_MAX + 7), G(-4, Z_MAX + 6)), Z_MAX + 8.5, 0, 1.5, 3.6, 1, LIFE.turtle, [1, 1, 1]);
+    if (q > 0 && W.ray) life.push(8, Math.max(G(12, Z_MAX + 8), G(4, Z_MAX + 7)), Z_MAX + 10, 0, 1.7, 4.4, 3, LIFE.ray, [1, 1, 1]);
+    if (q > 0) for (let i = 0; i < W.dolphins; i++) life.push(-14 + i * 2.1, LOW_TIDE, 46 + i * 1.7, 1.5 + i * 0.08, 1.5 - i * 0.15, 0, 0.3 - i * 0.022, LIFE.dolphin, [1, 1, 1]);
+    if (W.wader) for (let i = 0; i < [2, 4, 5][q]; i++) {
+      const side = i % 2 ? 1 : -1, x = side * (HALF + 3.2 + Math.floor(i / 2) * 1.5 + w() * 0.8);
+      // where the sand meets the low tide here, and how far the water runs up per metre of tide
+      let z0 = Z_MAX + 8, z1 = 0;
+      for (let z = Z_MAX + 8; z > 0; z -= 0.1) { const y = G(x, z); if (y < LOW_TIDE) z0 = z; if (y < LOW_TIDE + 0.5) z1 = z; }
+      if (!free(x, z0, 0.3)) continue;
+      life.push(x, LOW_TIDE, z0, w() * 6.28, 1.35 * (0.85 + w() * 0.25), Math.min(12, (z0 - z1) / 0.5), w() * 6.28, LIFE.wader, vary(W.wader, w(), 0.08));
+    }
+    if (q > 0) for (let i = 0; i < W.parrots; i++) life.push(-6, 10.5 + i * 0.6, -26, 0, 1.6, 15 + i * 0.8, 2 + i * 0.12, LIFE.parrot, i % 3 === 2 ? [0.25, 0.75, 1.1] : [1, 1, 1]);
+  }
   if (q > 0) {
     for (const s of gullSpots.slice(0, D.gulls)) life.push(s.x, s.y, s.z, r() * 6.28, 1.6, 0, r() * 6.28, LIFE.gull, [1, 1, 1]);
     for (let i = 0; i < Math.min(D.gulls, 4); i++) life.push((r() - 0.5) * 70, 12 + r() * 8, 50 + r() * 35, 0, 1.4, 8 + r() * 8, r() * 6.28, LIFE.glider, [1, 1, 1]);
@@ -481,12 +563,12 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
     if (variants === 1) for (let i = 0; i < inst.count; i++) inst.shape[i * 4 + 3] = 0;
     kits.push({ name, base: g.build(), inst, sea });
   };
-  build("grass", grass, false, (g, rr) => P.grassTuft(g, rr, D.grass.base, D.grass.tip, q === 0 ? 6 : q === 1 ? 7 : 9), 1);
-  species.forEach((s, i) => build(`plant-${s.kind}-${i}`, flowerInst[i], false, (g, rr) => plantShape(s.kind, g, rr, s.leaf), 1));
-  reef.forEach((s, i) => build(`reef-${s.kind}-${i}`, reefInst[i], true, (g, rr) => seaShape(s.kind, g, rr, s.leaf ?? C(0x5a9a4a)), 1));
-  build("pebbles", pebbles, false, (g, rr, v) => P.pebble(g, rr, v === 1 ? D.mossyPebbles : undefined));
-  build("plot-border", border, true, (g, rr) => P.pebble(g, rr, C(0x5a8a3a)), 1, false);
-  build("seabed", litter, true, (g, rr, v) => (v === 0 ? P.urchin(g, rr) : v === 1 ? P.starfish(g, rr) : v === 2 ? P.shell(g, rr) : P.pebble(g, rr, C(0x5a8a3a))), 4);
+  build("grass", grass, false, (g, rr) => P.grassTuft(g, rr, D.grass.base, D.grass.tip, [6, 9, 12][q], undefined, q === 2 ? 3 : 2), 1);
+  species.forEach((s, i) => build(`plant-${s.kind}-${i}`, flowerInst[i], false, (g, rr) => plantShape(s, g, rr, q), 1));
+  reef.forEach((s, i) => build(`reef-${s.kind}-${i}`, reefInst[i], true, (g, rr) => seaShape(s.kind, g, rr, s.leaf ?? C(0x5a9a4a), q), 1));
+  build("pebbles", pebbles, false, (g, rr, v) => P.pebble(g, rr, v === 1 ? D.mossyPebbles : undefined, q));
+  build("plot-border", border, true, (g, rr) => P.pebble(g, rr, C(0x5a8a3a), q), 1, false);
+  build("seabed", litter, true, (g, rr, v) => (v === 0 ? P.urchin(g, rr) : v === 1 ? P.starfish(g, rr, q) : v === 2 ? P.shell(g, rr, q) : P.pebble(g, rr, C(0x5a8a3a), q)), 4);
 
   return {
     kits, near: near.build(), far: far.build(), glow: glow.build(), lava: lava ? lava.build() : null,
@@ -494,31 +576,42 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   };
 }
 
-function plantShape(kind: PlantKind, g: Geo, r: () => number, leaf: RGB): void {
-  switch (kind) {
-    case "cushion": return P.cushion(g, r, leaf, 10, 0.115);
-    case "spike": return P.spikes(g, r, leaf, 3, 5);
-    case "daisy": return P.daisies(g, r, leaf, 5);
-    case "creeper": return P.creeper(g, r, leaf, 4);
-    case "rosette": return P.rosette(g, r, leaf, 11, 0.5);
-    case "shrub": return P.shrub(g, r, leaf, 10, 0.035, 3);
-    case "berryshrub": return P.shrub(g, r, leaf, 12, 0.05, 3);
-    case "fern": return P.fern(g, r, leaf, 7);
-    case "reed": return P.reeds(g, r, leaf, [1, 1, 1], 7);
-    case "broadleaf": return P.broadleaf(g, r, leaf, 6);
+function plantShape(s: Species, g: Geo, r: () => number, q: number): void {
+  const leaf = s.leaf, few = [3, 5, 7][q];
+  switch (s.kind) {
+    case "cushion": return P.cushion(g, r, leaf, [7, 11, 15][q], q);
+    case "spike": return P.spikes(g, r, leaf, 3, q);
+    case "daisy": return P.daisies(g, r, leaf, [4, 4, 7][q], q);
+    case "creeper": return P.creeper(g, r, leaf, [3, 4, 7][q], q);
+    case "rosette": return P.rosette(g, r, leaf, q);
+    case "bromeliad": return P.rosette(g, r, leaf, q, 0.62, true);
+    case "shrub": return P.shrub(g, r, leaf, q, "dots", few * 3);
+    case "berryshrub": return P.shrub(g, r, leaf, q, "berries", few);
+    case "hibiscus": return P.shrub(g, r, leaf, q, "hibiscus", few + 1, { len: 0.16, width: 0.056 });
+    case "bougain": return P.shrub(g, r, leaf, q, "bougain", few * 3, { len: 0.12, width: 0.044 });
+    case "frangipani": return P.shrub(g, r, leaf, q, "frangipani", few + 3, { len: 0.24, width: 0.05 });
+    case "seagrape": return P.seaGrape(g, r, leaf, q);
+    case "fern": return P.fern(g, r, leaf, q);
+    case "reed": return P.reeds(g, r, leaf, [1, 1, 1], 7, q);
+    case "broadleaf": return P.broadleaf(g, r, leaf, q);
+    case "monstera": return P.monstera(g, r, leaf, q);
+    case "bird": return P.birdOfParadise(g, r, leaf, q);
+    case "ginger": return P.ginger(g, r, leaf, q);
   }
 }
 
-function seaShape(kind: SeaKind, g: Geo, r: () => number, leaf: RGB): void {
+function seaShape(kind: SeaKind, g: Geo, r: () => number, leaf: RGB, q: number): void {
   switch (kind) {
-    case "branch": return P.branchCoral(g, r, 2);
-    case "head": return P.headCoral(g, r);
-    case "tube": return P.tubeCoral(g, r, 5);
-    case "fan": return P.seaFan(g, r);
-    case "kelp": return P.kelp(g, r, leaf, 3);
-    case "anemone": return P.anemone(g, r);
-    case "pen": return P.seaPen(g, r);
-    case "weed": return P.seaGrass(g, r, [0.75, 0.75, 0.75], [1.1, 1.1, 1.1], 9);
-    case "grass": return P.seaGrass(g, r, mul(leaf, 0.7), mix(leaf, [0.9, 1, 0.6], 0.3), 6);
+    case "branch": return P.branchCoral(g, r, q);
+    case "table": return P.tableCoral(g, r, q);
+    case "head": return P.headCoral(g, r, q);
+    case "leaf": return P.leafCoral(g, r, q);
+    case "tube": return P.tubeCoral(g, r, q);
+    case "fan": return P.seaFan(g, r, q);
+    case "kelp": return P.kelp(g, r, leaf, q);
+    case "anemone": return P.anemone(g, r, q);
+    case "pen": return P.seaPen(g, r, q);
+    case "weed": return P.seaGrass(g, r, [0.6, 0.6, 0.6], [1.15, 1.1, 1.1], [7, 9, 13][q], q === 0 ? 3 : 4);
+    case "grass": return P.seaGrass(g, r, mul(leaf, 0.6), mix(leaf, [0.9, 1, 0.5], 0.3), [5, 7, 10][q], q === 0 ? 3 : 4);
   }
 }

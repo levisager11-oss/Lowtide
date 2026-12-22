@@ -59,7 +59,7 @@
 .boards {
   --board: 74px;
   position: relative; isolation: isolate;
-  background-color: var(--wood-grey);
+  background-color: #c8ab84;
   background-image:
     repeating-linear-gradient(90deg, transparent 0 calc(var(--board) - 5px), rgba(20,10,3,.8) calc(var(--board) - 5px) calc(var(--board) - 2px), rgba(255,235,200,.2) calc(var(--board) - 2px) var(--board)),
     var(--tex-grain);

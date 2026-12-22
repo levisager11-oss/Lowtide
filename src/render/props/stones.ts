@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import {
   Builder, canvasTex, cyl, cone, curve, extrude, fbm3, fitTo, glowing, ico, jitter, lathe, material, mix, noise3,
-  paint, rgb, sat, shade, sphere, speckle, sstep, texMat, tf, torus, tube, warp, glintSprite,
+  paint, rgb, sat, shade, smoothNormals, sphere, speckle, sstep, texMat, tf, torus, tube, warp, glintSprite,
 } from "./kit";
 
 type Model = (variant: number) => THREE.Object3D;
@@ -47,9 +47,17 @@ const pebbles: Model = (variant) => {
 
 const rock: Model = (variant) => {
   const b = new Builder();
-  const g = ico(1, 3);
-  jitter(g, 0.22, 1.1, 7 + variant);
-  jitter(g, 0.05, 4.0, 3 + variant, false);
+  const g = ico(1, 9);
+  jitter(g, 0.26, 1.1, 7 + variant);
+  // Worn flat faces with soft edges, and a few cracks.
+  warp(g, (v) => {
+    const r = rand(90 + variant); let k = 1;
+    for (let i = 0; i < 9; i++) { const a = r() * 6.28, y = r() * 1.5 - 0.5, q = Math.sqrt(Math.max(0, 1 - y * y)), d = (v.x * Math.cos(a) * q + v.y * y + v.z * Math.sin(a) * q), lim = 0.74 + r() * 0.16; if (d > lim) k = Math.min(k, (lim + (d - lim) * 0.18) / d); }
+    v.multiplyScalar(k);
+    const c = Math.abs(fbm3(v.x * 1.7 + 3, v.y * 1.7, v.z * 1.7, 2, 31 + variant) - 0.5);
+    v.multiplyScalar(1 - 0.07 * sstep(0.05, 0, c));
+  });
+  jitter(g, 0.035, 5.0, 3 + variant, false);
   warp(g, (v) => {
     v.x *= 0.2; v.z *= 0.17; v.y *= 0.14;
     if (v.y < -0.05) v.y = -0.05 + (v.y + 0.05) * 0.25; // sits flat into the sand
@@ -58,6 +66,7 @@ const rock: Model = (variant) => {
   g.computeBoundingBox();
   const hk = 0.24 / g.boundingBox!.max.y;
   warp(g, (v) => { v.y = v.y * hk - 0.015; });
+  smoothNormals(g);
   const pal = [[0xa39a8e, 0x7f776e, 0xcfc4b3], [0x8d8e90, 0x66696e, 0xb9bbbd], [0xb09a82, 0x86725f, 0xd6c3a8]][variant % 3].map(rgb);
   const lichen = rgb(0xd9a441), wet = rgb(0x3b3632);
   paint(g, (x, y, z, nx, ny) => {

@@ -57,6 +57,12 @@ export function createGame(deps: { sim: Sim; bus: Bus; renderer: GameRenderer })
   bus.on("game:phase", () => tools.clearHistory());
   bus.on("game:screen", () => tools.clearHistory());
 
+  // Phones feel what falls and the big waves of the tide, a few times a second at most.
+  let felt = 0;
+  const feel = (ms: number) => { const now = Date.now(); if (state.screen !== "play" || now - felt < 260) return; felt = now; ctx.buzz(ms); };
+  bus.on("sim:collapse", (e) => { if (e.volume > 0.02) feel(Math.min(28, Math.round(8 + e.volume * 120))); });
+  bus.on("sim:wave", (e) => { if (state.phase !== "build" && e.power > 0.6) feel(Math.min(24, Math.round(6 + e.power * 14))); });
+
   const undoAllowed = () => tools.usable() === "ok" && (state.mode === "free" || state.phase === "build");
 
   function syncUndo(): void {

@@ -34,6 +34,18 @@ Stats moments (`toki.event`, `TOKI_EVENTS` in `src/game/progress.ts`), each coun
 | `treasure_found` | A treasure was picked up. |
 | `new_beach` | A run, a free build or the tide of the day started on Coral Cove or the Desert Delta. |
 
+## Pictures
+
+`dev/pictures.mjs` takes the cover, Toki's screenshots and the pictures of the hut's own castles from the running game. The castle on the cover is `dev/cover-castle.ts`. Run it again when the look changes (the beaches' postcards are `public/cards`, 720x405).
+
+```bash
+npx vite --port 5240
+```
+
+```bash
+node dev/pictures.mjs http://127.0.0.1:5240/ public
+```
+
 ## Recording mode
 
 `?record=1&scene=<0-4>&seed=<number>` is for [toki-clips](https://github.com/levisager11-oss/toki-clips), which films the daily promo videos: one scene plays by itself with no interface, the same way for the same seed (`src/record.ts`). Players never load that code.

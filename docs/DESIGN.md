@@ -24,6 +24,22 @@ reef, and after dark torches and lanterns throw warm pools of light on the sand.
 their own castles with **the garden**: plants, coral, torches, fences and a beach ball
 (`src/core/catalog.ts`). All objects and scenery are Lowtide's own designs.
 
+**Tropical** (3.0): turquoise water over a living reef, pale sand, palms, thatch, hibiscus and
+sea grape. Every beach goes tropical as far as it suits; the Nordic Shore and the Desert Delta keep
+their own nature. Animals belong to a beach (fish shoals, a turtle, a ray, dolphins; flamingos,
+herons, egrets; parrots) and never touch the game. A beach camp (parasol, deck chairs, towel,
+ball, coconut) stands beside the plot; nothing tall stands at the plot's edge or between the
+title's camera and the castle. How it is made:
+
+- **Sand** (`shaders/sand.ts`, `detail.ts`): grains, wind ripples, shell bits and pebbles are
+  drawn from a few textures painted on the graphics card at the start. Castle walls are lit as one
+  smooth face, not cell by cell.
+- **Plants** (`scenery/foliage.ts`, `props/garden.ts`): leaves and petals are cut out by the
+  shader on a few curved cards, so a hibiscus or a fern has real outlines for few triangles.
+- **Water** (`shaders/water.ts`, `SEA` in `shaders/common.ts`): soft lines of lace on the
+  sheltered shallows and breakers that rise in places, break there first and tear into tongues.
+  Both are only a picture: the waves of the simulation, and with them every result, are the same.
+
 **Toy scale**: the plot is 10.24 m of 4 cm cells, and everything the player handles (molds,
 brushes, things, the crab) and the scenery around it is `TOY = 2` times life size in those
 metres (`src/core/constants.ts`). A bucket tower is about 0.64 m wide (16 cells), so battlements
@@ -236,6 +252,16 @@ Everything looks hand-painted on wood by someone who has run this hut for thirty
 - **Touch**: targets at least 44 px, the tool rack reachable with one thumb, portrait and
   landscape both first-class, safe areas respected, nothing important under the thumb zone.
 
+- **The title** (3.0): the modes are surfboards on two bamboo poles (`src/ui/surfboard.ts` draws
+  them), under a sunset sign with hibiscus and palm leaves. **Challenges** are painted boards on
+  the wall; a tap turns one over, and its back is as wide and as long as its text needs and stays
+  on the screen. **Postcards** in the hut are photos of the beaches (`public/cards`).
+
+**What the hand feels** (3.0): a mold lands with a dip of the camera, things put down drop in,
+squash and settle, a tower that falls or a big wave shakes the picture a little and is felt in the
+hand on a phone. The shake is off with `prefers-reduced-motion`, the vibration with its setting.
+None of it changes what the sand, the sea or the points do.
+
 ## 13. Sound
 
 Everything is made live with the Web Audio API: no audio files. Surf that follows the real
@@ -274,6 +300,11 @@ itself. 60 fps on a mid phone at "low", everything on at "high".
 - **The plot's textures** follow the simulation piece by piece: drawn heights and normals only
   round the cells whose shape changed (`src/render/plotdata.ts`), and the drawn-height passes
   only over packed sand (`src/render/display.ts`).
+- **Below high quality** (3.0) the sand and the sea look into their textures as rarely as possible:
+  one look where high takes several, no pebbles where none lie, no fine ripples in the open sea,
+  and no anisotropy. three.js does not pass a render target's texture settings on once it is made,
+  so `detail.ts` sets those itself. Judge a change by the processor time a picture takes in the
+  software renderer, old against new, not by frames a second.
 - The shadow pass draws casters with the picture's lights and fog, so each material is one
   shader program, not two.
 

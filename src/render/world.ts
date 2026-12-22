@@ -163,7 +163,7 @@ export function createWorld(u: Shared): World {
           dyn.add(m);
           // the big leafy plants cast real shadows (the shadow map draws them with their own
           // instanced material); grass, flowers and the reef don't need to
-          if (q > 0 && /shrub|broadleaf|fern|reed/.test(k.name)) casters.push(m);
+          if (q > 0 && /shrub|hibiscus|bougain|frangipani|seagrape|leaf|monstera|fern|reed|bird|ginger/.test(k.name)) casters.push(m);
         }
         k.base.dispose();
       }

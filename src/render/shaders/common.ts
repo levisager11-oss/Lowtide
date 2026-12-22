@@ -5,6 +5,8 @@
 //   FOG       distance haze that fades into the sky's horizon colour
 //   PLOT      sampling the simulation's grids (ground, water) with manual bilinear filtering, and the
 //             smoothed ground (bicubic, baked at twice the grid's resolution, with its slope)
+//   DETAIL    lookups into the tiling detail textures (grains, ripples, cracks: see detail.ts)
+//   SHADOWS   shadows of things from the maps looking down the sun: propShadow(worldPos)
 //   LIGHTS    warm point lights (lanterns, torches, lamps): pointLights(worldPos, normal)
 //   SEA       the sea surface height: swell, incoming wave fronts, run-up, and the plot's own water
 //   SAND      the sand material (shared by the plot and the beach around it)
@@ -65,6 +67,7 @@ uniform float uWetLine;
 uniform float uEdge;
 uniform sampler2D uHeight;   // RG32F: ground, base (nearest; filtered by hand)
 uniform sampler2D uWater;    // RGBA32F: depth, vx, vz, foam (nearest; filtered by hand)
+uniform sampler2D uFace;     // RGBA16F: which way built faces look: a wide soft slope (rg) (linear)
 uniform sampler2D uSmooth;   // RGBA16F: smoothed ground, its slope d/dx, d/dz, ground minus base (linear)
 // Warm point lights (lanterns, torches, the scenery's lamps): see src/render/lights.ts.
 uniform vec4 uLightPos[8];   // xyz position (m), w reach (m); w <= 0: unused
@@ -83,6 +86,116 @@ uniform float uCaustics;
 // Things standing on the plot nearest the camera's focus: x, z, footprint radius, height (m);
 // w <= 0: unused (see index.ts). Contact shading on the sand, foam rings where they stand in water.
 uniform vec4 uThings[16];
+// Tiling detail textures (detail.ts).
+uniform sampler2D uGrainTex;
+uniform sampler2D uWaveTex;
+uniform sampler2D uDetailTex;
+`;
+
+/** Lookups into the detail textures (fragment shaders only: they need screen derivatives). */
+export const DETAIL = /* glsl */ `
+// One of the tiling textures wrapped round a surface: from above on flat ground, from the sides on
+// walls, eased from one to the next. rgba as in the texture; slope (gb of the grains) goes to n.
+vec4 wrapTex(sampler2D tex, vec3 p, vec3 N, float scale, out vec3 n) {
+  vec3 q = p * scale, dx = dFdx(q), dy = dFdy(q);
+  vec3 a = abs(N);
+  float top = smoothstep(0.45, 0.75, a.y);
+  float sx = smoothstep(-0.12, 0.12, a.x - a.z);
+  vec4 s = vec4(0.0); n = vec3(0.0);
+  if (top > 0.0) { vec4 t = textureGrad(tex, q.xz, dx.xz, dy.xz); s += t * top; n += vec3(t.g - 0.5, 0.0, t.b - 0.5) * top; }
+  if (top < 1.0) {
+    float k = 1.0 - top;
+    if (sx > 0.0) { vec4 t = textureGrad(tex, q.zy + 0.37, dx.zy, dy.zy); s += t * (k * sx); n += vec3(0.0, t.b - 0.5, t.g - 0.5) * (k * sx); }
+    if (sx < 1.0) { vec4 t = textureGrad(tex, q.xy, dx.xy, dy.xy); s += t * (k * (1.0 - sx)); n += vec3(t.g - 0.5, t.b - 0.5, 0.0) * (k * (1.0 - sx)); }
+  }
+  return s;
+}
+// The slope of rippled water (x, z), made of three layers of the wave texture drifting over each
+// other; k: how much of the finest one.
+vec2 waveSlope(vec2 p, float scale, float t, float k) {
+  vec2 a = texture(uWaveTex, p * scale + vec2(0.03, -0.055) * t).rg;
+  vec2 b = texture(uWaveTex, vec2(p.y, -p.x) * scale * 0.61 + vec2(-0.041, 0.022) * t + 0.3).rg;
+  vec2 g = (a - 0.5) + vec2(-b.y + 0.5, b.x - 0.5) * 0.7;
+  if (k > 0.0) g += (texture(uWaveTex, p * scale * 3.7 + vec2(-0.09, -0.15) * t).rg - 0.5) * k;
+  return g;
+}
+// The net of light on the bed: two copies sliding over each other, bright where both are.
+float causticNet(vec2 p, float t) {
+  float a = texture(uWaveTex, p + vec2(0.021, 0.034) * t).a;
+  float b = texture(uWaveTex, vec2(0.8 * p.x + 0.6 * p.y, -0.6 * p.x + 0.8 * p.y) * 0.83 + vec2(-0.029, 0.018) * t + 0.5).a;
+  float m = min(a, b);
+  return m * m * 5.0 + a * b * 0.7;
+}
+// Foam: the walls between bubbles, fewer and thinner as the foam goes (amount 1 .. 0).
+float foamWeb(vec2 p, float amount) {
+  if (amount <= 0.01) return 0.0;
+  float w = texture(uDetailTex, p).a, w2 = texture(uDetailTex, p * 2.63 + 0.31).a;
+  float h = w * 0.68 + w2 * 0.42;
+  return smoothstep(1.02 - amount * 1.05, 1.16 - amount * 0.86, h) * smoothstep(0.0, 0.12, amount);
+}
+`;
+
+export const SHADOWS = /* glsl */ `
+uniform sampler2D uPropShadow;
+uniform mat4 uPropShadowMatrix;
+uniform float uPropShadowOn;
+uniform vec2 uPropShadowTexel;
+uniform sampler2D uPropShadow2;
+uniform mat4 uPropShadowMatrix2;
+uniform float uPropShadowOn2;
+uniform vec2 uPropShadowTexel2;
+// Shadows of things (flags, rocks, the crab, palms, the hut) from a depth map looking down the
+// sun: bilinear percentage-closer taps on a small disc, soft and clean.
+float shadowTap(sampler2D map, vec2 uv, float z) {
+  vec2 sz = vec2(textureSize(map, 0));
+  vec2 c = uv * sz - 0.5;
+  vec2 i = floor(c); vec2 f = c - i;
+  ivec2 b = ivec2(i);
+  ivec2 mx = ivec2(sz) - 1;
+  float s00 = step(z, texelFetch(map, clamp(b, ivec2(0), mx), 0).r);
+  float s10 = step(z, texelFetch(map, clamp(b + ivec2(1, 0), ivec2(0), mx), 0).r);
+  float s01 = step(z, texelFetch(map, clamp(b + ivec2(0, 1), ivec2(0), mx), 0).r);
+  float s11 = step(z, texelFetch(map, clamp(b + ivec2(1, 1), ivec2(0), mx), 0).r);
+  return mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);
+}
+float shadowDisc(sampler2D map, vec2 uv, float z, vec2 r) {
+#if QUALITY == 0
+  return shadowTap(map, uv, z);
+#else
+  // A rotated disc of taps (rotation per pixel, interleaved), about 2.5 texels wide.
+  float a = fract(dot(gl_FragCoord.xy, vec2(0.7548777, 0.5698403))) * 6.2831853;
+  mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a));
+  float sum = 0.0;
+  #if QUALITY == 2
+  const int NT = 8;
+  #else
+  const int NT = 4;
+  #endif
+  for (int k = 0; k < NT; k++) {
+    float t = (float(k) + 0.5) / float(NT);
+    float ang = float(k) * 2.39996323;
+    vec2 o = R * vec2(cos(ang), sin(ang)) * sqrt(t);
+    sum += shadowTap(map, uv + o * r, z);
+  }
+  return sum / float(NT);
+#endif
+}
+// 1 lit .. 0 shadowed. The near map where it reaches (crisp), the wide one around it.
+float propShadow(vec3 wp) {
+  if (uPropShadowOn > 0.5) {
+    vec4 sc = uPropShadowMatrix * vec4(wp, 1.0);
+    vec3 s = sc.xyz / sc.w * 0.5 + 0.5;
+    if (s.x > 0.01 && s.y > 0.01 && s.x < 0.99 && s.y < 0.99 && s.z < 1.0)
+      return shadowDisc(uPropShadow, s.xy, s.z - 0.0015, uPropShadowTexel * 1.6);
+  }
+  if (uPropShadowOn2 > 0.5) {
+    vec4 sc = uPropShadowMatrix2 * vec4(wp, 1.0);
+    vec3 s = sc.xyz / sc.w * 0.5 + 0.5;
+    if (s.x > 0.0 && s.y > 0.0 && s.x < 1.0 && s.y < 1.0 && s.z < 1.0)
+      return shadowDisc(uPropShadow2, s.xy, s.z - 0.0012, uPropShadowTexel2 * 1.3);
+  }
+  return 1.0;
+}
 `;
 
 export const LIGHTS = /* glsl */ `
@@ -276,6 +389,7 @@ vec2 plotLevel(vec2 xz) {
 // The smoothed ground (see plotdata.ts): rounder than the 4 cm grid, crisp where walls are.
 vec2 smoothUV(vec2 xz) { return clamp(plotUV(xz), 0.0, 1.0); }
 vec4 plotSmooth(vec2 xz) { return texture(uSmooth, smoothUV(xz)); }
+vec2 plotFace(vec2 xz) { return texture(uFace, smoothUV(xz)).rg; }
 float plotGroundS(vec2 xz) { return texture(uSmooth, smoothUV(xz)).r; }
 vec3 slopeNormal(vec2 g) { return normalize(vec3(-g.x, 1.0, -g.y)); }
 `;
@@ -300,13 +414,18 @@ float frontsH(vec2 p, inout float foam) {
     vec4 fr = uFronts[i];
     if (fr.y <= 0.0) continue;
     float zc = fr.x + sin(p.x * 0.045 + fr.w) * 0.9 + sin(p.x * 0.13 + fr.w * 2.3) * 0.35;
-    float dz = p.y - zc;                            // > 0: behind the crest, out at sea
     float near = 1.0 - smoothstep(PLOT_HALF + 1.0, PLOT_HALF + 16.0, zc);   // 1 close to the shore
+    // Out at sea the crest bows and stands higher in places: there it breaks first, and the white
+    // spreads sideways from them as the wave runs in (by the plot it is one line again).
+    float peak = 0.5 + 0.5 * sin(p.x * 0.19 + fr.w * 3.1 + 1.7 * sin(p.x * 0.083 + fr.w));
+    float off = 1.0 - smoothstep(0.62, 0.97, near);
+    zc += off * (sin(p.x * 0.071 + fr.w * 1.7) * 1.1 - peak * 0.8 + sin(p.x * 0.52 + fr.w * 5.0) * 0.22);
+    float dz = p.y - zc;                            // > 0: behind the crest, out at sea
     float w = dz < 0.0 ? mix(1.6, 0.55, near) : mix(3.6, 2.6, near);
     float prof = exp(-dz * dz / (w * w));
-    float amp = fr.y * (0.16 + 0.22 * near);
+    float amp = fr.y * (0.16 + 0.22 * near) * mix(1.0, 0.7 + 0.5 * peak, off);
     h += amp * prof;
-    float brk = smoothstep(0.25, 0.9, near * (0.5 + fr.y));
+    float brk = smoothstep(0.25, 0.9, near * (0.5 + fr.y) - off * (0.42 - 0.62 * peak));
     foam += brk * fr.y * (smoothstep(0.35, 0.95, prof) * (dz < 0.6 ? 1.0 : 0.6) + (dz > 0.0 ? exp(-dz / 3.5) * 0.45 : 0.0));
   }
   return h;

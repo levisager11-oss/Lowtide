@@ -133,7 +133,7 @@ const dunes: Look = {
   },
   cloudCover: 0.34, cloudSharp: 0.8, discSize: 1.05, discIntensity: 14,
   fogDensity: 0.0006, exposure: 1.0, night: 0, stars: 0, biolum: 0,
-  sandDry: 0xf4c888, sandDamp: 0xd6a066, sandWet: 0xa06a3a, sandSpeck: 0x8a7660,
+  sandDry: 0xf9d9a8, sandDamp: 0xdcae76, sandWet: 0xa06a3a, sandSpeck: 0x8a7660,
   sandPacked: 0xeeb46e,
   grain: 0.8, glitter: 1, glitterTint: 0xfff4dc,
   pebbles: 1, pebble: 0x6c6058, shell: 0xfff2e2,
@@ -176,7 +176,7 @@ const lagoon: Look = {
   },
   cloudCover: 0.26, cloudSharp: 0.85, discSize: 1.3, discIntensity: 16,
   fogDensity: 0.0005, exposure: 0.76, night: 0, stars: 0, biolum: 0,
-  sandDry: 0xf0d2ac, sandDamp: 0xd6a880, sandWet: 0xa87a58, sandSpeck: 0xc49a80,
+  sandDry: 0xf9e4c8, sandDamp: 0xdeb893, sandWet: 0xa87a58, sandSpeck: 0xc49a80,
   sandPacked: 0xeabf92,
   grain: 0.65, glitter: 0.9, glitterTint: 0xffffff,
   pebbles: 0.9, pebble: 0xd08a7c, shell: 0xffffff,
@@ -313,8 +313,8 @@ const coral: Look = {
   },
   morning: {
     zenith: 0x4084dc, horizon: 0xf6d6dc, glow: 0xffc0b8,
-    sun: 0xffdcd0, sunIntensity: 1.3,
-    ambient: 0x9aa2ec, ambientIntensity: 0.46, bounce: 0xf8c0c0,
+    sun: 0xffd8c4, sunIntensity: 1.7,
+    ambient: 0xc4bcec, ambientIntensity: 0.56, bounce: 0xffc8b8,
     cloudLit: 0xffe8ec, cloudShade: 0xb0a6d8,
   },
   golden: {

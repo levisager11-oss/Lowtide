@@ -20,6 +20,7 @@ import type { CameraMode, CursorSpec, FxSystem, PropSystem, Quality, RenderCtx, 
 import { createProps } from "./props";
 import { createFx } from "./fx";
 import { LOOKS, lightAt, type Light, type Look } from "./looks";
+import { createDetail } from "./detail";
 import { createShared } from "./uniforms";
 import { createPlotData } from "./plotdata";
 import { createTerrain } from "./terrain";
@@ -83,6 +84,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   camera.layers.enable(0);
 
   const u = createShared();
+  const detail = createDetail(gl, u);
   const env: RenderEnv = {
     sunDir: new THREE.Vector3(0, 0.2, 1).normalize(), sunColor: new THREE.Color(), skyColor: new THREE.Color(), fogColor: new THREE.Color(),
     sandDry: new THREE.Color(), sandWet: new THREE.Color(), night: 0, windX: 0, windZ: 0, time: 0, quality: "medium",
@@ -166,6 +168,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     if (m.customDepthMaterial) return m.customDepthMaterial;
     const mat = m.material as THREE.Material;
     if (!mat || Array.isArray(mat)) return depthMat;
+    if (mat.userData.depth) return mat.userData.depth as THREE.Material;
     if ((mat as THREE.ShaderMaterial).isShaderMaterial) return null;   // its own: wind, instancing, discard
     const mm = mat as THREE.MeshStandardMaterial;
     if (mat.alphaTest > 0 && (mm.map || mm.alphaMap)) {
@@ -293,6 +296,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   const landed: { t0: number; power: number; phase: number }[] = [];
   /** Fronts the sim has taken over at the plot's seaward edge, still rolling on beside the plot. */
   const rolling: Tracked[] = [];
+  const offs: (() => void)[] = [];
   let runupMem = 0;
   let perfLast = 0, wasIdle = false;
   // Last step of auto quality: low and still slow drops the pixel ratio to 1.
@@ -350,6 +354,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
 
   function setQualityLevel(qq: Quality): void {
     quality = qq; q = QN[qq]; env.quality = qq;
+    detail.setQuality(q);
     post.setQuality(q);
     terrain.build(beach, q);
     sky.setQuality(q);
@@ -488,12 +493,12 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     // half-depth kept sharp around the focus (m; title: the castle's own radius), blur scale and
     // max (fractions of the picture height). Play keeps a whole 5 m castle sharp; the blur starts
     // beyond it.
-    play: [3.4, 0.016, 0.012],
-    visit: [3.2, 0.02, 0.014],
-    title: [0, 0.12, 0.03],
-    photo: [2.4, 0.04, 0.02],
+    play: [4.6, 0.009, 0.0062],
+    visit: [4.4, 0.011, 0.007],
+    title: [0, 0.06, 0.013],
+    photo: [3.4, 0.02, 0.01],
   };
-  const dofNow = { band: 3.4, scale: 0.016, max: 0.012 };
+  const dofNow = { band: 4.6, scale: 0.009, max: 0.0062 };
   const dofOpts: DofOpts = { focus: 10, band: 0.2, scale: 0.02, max: 0.012 };
   const grade: GradeOpts = { saturation: 1, contrast: 0, split: 0, lift: 0, shadowTint: new THREE.Color(), highTint: new THREE.Color() };
   const fwd = new THREE.Vector3();
@@ -728,6 +733,9 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
           if (!mats.length) return;
           for (const x of mats) seen.add(x);
           waits.push(compile(o, camera, sceneRT, scene));
+          // What it throws its shadow with.
+          const d = (mats[0].userData.depth as THREE.Material | undefined);
+          if (d && nearC.rt) { const was = m.material; m.material = d; waits.push(compile(o, nearC.cam, nearC.rt, scene)); m.material = was; }
         });
         const probe = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), depthMat);
         probe.layers.set(SHADOW_LAYER);
@@ -774,15 +782,29 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     moldIcon(mold: MoldId, size = 96) { return icons.mold(mold, size, u.uSandDry.value.clone()); },
     setCrab(on: boolean, shell: CrabShellId) { try { props?.setCrab(on, shell); } catch (e) { console.error(e); } },
     dispose() {
+      for (const off of offs) off();
       input.dispose();
       cursor.dispose();
       try { props?.dispose(); } catch { /* */ }
       try { fx?.dispose(); } catch { /* */ }
-      terrain.dispose(); sky.dispose(); world.dispose(); plotData.dispose(); post.dispose(); icons.dispose();
+      detail.dispose(); terrain.dispose(); sky.dispose(); world.dispose(); plotData.dispose(); post.dispose(); icons.dispose();
       nearC.rt?.dispose(); wideC.rt?.dispose(); depthMat.dispose();
       gl.dispose();
     },
   };
+  // What the ground feels goes through the camera: a tower coming down, a big wave, the flag's fall,
+  // a mold pressed into the sand. Small on purpose (a few pixels), and never on the title.
+  const played = () => rig.mode === "play" || rig.mode === "photo";
+  offs.push(
+    bus.on("sim:collapse", (e) => {
+      if (!played()) return;
+      const away = Math.hypot(e.x - rig.focus.x, e.z - rig.focus.z);
+      rig.shake(Math.min(0.55, 0.12 + e.volume * 2.4) * THREE.MathUtils.clamp(1.3 - away / 9, 0.2, 1));
+    }),
+    bus.on("sim:wave", (e) => { if (played() && e.power > 0.45) rig.shake(Math.min(0.45, 0.12 + (e.power - 0.45) * 0.5)); }),
+    bus.on("sim:thing", (e) => { if (played() && e.kind === "flag" && e.what === "fell") rig.shake(0.5); }),
+    bus.on("game:stamp", (e) => { if (e.ok) rig.thud(Math.min(1, 0.3 + e.radius * 0.45)); }),
+  );
   resize();
   // For the dev harness and tinkering in the console (not part of the contract).
   Object.defineProperty(renderer, "__debug", {
