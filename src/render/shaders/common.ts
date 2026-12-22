@@ -65,6 +65,7 @@ uniform float uWetLine;
 uniform float uEdge;
 uniform sampler2D uHeight;   // RG32F: ground, base (nearest; filtered by hand)
 uniform sampler2D uWater;    // RGBA32F: depth, vx, vz, foam (nearest; filtered by hand)
+uniform sampler2D uFace;     // RGBA16F: which way built faces look: a wide soft slope (rg) (linear)
 uniform sampler2D uSmooth;   // RGBA16F: smoothed ground, its slope d/dx, d/dz, ground minus base (linear)
 // Warm point lights (lanterns, torches, the scenery's lamps): see src/render/lights.ts.
 uniform vec4 uLightPos[8];   // xyz position (m), w reach (m); w <= 0: unused
@@ -83,6 +84,53 @@ uniform float uCaustics;
 // Things standing on the plot nearest the camera's focus: x, z, footprint radius, height (m);
 // w <= 0: unused (see index.ts). Contact shading on the sand, foam rings where they stand in water.
 uniform vec4 uThings[16];
+// Tiling detail textures (detail.ts).
+uniform sampler2D uGrainTex;
+uniform sampler2D uWaveTex;
+uniform sampler2D uDetailTex;
+`;
+
+/** Lookups into the detail textures (fragment shaders only: they need screen derivatives). */
+export const DETAIL = /* glsl */ `
+// One of the tiling textures wrapped round a surface: from above on flat ground, from the sides on
+// walls, eased from one to the next. rgba as in the texture; slope (gb of the grains) goes to n.
+vec4 wrapTex(sampler2D tex, vec3 p, vec3 N, float scale, out vec3 n) {
+  vec3 q = p * scale, dx = dFdx(q), dy = dFdy(q);
+  vec3 a = abs(N);
+  float top = smoothstep(0.45, 0.75, a.y);
+  float sx = smoothstep(-0.12, 0.12, a.x - a.z);
+  vec4 s = vec4(0.0); n = vec3(0.0);
+  if (top > 0.0) { vec4 t = textureGrad(tex, q.xz, dx.xz, dy.xz); s += t * top; n += vec3(t.g - 0.5, 0.0, t.b - 0.5) * top; }
+  if (top < 1.0) {
+    float k = 1.0 - top;
+    if (sx > 0.0) { vec4 t = textureGrad(tex, q.zy + 0.37, dx.zy, dy.zy); s += t * (k * sx); n += vec3(0.0, t.b - 0.5, t.g - 0.5) * (k * sx); }
+    if (sx < 1.0) { vec4 t = textureGrad(tex, q.xy, dx.xy, dy.xy); s += t * (k * (1.0 - sx)); n += vec3(t.g - 0.5, t.b - 0.5, 0.0) * (k * (1.0 - sx)); }
+  }
+  return s;
+}
+// The slope of rippled water (x, z), made of three layers of the wave texture drifting over each
+// other; k: how much of the finest one.
+vec2 waveSlope(vec2 p, float scale, float t, float k) {
+  vec2 a = texture(uWaveTex, p * scale + vec2(0.03, -0.055) * t).rg;
+  vec2 b = texture(uWaveTex, vec2(p.y, -p.x) * scale * 0.61 + vec2(-0.041, 0.022) * t + 0.3).rg;
+  vec2 g = (a - 0.5) + vec2(-b.y + 0.5, b.x - 0.5) * 0.7;
+  if (k > 0.0) g += (texture(uWaveTex, p * scale * 3.7 + vec2(-0.09, -0.15) * t).rg - 0.5) * k;
+  return g;
+}
+// The net of light on the bed: two copies sliding over each other, bright where both are.
+float causticNet(vec2 p, float t) {
+  float a = texture(uWaveTex, p + vec2(0.021, 0.034) * t).a;
+  float b = texture(uWaveTex, vec2(0.8 * p.x + 0.6 * p.y, -0.6 * p.x + 0.8 * p.y) * 0.83 + vec2(-0.029, 0.018) * t + 0.5).a;
+  float m = min(a, b);
+  return m * m * 5.0 + a * b * 0.7;
+}
+// Foam: the walls between bubbles, fewer and thinner as the foam goes (amount 1 .. 0).
+float foamWeb(vec2 p, float amount) {
+  if (amount <= 0.01) return 0.0;
+  float w = texture(uDetailTex, p).a, w2 = texture(uDetailTex, p * 2.63 + 0.31).a;
+  float h = w * 0.68 + w2 * 0.42;
+  return smoothstep(1.02 - amount * 1.05, 1.16 - amount * 0.86, h) * smoothstep(0.0, 0.12, amount);
+}
 `;
 
 export const LIGHTS = /* glsl */ `
@@ -276,6 +324,7 @@ vec2 plotLevel(vec2 xz) {
 // The smoothed ground (see plotdata.ts): rounder than the 4 cm grid, crisp where walls are.
 vec2 smoothUV(vec2 xz) { return clamp(plotUV(xz), 0.0, 1.0); }
 vec4 plotSmooth(vec2 xz) { return texture(uSmooth, smoothUV(xz)); }
+vec2 plotFace(vec2 xz) { return texture(uFace, smoothUV(xz)).rg; }
 float plotGroundS(vec2 xz) { return texture(uSmooth, smoothUV(xz)).r; }
 vec3 slopeNormal(vec2 g) { return normalize(vec3(-g.x, 1.0, -g.y)); }
 `;

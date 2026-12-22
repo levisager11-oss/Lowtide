@@ -20,6 +20,7 @@ import type { CameraMode, CursorSpec, FxSystem, PropSystem, Quality, RenderCtx, 
 import { createProps } from "./props";
 import { createFx } from "./fx";
 import { LOOKS, lightAt, type Light, type Look } from "./looks";
+import { createDetail } from "./detail";
 import { createShared } from "./uniforms";
 import { createPlotData } from "./plotdata";
 import { createTerrain } from "./terrain";
@@ -83,6 +84,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   camera.layers.enable(0);
 
   const u = createShared();
+  const detail = createDetail(gl, u);
   const env: RenderEnv = {
     sunDir: new THREE.Vector3(0, 0.2, 1).normalize(), sunColor: new THREE.Color(), skyColor: new THREE.Color(), fogColor: new THREE.Color(),
     sandDry: new THREE.Color(), sandWet: new THREE.Color(), night: 0, windX: 0, windZ: 0, time: 0, quality: "medium",
@@ -350,6 +352,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
 
   function setQualityLevel(qq: Quality): void {
     quality = qq; q = QN[qq]; env.quality = qq;
+    detail.setQuality(q);
     post.setQuality(q);
     terrain.build(beach, q);
     sky.setQuality(q);
@@ -778,7 +781,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       cursor.dispose();
       try { props?.dispose(); } catch { /* */ }
       try { fx?.dispose(); } catch { /* */ }
-      terrain.dispose(); sky.dispose(); world.dispose(); plotData.dispose(); post.dispose(); icons.dispose();
+      detail.dispose(); terrain.dispose(); sky.dispose(); world.dispose(); plotData.dispose(); post.dispose(); icons.dispose();
       nearC.rt?.dispose(); wideC.rt?.dispose(); depthMat.dispose();
       gl.dispose();
     },

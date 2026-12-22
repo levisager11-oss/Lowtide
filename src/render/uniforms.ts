@@ -42,6 +42,10 @@ export function createShared() {
     uEdge: num(HALF),
     /** The top of the highest thing on the plot (m): nothing above it casts a shadow. */
     uPlotTop: num(1),
+    // Tiling detail textures (detail.ts).
+    uGrainTex: { value: null as THREE.Texture | null },
+    uWaveTex: { value: null as THREE.Texture | null },
+    uDetailTex: { value: null as THREE.Texture | null },
     // Plot grids.
     uHeight: { value: null as THREE.Texture | null },
     uWater: { value: null as THREE.Texture | null },
@@ -51,6 +55,8 @@ export function createShared() {
     /** The plot mesh's step per tile (plotdata.ts), read by the plot's vertex shader. */
     uTiles: { value: null as THREE.Texture | null },
     uSmooth: { value: null as THREE.Texture | null },
+    /** Which way the faces of built sand look (a wide, soft slope of the ground: see faceFragment). */
+    uFace: { value: null as THREE.Texture | null },
     // Shadows of things.
     uPropShadow: { value: null as THREE.Texture | null },
     uPropShadowMatrix: { value: new THREE.Matrix4() },
