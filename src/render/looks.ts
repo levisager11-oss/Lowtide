@@ -313,8 +313,8 @@ const coral: Look = {
   },
   morning: {
     zenith: 0x4084dc, horizon: 0xf6d6dc, glow: 0xffc0b8,
-    sun: 0xffdcd0, sunIntensity: 1.3,
-    ambient: 0x9aa2ec, ambientIntensity: 0.46, bounce: 0xf8c0c0,
+    sun: 0xffd8c4, sunIntensity: 1.7,
+    ambient: 0xc4bcec, ambientIntensity: 0.56, bounce: 0xffc8b8,
     cloudLit: 0xffe8ec, cloudShade: 0xb0a6d8,
   },
   golden: {

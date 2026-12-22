@@ -244,13 +244,13 @@ export function clump(g: Geo, c: THREE.Vector3, rx: number, ry: number, r: R, o:
   const low = o.low ?? -0.45;
   const dark = mul(o.leaf, 0.42), fresh = mix(o.leaf, [0.75, 0.85, 0.12], 0.22);
   if (o.core ?? 1) {
-    // (few leaves: a small coarse heart, or it would show between them)
+    // (few leaves: a small coarse heart in a leafy green, since it shows between them)
     const few = o.n < 24, hr = few ? 0.6 : 0.74, b = new THREE.IcosahedronGeometry(1, few ? 0 : 1);
     const p = b.attributes.position;
     for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * rx * hr, Math.max(p.getY(i), low - 0.2) * ry * hr, p.getZ(i) * rx * hr);
     const bn = b.attributes.normal, nv = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) { nv.set(p.getX(i) / rx, p.getY(i) / ry, p.getZ(i) / rx).normalize(); bn.setXYZ(i, nv.x, nv.y, nv.z); }
-    g.add(b, { m: new THREE.Matrix4().makeTranslation(c.x, c.y, c.z), color: (lp) => mul(dark, 0.7 + 0.5 * Math.max(0, lp.y / ry)), mat: (lp) => [o.sway * 0.8, 0.1, 0, 0.25 + 0.3 * (lp.y / ry * 0.5 + 0.5)] });
+    g.add(b, { m: new THREE.Matrix4().makeTranslation(c.x, c.y, c.z), color: (lp) => mul(few ? mul(o.leaf, 0.72) : dark, 0.7 + 0.5 * Math.max(0, lp.y / ry)), mat: (lp) => [o.sway * 0.8, 0.1, 0, (few ? 0.5 : 0.25) + 0.3 * (lp.y / ry * 0.5 + 0.5)] });
   }
   const spin = r() * 6.28;
   for (let i = 0; i < o.n; i++) {
