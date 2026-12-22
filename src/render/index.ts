@@ -296,6 +296,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
   const landed: { t0: number; power: number; phase: number }[] = [];
   /** Fronts the sim has taken over at the plot's seaward edge, still rolling on beside the plot. */
   const rolling: Tracked[] = [];
+  const offs: (() => void)[] = [];
   let runupMem = 0;
   let perfLast = 0, wasIdle = false;
   // Last step of auto quality: low and still slow drops the pixel ratio to 1.
@@ -781,6 +782,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
     moldIcon(mold: MoldId, size = 96) { return icons.mold(mold, size, u.uSandDry.value.clone()); },
     setCrab(on: boolean, shell: CrabShellId) { try { props?.setCrab(on, shell); } catch (e) { console.error(e); } },
     dispose() {
+      for (const off of offs) off();
       input.dispose();
       cursor.dispose();
       try { props?.dispose(); } catch { /* */ }
@@ -790,6 +792,19 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, bus: Bus): R
       gl.dispose();
     },
   };
+  // What the ground feels goes through the camera: a tower coming down, a big wave, the flag's fall,
+  // a mold pressed into the sand. Small on purpose (a few pixels), and never on the title.
+  const played = () => rig.mode === "play" || rig.mode === "photo";
+  offs.push(
+    bus.on("sim:collapse", (e) => {
+      if (!played()) return;
+      const away = Math.hypot(e.x - rig.focus.x, e.z - rig.focus.z);
+      rig.shake(Math.min(0.55, 0.12 + e.volume * 2.4) * THREE.MathUtils.clamp(1.3 - away / 9, 0.2, 1));
+    }),
+    bus.on("sim:wave", (e) => { if (played() && e.power > 0.45) rig.shake(Math.min(0.45, 0.12 + (e.power - 0.45) * 0.5)); }),
+    bus.on("sim:thing", (e) => { if (played() && e.kind === "flag" && e.what === "fell") rig.shake(0.5); }),
+    bus.on("game:stamp", (e) => { if (e.ok) rig.thud(Math.min(1, 0.3 + e.radius * 0.45)); }),
+  );
   resize();
   // For the dev harness and tinkering in the console (not part of the contract).
   Object.defineProperty(renderer, "__debug", {

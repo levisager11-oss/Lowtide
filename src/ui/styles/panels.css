@@ -85,7 +85,7 @@
 .postcard::before { content: ""; position: absolute; left: calc(50% - 8px); top: -7px; width: 16px; height: 16px; border-radius: 50%; z-index: 3;
   background: radial-gradient(circle at 35% 30%, #fff 0 12%, var(--red) 38%, #6f1f12 100%); box-shadow: 2px 4px 3px rgba(0,0,0,.4); }
 .postcard__pic { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 1px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
-.postcard__pic .beach-art { width: 100%; height: 100%; display: block; }
+.postcard__pic .beach-art { width: 100%; height: 100%; display: block; object-fit: cover; }
 .postcard__greet { position: absolute; left: 10px; top: 8px; font-family: var(--f-hand); font-size: 15px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
 .postcard__name {
   position: absolute; left: 10px; right: 54px; bottom: 6px;
@@ -111,7 +111,7 @@
 .postcard .paddle { align-self: flex-start; }
 .postcard__buy { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .postcard__short { font-family: var(--f-hand); font-size: 16px; color: var(--red); }
-.postcard.is-locked .postcard__pic { filter: grayscale(0.85) brightness(0.8) sepia(0.25); }
+.postcard.is-locked .beach-art { filter: grayscale(0.3) brightness(0.8); }
 .postcard__rope { position: absolute; left: -10px; right: -10px; top: calc(28.1cqw); height: 9px; transform: rotate(-12deg);
   background: repeating-linear-gradient(-32deg, var(--rope) 0 3px, var(--rope-dark) 3px 4px, var(--rope-light) 4px 6px); border-radius: 4px; box-shadow: 0 3px 3px rgba(0,0,0,.35); }
 .postcard__lock { position: absolute; left: 50%; top: calc(28.1cqw - 18px); margin-left: -22px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px;
@@ -314,7 +314,7 @@
 .item:hover .item__stand { transform: rotate(var(--tilt)) translateY(-4px); }
 .item:active .item__stand { transform: rotate(var(--tilt)) translateY(1px) scale(.96); }
 .item__img { width: 80px; height: 80px; object-fit: contain; display: block; }
-.item__img--beach { width: 88px; height: 58px; border: 4px solid #f6ecd4; border-radius: 2px; box-shadow: 0 3px 5px rgba(0,0,0,.4); transform: rotate(-3deg); }
+.item__img--beach { width: 96px; height: 58px; object-fit: cover; border: 4px solid #f6ecd4; border-radius: 2px; box-shadow: 0 3px 5px rgba(0,0,0,.4); transform: rotate(-3deg); }
 .item__img--tool { width: 60px; height: 60px; color: var(--bone); }
 .item__name { font-family: var(--f-hand); font-size: 16px; line-height: 1.05; text-shadow: 0 1px 2px rgba(0,0,0,.6); min-height: 2.1em; display: flex; align-items: center; padding: 0 2px; }
 .item__string { width: 2px; height: 10px; background: var(--rope); margin-bottom: -2px; }

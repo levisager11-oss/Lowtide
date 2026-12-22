@@ -60,6 +60,13 @@ export class CameraRig {
   titleRadius = 2.5;
   private shakeAmt = 0;
   private shakeT = 0;
+  /** A thud under the camera (a mold pressed down): a small dip on a spring. */
+  private dip = 0;
+  private dipV = 0;
+  /** 1 as the camera leaves the title, then down to 0: it sets off gently instead of with a jerk. */
+  private glide = 0;
+  /** No shaking, no dips, for players who asked their device for less motion. */
+  private readonly calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   private focusY = 0;
   private titleT = 0;
   private titleScan = -1;
@@ -76,6 +83,7 @@ export class CameraRig {
     if (this.mode === "title" && m !== "title") {
       this.tPitch = PLAY_PITCH; this.tDist = PLAY_DIST; this.tFocus.set(0, 0, PLAY_FOCUS_Z);
       this.tYaw = Math.round(this.yaw / (Math.PI * 2)) * Math.PI * 2;
+      this.glide = 1;
     }
     // The very first title starts in place instead of flying in from the play view.
     if (m !== "title") this.snapNext = false;
@@ -85,12 +93,16 @@ export class CameraRig {
   }
   /** Jump to where the camera is heading (no easing) on the next update. */
   snap(): void { this.snapNext = true; }
-  shake(a: number): void { this.shakeAmt = Math.max(this.shakeAmt, clamp(a, 0, 1)); }
+  shake(a: number): void { if (!this.calm) this.shakeAmt = Math.max(this.shakeAmt, clamp(a, 0, 1)); }
+  /** A soft thud, 0..1. */
+  thud(a: number): void { if (!this.calm) this.dipV = Math.max(this.dipV, clamp(a, 0, 1) * 3.2); }
   orbit(dYaw: number, dPitch: number): void {
+    this.glide = 0;
     this.tYaw += dYaw;
     this.tPitch = clamp(this.tPitch + dPitch, PITCH_MIN, PITCH_MAX);
   }
   zoom(factor: number, toward?: THREE.Vector3 | null): void {
+    this.glide = 0;
     const before = this.tDist;
     this.tDist = clamp(this.tDist * factor, DIST_MIN, DIST_MAX);
     if (toward && this.tDist < before) {
@@ -102,6 +114,7 @@ export class CameraRig {
   }
   /** Move the focus (metres): `right` to the screen's right, `fwd` away from the camera. */
   pan(right: number, fwd: number): void {
+    this.glide = 0;
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     // The camera looks along (-sin yaw, cos yaw); its right is (-cos yaw, -sin yaw).
     this.tFocus.x += -c * right - s * fwd;
@@ -237,7 +250,9 @@ export class CameraRig {
       this.tFocus.set(this.titleC.x, 0, this.titleC.z);
       this.clampFocus();
     }
-    let k = 1 - Math.exp(-dt * (this.mode === "title" ? 1.2 : 7.5));
+    // Out of the title the camera swoops: slow to set off, then as quick as ever.
+    this.glide = Math.max(0, this.glide - dt / 1.1);
+    let k = 1 - Math.exp(-dt * (this.mode === "title" ? 1.2 : 7.5 * (1 - 0.85 * this.glide * this.glide * (3 - 2 * this.glide))));
     if (this.snapNext && this.mode === "title" && this.titleScan >= 0) { k = 1; this.snapNext = false; }
     this.yaw += (this.tYaw - this.yaw) * k;
     this.pitch += (this.tPitch - this.pitch) * k;
@@ -291,9 +306,18 @@ export class CameraRig {
     try { floor = Math.max(sim.groundAt(pos.x, pos.z), sim.sea.level) + 0.35; } catch { /* */ }
     if (pos.y < floor) pos.y = floor;
     cam.lookAt(this.focus);
+    if (this.dip !== 0 || this.dipV !== 0) {
+      // Small steps, so the spring is as soft on a slow device as on a fast one.
+      for (let left = Math.min(dt, 0.1); left > 0; left -= 0.008) {
+        const h = Math.min(left, 0.008);
+        this.dipV += (-this.dip * 420 - this.dipV * 24) * h; this.dip += this.dipV * h;
+      }
+      if (Math.abs(this.dip) + Math.abs(this.dipV) < 1e-4) this.dip = this.dipV = 0;
+      cam.position.y -= this.dip * Math.min(1.5, d / 8);
+    }
     if (this.shakeAmt > 0.001) {
       this.shakeT += dt;
-      const a = this.shakeAmt * this.shakeAmt * 0.05 * Math.min(1.5, d / 8);
+      const a = this.shakeAmt * this.shakeAmt * 0.16 * Math.min(1.5, d / 8);
       cam.position.x += Math.sin(this.shakeT * 53) * a;
       cam.position.y += Math.sin(this.shakeT * 61 + 1) * a;
       cam.position.z += Math.sin(this.shakeT * 47 + 2) * a;

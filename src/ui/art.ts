@@ -1,73 +1,18 @@
-// Little paintings for the interface: each beach as a postcard picture, the crab's shells,
+// Little pictures for the interface: a photo of each beach for its postcard, the crab's shells,
 // the bucket upgrades, a crab doodle in chalk.
 import type { BeachId, CrabShellId } from "../core/catalog";
-import { svg } from "./dom";
+import { h, svg } from "./dom";
 
-const BEACH: Record<BeachId, { sky: [string, string, string]; sea: [string, string]; sand: [string, string]; sun: string; extra: string }> = {
-  dunes: {
-    sky: ["#6fb2c9", "#f4d6a6", "#f7b27a"], sea: ["#2f7f8c", "#5fb3b0"], sand: ["#e9c891", "#c9995e"], sun: "#fff0c0",
-    extra: `<path d="M0 78 Q30 64 60 74 T120 70 L120 100 L0 100Z" fill="#e2b676" opacity=".7"/><path d="M14 72 l3 -8 M20 71 l1 -7 M96 70 l2 -8" stroke="#8b7a3a" stroke-width="1.2"/>`,
-  },
-  lagoon: {
-    sky: ["#3ea7d3", "#a6dff0", "#e9f7f3"], sea: ["#12a0ad", "#7fe0d8"], sand: ["#fbf3e2", "#e8dcc0"], sun: "#ffffff",
-    extra: `<path d="M98 82 C100 66 99 56 95 46" stroke="#6b4a2b" stroke-width="2.4" fill="none"/>
-      <path d="M95 46 C88 40 80 42 76 47 M95 46 C99 38 108 38 112 43 M95 46 C90 36 92 30 97 27 M95 46 C104 44 110 50 111 56 M95 46 C86 48 84 54 85 59" stroke="#2f7a3a" stroke-width="3" fill="none" stroke-linecap="round"/>`,
-  },
-  nordic: {
-    sky: ["#7d8a92", "#aab4b8", "#cfd3d1"], sea: ["#2b4652", "#56707a"], sand: ["#8e8577", "#655d52"], sun: "#e9eeee",
-    extra: `<ellipse cx="22" cy="84" rx="9" ry="5" fill="#5b5650"/><ellipse cx="34" cy="87" rx="5" ry="3" fill="#6f6962"/><ellipse cx="96" cy="86" rx="7" ry="4" fill="#4f4a45"/>
-      <path d="M0 20 l20 3 M30 14 l26 2 M70 24 l30 -2" stroke="#e9eeee" stroke-width="1" opacity=".6"/>`,
-  },
-  moonlit: {
-    sky: ["#0c1530", "#1d2d55", "#34497a"], sea: ["#0f2c45", "#2b7a95"], sand: ["#8a8ca0", "#565a70"], sun: "#eef2ff",
-    extra: `<g fill="#fff"><circle cx="12" cy="10" r=".8"/><circle cx="30" cy="22" r=".6"/><circle cx="54" cy="8" r=".9"/><circle cx="70" cy="18" r=".6"/><circle cx="104" cy="12" r=".7"/><circle cx="44" cy="30" r=".5"/></g>
-      <path d="M8 66 q10 -3 20 0 M52 63 q12 -3 24 0" stroke="#7ff3ea" stroke-width="1.4" fill="none" opacity=".8"/>
-      <g><path d="M24 86 l0 -12" stroke="#3a2a1a" stroke-width="1.4"/><rect x="21" y="70" width="6" height="7" rx="1" fill="#f6c445"/><circle cx="24" cy="73.5" r="7" fill="#f6c445" opacity=".25"/></g>`,
-  },
-  volcanic: {
-    sky: ["#3a2433", "#b2483a", "#f08a4b"], sea: ["#1f2d34", "#3b5660"], sand: ["#2f2a28", "#151312"], sun: "#ffd08a",
-    extra: `<path d="M70 52 L86 30 L92 33 L104 52 Z" fill="#2a1e1e"/><path d="M84 31 q-4 -8 2 -14 q6 -6 2 -12" stroke="#d9cfc5" stroke-width="3" fill="none" opacity=".45" stroke-linecap="round"/>
-      <g fill="#fff" opacity=".7"><circle cx="20" cy="88" r=".7"/><circle cx="40" cy="80" r=".6"/><circle cx="66" cy="92" r=".7"/><circle cx="90" cy="84" r=".6"/></g>`,
-  },
-  coral: {
-    sky: ["#4aa6d8", "#bfe4f0", "#f6dbe0"], sea: ["#10a8b2", "#86e6dc"], sand: ["#f8d8d0", "#e8b0a8"], sun: "#fff6f0",
-    extra: `<path d="M16 86 c0 -6 -4 -8 -3 -12 M16 86 c1 -5 4 -6 4 -10 M16 86 c-2 -3 -6 -3 -7 -6" stroke="#ff7a9a" stroke-width="2" fill="none" stroke-linecap="round"/>
-      <path d="M100 84 l4 -6 l4 6 z" fill="#fff4ec" stroke="#e8a0a0" stroke-width=".8"/><circle cx="60" cy="90" r="2" fill="#ff9ab0"/><circle cx="74" cy="80" r="1.4" fill="#fff"/>
-      <path d="M104 80 C106 64 105 55 101 46" stroke="#6b4a2b" stroke-width="2.2" fill="none"/>
-      <path d="M101 46 C94 40 86 42 82 47 M101 46 C105 38 114 38 118 43 M101 46 C97 37 99 31 104 28" stroke="#2f7a3a" stroke-width="3" fill="none" stroke-linecap="round"/>`,
-  },
-  delta: {
-    sky: ["#3f8ed0", "#e8d8b4", "#f4c890"], sea: ["#2a8a8a", "#6cc0b0"], sand: ["#e09a66", "#b8643c"], sun: "#fff2d0",
-    extra: `<path d="M0 50 L10 40 L24 40 L30 50 Z M86 50 L92 36 L110 36 L116 50 Z" fill="#c0603a"/><path d="M10 40 L24 40 M92 36 L110 36" stroke="#e8a070" stroke-width="1.4"/>
-      <path d="M0 74 C24 72 34 80 46 86 C56 92 60 96 62 100 L50 100 C46 94 40 90 30 86 C20 82 10 80 0 80 Z" fill="#4ab0b0"/>
-      <path d="M8 76 C24 76 34 82 44 88" stroke="#d8f6f0" stroke-width=".8" fill="none" opacity=".8"/>
-      <path d="M96 82 C97 70 96 62 93 54" stroke="#6b4a2b" stroke-width="2.2" fill="none"/><path d="M93 54 C87 49 80 51 77 55 M93 54 C97 47 105 47 108 51 M93 54 C89 46 91 41 95 38" stroke="#5a7a2a" stroke-width="3" fill="none" stroke-linecap="round"/>`,
-  },
+/** The mean colour of each picture, shown until it is in. */
+const TONE: Record<BeachId, string> = {
+  dunes: "#8fa3a0", lagoon: "#7fae9a", nordic: "#8a8478", moonlit: "#4f5a80", volcanic: "#6a4650", coral: "#a98f9a", delta: "#b07c50",
 };
 
-/** A painted picture of a beach (for postcards, the shop shelf, the daily sign). */
-export function beachArt(id: BeachId, cls = ""): SVGSVGElement {
-  const b = BEACH[id];
-  const sunY = id === "moonlit" ? 20 : id === "volcanic" ? 46 : 40;
-  const sunR = id === "moonlit" ? 7 : 9;
-  return svg(`<svg class="beach-art ${cls}" viewBox="0 0 120 100" preserveAspectRatio="xMidYMid slice">
-    <defs>
-      <linearGradient id="sky-${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${b.sky[0]}"/><stop offset=".65" stop-color="${b.sky[1]}"/><stop offset="1" stop-color="${b.sky[2]}"/></linearGradient>
-      <linearGradient id="sea-${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${b.sea[0]}"/><stop offset="1" stop-color="${b.sea[1]}"/></linearGradient>
-      <linearGradient id="sand-${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${b.sand[1]}"/><stop offset=".25" stop-color="${b.sand[0]}"/><stop offset="1" stop-color="${b.sand[0]}"/></linearGradient>
-      <radialGradient id="glow-${id}"><stop offset="0" stop-color="${b.sun}" stop-opacity=".9"/><stop offset="1" stop-color="${b.sun}" stop-opacity="0"/></radialGradient>
-    </defs>
-    <rect width="120" height="56" fill="url(#sky-${id})"/>
-    <circle cx="82" cy="${sunY}" r="30" fill="url(#glow-${id})"/>
-    <circle cx="82" cy="${sunY}" r="${sunR}" fill="${b.sun}"/>
-    ${id === "moonlit" ? `<circle cx="85" cy="${sunY - 2}" r="${sunR}" fill="${b.sky[0]}" opacity=".85"/>` : ""}
-    <rect y="52" width="120" height="16" fill="url(#sea-${id})"/>
-    <path d="M0 57 q8 -2 16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0" stroke="#fff" stroke-width=".7" fill="none" opacity=".5"/>
-    <path d="M0 63 q10 -2 20 0 t20 0 t20 0 t20 0 t20 0 t20 0" stroke="#fff" stroke-width=".8" fill="none" opacity=".45"/>
-    <path d="M0 66 Q30 62 60 66 T120 65 L120 100 L0 100 Z" fill="url(#sand-${id})"/>
-    <path d="M0 66 Q30 62 60 66 T120 65" stroke="#fff" stroke-width="1.4" fill="none" opacity=".75"/>
-    ${b.extra}
-  </svg>`);
+/** A photo of a beach (for postcards and the shop shelf): cards/<beach>.jpg, 16:9. */
+export function beachArt(id: BeachId, cls = ""): HTMLImageElement {
+  return h("img.beach-art" + (cls ? "." + cls.split(" ").join(".") : ""), {
+    src: `cards/${id}.jpg`, alt: "", width: 720, height: 405, decoding: "async", draggable: "false", style: { background: TONE[id] },
+  }) as HTMLImageElement;
 }
 
 /** The shells the crab can wear. */
