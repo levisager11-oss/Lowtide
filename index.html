@@ -31,14 +31,14 @@
           radial-gradient(ellipse 30px 8px at 74% 7%, #9a7350 0 55%, transparent 60%),
           radial-gradient(ellipse 9px 18px at 2% 52%, #9a7350 0 55%, transparent 60%),
           radial-gradient(ellipse 8px 14px at 98.5% 36%, #9a7350 0 55%, transparent 60%),
-          linear-gradient(180deg, rgba(255, 255, 255, .08), rgba(0, 0, 0, .1)), #c8442f;
-        box-shadow: inset 0 0 0 7px transparent, inset 0 0 0 10px #f4ede0; }
-      .splash__sun { position: absolute; z-index: 1; right: 9%; bottom: 3%; height: 38%; aspect-ratio: 1; border-radius: 50%;
-        background: #f6c445; opacity: .92; box-shadow: 0 0 0 3px #c9972a; }
+          linear-gradient(180deg, #ff9d3c 0%, #ff6b3a 34%, #ee3f4c 70%, #c92f66 100%);
+        box-shadow: inset 0 0 0 3px rgba(255, 240, 205, .85); }
+      .splash__sun { position: absolute; z-index: 1; left: 50%; bottom: -12%; height: 86%; aspect-ratio: 1; border-radius: 50%; transform: translateX(-50%);
+        background: radial-gradient(circle, #ffd65c 0 58%, #ffb43a 60% 100%); opacity: .8; box-shadow: 0 0 0 9px rgba(255, 196, 80, .32), 0 0 0 22px rgba(255, 196, 80, .18); }
       .splash__sea { position: absolute; z-index: 2; left: 6px; right: 6px; bottom: 6px; height: 26%; overflow: hidden; border-radius: 0 0 6px 8px; }
       .splash__sea i { position: absolute; left: 0; top: 0; width: calc(100% + 46px); height: 100%; animation: splash-wave 2.2s linear infinite;
         background: radial-gradient(circle at 50% 120%, #8fcfc0 0 58%, transparent 60%) 0 0 / 46px 100%, linear-gradient(transparent 55%, #1f5d66 55%); }
-      .splash__word { position: absolute; z-index: 3; left: 9%; top: 9%; width: 82%; fill: #f4ede0; overflow: visible; }
+      .splash__word { position: absolute; z-index: 3; left: 9%; top: 9%; width: 82%; fill: #fff8e8; overflow: visible; filter: drop-shadow(0 3px 0 #8c1a34); }
       .splash__nail { position: absolute; z-index: 4; width: 9px; height: 9px; border-radius: 50%;
         background: radial-gradient(circle at 35% 30%, #fff1b8 0 18%, #d1a948 45%, #6b4a14 100%); box-shadow: 0 1px 1px rgba(0, 0, 0, .5); }
       #splash.is-stuck .splash__sea i, #splash.is-stuck .splash__hang { animation: none; }

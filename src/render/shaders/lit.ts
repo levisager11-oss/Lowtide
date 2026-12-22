@@ -245,6 +245,22 @@ void main() {
   vec3 N0 = normalize(vN);
   vec3 off = sceneryShade(vColor * 0.55, gl_FrontFacing ? N0 : -N0, V, vWorld, 1.0, 0.3);
   vec3 col = mix(off, vColor * uEmissive * fl, smoothstep(0.0, 0.2, uEmissive));
+  if (vKind > 16.5) {
+    // A window: a dim room behind the glass (a shelf, a lamp, curtains), the sky in it by day,
+    // warm lamplight by night.
+    vec2 r = vSurf + (V.xz * 0.05 + vec2(0.0, V.y * 0.05)) * (vSurf - 0.5);
+    float cur = smoothstep(0.26, 0.2, abs(abs(r.x - 0.5) - 0.5) + 0.03 * sin(r.y * 7.0)) * (0.72 + 0.28 * sin(r.x * 95.0 + sin(r.y * 6.0) * 0.6));
+    float shelf = step(abs(r.y - 0.4), 0.012) * step(0.3, r.x);
+    float cell = floor(r.x * 17.0), jar = step(0.412, r.y) * step(r.y, 0.45 + 0.13 * hash12(vec2(cell, 3.0))) * step(0.2, hash12(vec2(cell, 7.0))) * step(abs(fract(r.x * 17.0) - 0.5), 0.36) * step(0.3, r.x);
+    float lamp = exp(-dot((r - vec2(0.42, 0.72)) * vec2(1.6, 1.3), (r - vec2(0.42, 0.72)) * vec2(1.6, 1.3)) * 5.0);
+    vec3 room = mix(vec3(0.62, 0.4, 0.22), vec3(0.3, 0.17, 0.1), smoothstep(0.75, 0.1, r.y)) * (1.0 - 0.6 * max(shelf, jar));
+    room = mix(room, vec3(0.95, 0.72, 0.5), cur);
+    vec3 Ng = gl_FrontFacing ? N0 : -N0, R = reflect(-V, Ng);
+    float F = 0.06 + 0.94 * pow(1.0 - max(dot(Ng, V), 0.0), 5.0);
+    vec3 dayCol = room * (uAmbient * 0.3 + uSunColor * 0.03) + skyBase(vec3(R.x, abs(R.y) + 0.12, R.z)) * (F + 0.16);
+    vec3 night = room * vec3(1.0, 0.66, 0.34) * (0.35 + 1.5 * lamp) * min(uEmissive, 5.0) * 0.36 * (0.94 + 0.06 * fl);
+    col = mix(dayCol, night, smoothstep(0.0, 1.8, uEmissive));
+  }
   gl_FragColor = vec4(applyFog(col, vWorld), 1.0);
 #else
   vec3 N = normalize(vN);
@@ -563,7 +579,7 @@ void main() {
     float w = abs(aMat.x);
     if (v < 8.5) {
       float row = sin(t * 1.5 + ph);
-      p = mix(p, rotZ(aMat.x * (0.02 + row * 0.42)) * p, step(0.01, w));
+      p = mix(p, rotZ(aMat.x * (-0.3 + row * 0.26)) * p, step(0.01, w));
       p.z += w * cos(t * 1.5 + ph) * 0.09 * iShape.x;
     } else p.y += sin(t * 1.7 + ph - w * 1.4) * w * w * 0.3 * iShape.x;
     c.y = max(iPos.y + 0.15, uSeaLevel - (v < 8.5 ? 0.36 : 0.46) + 0.12 * sin(t * 0.23 + ph));

@@ -29,7 +29,7 @@ export type Mat4 = [number, number, number, number];
  *   STRAW  a layer of thatch (y: across in m; z: 0 its top .. 1 its ragged lower edge, cut out)
  *   BLOOM  as PETAL, its rim cut round and ruffled out of a wider strip
  */
-export const SURF = { PLAIN: 0, LEAF: 1, ROCK: 2, WOOD: 3, CORAL: 4, GLOSS: 5, PETAL: 6, FUR: 7, TUFT: 8, LACE: 9, MONSTERA: 10, GOAT: 11, ROUND: 12, OVAL: 13, BLOOM: 14, FROND: 15, STRAW: 16 } as const;
+export const SURF = { PLAIN: 0, LEAF: 1, ROCK: 2, WOOD: 3, CORAL: 4, GLOSS: 5, PETAL: 6, FUR: 7, TUFT: 8, LACE: 9, MONSTERA: 10, GOAT: 11, ROUND: 12, OVAL: 13, BLOOM: 14, FROND: 15, STRAW: 16, GLASS: 17 } as const;
 export type Surf = [number, number, number];
 
 const tmpC = new THREE.Color();

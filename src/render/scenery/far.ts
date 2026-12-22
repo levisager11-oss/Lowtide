@@ -112,14 +112,14 @@ export function farTrees(g: Geo, spots: THREE.Vector3[], p: FarPaint, size: numb
       return;
     }
     {
-      g.add(new THREE.CylinderGeometry(k * 0.03, k * 0.04, k, 4, 1, true), { m: M(s.x, s.y + k * 0.5, s.z, 0.1, 0, 0.12), color: C(0x8a6a4a), mat: [0, 0, 0, 1] });
+      g.add(new THREE.CylinderGeometry(k * 0.022, k * 0.035, k * 0.62, 4, 1, true), { m: M(s.x, s.y + k * 0.3, s.z, 0.1, 0, 0.12), color: C(0x8a6a4a), mat: [0, 0, 0, 1] });
       // a crown of drooping fronds: six long leaves, each a pair of triangles bent at the middle
-      const tx = s.x + k * 0.1, ty = s.y + k, tz = s.z + k * 0.06;
+      const tx = s.x + k * 0.07, ty = s.y + k * 0.6, tz = s.z + k * 0.04;
       const pts: number[] = [], cols: RGB[] = [];
       for (let f = 0; f < 6; f++) {
-        const a = f / 6 * Math.PI * 2 + i * 1.7, dx = Math.cos(a), dz = Math.sin(a), wx = -dz * k * 0.07, wz = dx * k * 0.07;
+        const a = f / 6 * Math.PI * 2 + i * 1.7, dx = Math.cos(a), dz = Math.sin(a), wx = -dz * k * 0.13, wz = dx * k * 0.13;
         const mx = tx + dx * k * 0.22, my = ty + k * 0.05, mz = tz + dz * k * 0.22;
-        const ex = tx + dx * k * 0.42, ey = ty - k * 0.12, ez = tz + dz * k * 0.42;
+        const ex = tx + dx * k * 0.5, ey = ty - k * 0.2, ez = tz + dz * k * 0.5;
         pts.push(tx, ty, tz, mx - wx, my, mz - wz, mx + wx, my, mz + wz, mx - wx, my, mz - wz, ex, ey, ez, mx + wx, my, mz + wz);
         cols.push(mul(p.trees, 0.7), p.trees, p.trees, p.trees, mix(p.trees, [0.9, 1, 0.5], 0.15), p.trees);
       }

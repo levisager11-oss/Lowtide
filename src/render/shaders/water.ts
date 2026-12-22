@@ -44,7 +44,7 @@ float wavelets(vec2 p, float depth) {
 }
 float waveletFoam(vec2 p, float depth) {
   float w = wavelets(p, depth);
-  return w <= 0.01 ? 0.0 : max(w * w * 0.8, foamWeb(p * (2.4 / TOY) + 0.1, w * 0.9)) * 0.7;
+  return w <= 0.01 ? 0.0 : (w * w * 0.55 + w * 0.6 * foamWeb(p * (1.5 / TOY) + 0.1, 0.55 + 0.4 * w)) * 0.8;
 }
 
 // The colour light picks up in water of a depth (as on the sand under it, see sand.ts).

@@ -11,10 +11,11 @@ import { DRESSINGS, type Dressing, type PlantKind, type SeaKind, type Species } 
 import * as P from "./plants";
 import { banana, birch, bush, palm, pine } from "./trees";
 import { basalt, boulder } from "./rocks";
-import { boardwalk, driftwood, groynes, jetty, lamp, lobsterPots, perch, ropeFence, rowingBoat, signpost } from "./wood";
+import { setWoodDetail, boardwalk, driftwood, groynes, jetty, lamp, lobsterPots, perch, ropeFence, rowingBoat, signpost } from "./wood";
 import { duneRidge, farTrees, headland, islet, lighthouse, seaStack, thicket, volcano } from "./far";
 import { LOOKS } from "../looks";
 import { LIFE } from "./life";
+import { beachBall, coconut, deckChair, parasol, towel } from "./camp";
 
 export interface KitOut { name: string; base: THREE.BufferGeometry; inst: Instances; sea: boolean; }
 export interface LampOut { at: THREE.Vector3; color: THREE.Color; radius: number; phase: number; }
@@ -47,6 +48,13 @@ const distSeg = (x: number, z: number, s: Seg): number => {
   return Math.hypot(x - (s.a.x + ab.x * t), z - (s.a.y + ab.y * t));
 };
 
+/** The colours of the parasol and the chairs: canopy, its other stripe, the second chair. */
+const CREAM = C(0xf8f0e0);
+const CAMP: Record<BeachId, [RGB, RGB, RGB]> = {
+  dunes: [C(0xf05a3c), CREAM, C(0x1fa0a8)], lagoon: [C(0x18a8b0), CREAM, C(0xffa02a)], nordic: [C(0x2a5a86), CREAM, C(0xc8442f)],
+  moonlit: [C(0x4a5ac8), CREAM, C(0xf6c445)], volcanic: [C(0xffb02a), CREAM, C(0xd8402a)], coral: [C(0xf2608a), CREAM, C(0x28b0a8)], delta: [C(0xf6b030), CREAM, C(0x1f7a8a)],
+};
+
 /** The animals of each beach (tints; reef fish wear black bands over theirs). */
 const F = LIFE.reeffish, S = LIFE.fish;
 const FLAMINGO = C(0xff8a9a), EGRET = C(0xf4f4f0), HERON = C(0x9aa8b8);
@@ -61,6 +69,7 @@ const WILD: Record<BeachId, { fish: [number, RGB[]][]; wader: RGB | null; turtle
 };
 
 export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
+  setWoodDetail(q);
   const D: Dressing = DRESSINGS[beach];
   const r = rng(D.seed);
   const G = (x: number, z: number) => beachProfile(beach, x, z);
@@ -181,6 +190,20 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   grow([near], dwAt, 1.6, () => driftwood(near, dwAt, 0.5, 1.8, r));
   holes.push({ x: dwx, z: dwz, r: 1.5 });
   blob(dwx, dwz, 1.45, 0.4, 0.35);
+
+  // ---- Somebody's place on the beach, left of the plot: parasol, deck chairs, towel, ball.
+  {
+    const [a, b, c] = CAMP[beach], px = -HALF - 6.4, pz = -1.7, s = 1.45;
+    const on = (x: number, z: number, y = 0) => V3(x, G(x, z) + y, z);
+    parasol(near, on(px, pz), s, 0.7, a, b, q);
+    deckChair(near, on(px + 1.15, pz + 1.05), s, 0.35, b, a, q);
+    deckChair(near, on(px - 0.75, pz + 1.45), s, 0.02, c, b, q);
+    towel(near, px + 0.2, pz + 3.9, s, 0.55, G, a, b, q);
+    beachBall(near, on(px - 1.9, pz + 3.0), 0.3, [a, c, C(0xf6c445)], q);
+    coconut(near, on(px + 0.35, pz + 0.75, -0.01), s * 1.25, q);
+    holes.push({ x: px + 0.2, z: pz + 1.3, r: 2.5 }, { x: px + 0.4, z: pz + 3.8, r: 1.7 }, { x: px - 1.9, z: pz + 3.0, r: 0.5 });
+    blob(px + 0.2, pz + 0.6, 1.9, 0.5); blob(px - 1.9, pz + 3.0, 0.4, 0.5);
+  }
 
   // ---- Groynes or a jetty into the sea on the +x side; a perch on the other.
   const gullSpots: THREE.Vector3[] = [];

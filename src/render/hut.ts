@@ -159,13 +159,13 @@ export function createHut(u: Shared, mats: SceneryMaterials): Hut {
   // right side: cream with a round porthole window
   boards(CD, upH, CW / 2, uy, cz, Math.PI / 2, CREAM);
   g.add(new THREE.TorusGeometry(0.15, 0.035, 8, q ? 28 : 16), { surf: [SURF.GLOSS, 1, 1], m: M(CW / 2 + 0.03, uy, cz, 0, Math.PI / 2, 0), color: MINT, mat: [0, 0, 0, 1] });
-  glow.add(new THREE.CircleGeometry(0.15, 24), { m: M(CW / 2 + 0.025, uy, cz, 0, Math.PI / 2, 0), color: [1, 0.72, 0.38], mat: [0, 0, 0, 1] });
+  glow.add(new THREE.CircleGeometry(0.15, 24), { m: M(CW / 2 + 0.025, uy, cz, 0, Math.PI / 2, 0), color: [1, 0.72, 0.38], mat: [0, 0, 0, 1], surf: [SURF.GLASS, 0.5, 0.5] });
   // front: two cream panels beside the window, header above
   boards(0.32, upH, -CW / 2 + 0.16, uy, cz + CD / 2, 0, CREAM);
   boards(0.32, upH, CW / 2 - 0.16, uy, cz + CD / 2, 0, CREAM);
   box(CW - 0.64, 0.14, 0.04, CREAM, 0, y0 + CH - 0.07, cz + CD / 2);
   // the window: glowing inside at night (a back panel), mullions and a mint frame
-  glow.add(new THREE.PlaneGeometry(CW - 0.66, upH - 0.16), { m: M(0, uy - 0.05, cz + CD / 2 - 0.25), color: [1, 0.7, 0.36], mat: [0, 0, 0, 1] });
+  glow.add(new THREE.PlaneGeometry(CW - 0.66, upH - 0.16), { m: M(0, uy - 0.05, cz + CD / 2 - 0.25), color: [1, 0.7, 0.36], mat: [0, 0, 0, 1], surf: [SURF.GLASS, 1, 1] });
   box(CW - 0.6, 0.06, 0.18, MINT, 0, y0 + lowH + 0.03, cz + CD / 2 + 0.03);
   for (const s of [-1, 0, 1]) box(0.05, upH - 0.12, 0.06, MINT, s * (CW / 2 - 0.33), uy - 0.05, cz + CD / 2 + 0.01);
   box(CW - 0.6, 0.05, 0.06, MINT, 0, y0 + CH - 0.15, cz + CD / 2 + 0.01);
