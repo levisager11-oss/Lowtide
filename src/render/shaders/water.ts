@@ -29,17 +29,20 @@ float ggxW(vec3 N, vec3 V, vec3 L, float rough) {
 // water, wander in and break up on the sand (a picture only; the sim's own waves are drawn by its
 // foam). By depth and place alone, so the plot's water and the sea beside it carry the same line.
 float wavelets(vec2 p, float depth) {
-  float n = texture(uDetailTex, p * (0.028 / TOY)).r - 0.5;
+  vec2 px = dFdx(p), py = dFdy(p);
+  // (Only over a hand's depth of water, and not where they are too far off to see.)
+  float foot = max(length(px), length(py));
+  if (depth <= 0.01 * TOY || depth >= 0.24 * TOY || foot >= 0.3) return 0.0;
+  float n = textureLod(uDetailTex, p * (0.028 / TOY), 0.0).r - 0.5;
   float d = depth / (0.16 * TOY) + n * 1.6;
   float ph = d + uTime * 0.11, c = floor(ph), f = fract(ph);
   // how far behind its line, in metres: on a flat bed the lines stay as narrow as on a steep one
-  vec2 px = dFdx(p), py = dFdy(p);
   float det = px.x * py.y - px.y * py.x;
   vec2 gr = vec2(dFdx(d) * py.y - dFdy(d) * px.y, dFdy(d) * px.x - dFdx(d) * py.x) / (abs(det) > 1e-9 ? det : 1e-9);
-  float w = f / max(length(gr), 0.05), foot = max(length(px), length(py));
+  float w = f / max(length(gr), 0.05);
   float at = (1.0 - f) * (1.0 - smoothstep(0.08, 0.3, foot)), line = smoothstep(0.0, 0.03, w) * exp(-w * 3.2);
   float live = smoothstep(0.01 * TOY, 0.05 * TOY, depth) * (1.0 - smoothstep(0.1 * TOY, 0.24 * TOY, depth));
-  float along = smoothstep(0.42, 0.62, texture(uDetailTex, vec2(p.x * 0.05 + c * 0.37, p.y * 0.05 + c * 0.13) / TOY).r);
+  float along = smoothstep(0.42, 0.62, textureLod(uDetailTex, vec2(p.x * 0.05 + c * 0.37, p.y * 0.05 + c * 0.13) / TOY, 0.0).r);
   return line * live * along * at;
 }
 float waveletFoam(vec2 p, float depth) {
@@ -167,7 +170,12 @@ void main() {
   float wb = abs(ph0 - 0.5) * 2.0;
   vec2 flow = clamp(vel, vec2(-1.5), vec2(1.5)) * 0.55;
   float still = 1.0 - smoothstep(0.1, 0.5, speed);
-  vec2 g = mix(waveSlope(p - flow * ph0, 0.62 / TOY, uTime * 1.3, 0.55), waveSlope(p - flow * ph1 + 2.7, 0.62 / TOY, uTime * 1.3, 0.55), wb) * 1.9;
+#if QUALITY == 0
+  const float FINEST = 0.0;
+#else
+  const float FINEST = 0.55;
+#endif
+  vec2 g = mix(waveSlope(p - flow * ph0, 0.62 / TOY, uTime * 1.3, FINEST), waveSlope(p - flow * ph1 + 2.7, 0.62 / TOY, uTime * 1.3, FINEST), wb) * 1.9;
   float amp = (0.05 + 0.07 * min(speed, 1.2) + 0.012 * still) * smoothstep(0.0, 0.03, depth);
   vec3 N = normalize(normalize(vN) + vec3(-g.x, 0.0, -g.y) * amp);
 
@@ -328,8 +336,18 @@ void main() {
   vec3 N = normalize(vN);
   // (Close by the same ripples as on the plot's water; two larger ones carry on into the distance,
   // where the texture's own smaller copies calm them down.)
-  vec2 g = waveSlope(p, 0.62 / TOY, uTime * 1.3, 0.55) * 0.13 * (1.0 - smoothstep(12.0, 60.0, dist));
+#if QUALITY == 0
+  vec2 g = (texture(uWaveTex, p * (0.55 / TOY) + vec2(0.04, -0.07) * uTime).rg - 0.5) * 0.17 * (1.0 - smoothstep(12.0, 60.0, dist));
+  g += (texture(uWaveTex, (p + 5.1) * 0.08 + vec2(0.016, -0.03) * uTime).rg - 0.5) * 0.36 + (texture(uWaveTex, p.yx * 0.019 + vec2(0.006, -0.011) * uTime).gr - 0.5) * 0.3 * smoothstep(8.0, 40.0, dist);
+#else
+  #if QUALITY == 1
+  const float FINEST = 0.0;
+  #else
+  const float FINEST = 0.55;
+  #endif
+  vec2 g = waveSlope(p, 0.62 / TOY, uTime * 1.3, FINEST) * 0.13 * (1.0 - smoothstep(12.0, 60.0, dist));
   g += waveSlope(p + 5.1, 0.095, uTime * 0.55, 0.0) * 0.3 + waveSlope(p.yx * 1.0 + 9.7, 0.021, uTime * 0.2, 0.0) * 0.26 * smoothstep(8.0, 40.0, dist);
+#endif
   float chop = 0.6 + uSwell * 2.0;
   // Beside the plot the sea takes on the look of the plot's own water (calmer, clearer, no clouds
   // mirrored in it), so at high water the plot's outline does not show as a line in the sea.
@@ -371,7 +389,8 @@ void main() {
   // The lagoon behind the reef: pale banks of sand showing through, dark gardens of weed and coral
   // between them, out to where the bottom falls away.
   float lagoon = smoothstep(7.0, 20.0, offShore) * (1.0 - smoothstep(45.0, 120.0, offShore));
-  float bk = texture(uDetailTex, p * vec2(0.0075, 0.0125) + 0.17).r * 0.7 + texture(uDetailTex, p * vec2(0.021, 0.034) + 0.6).r * 0.3;
+  float bk = 0.4;
+  if (lagoon > 0.0) bk = textureLod(uDetailTex, p * vec2(0.0075, 0.0125) + 0.17, 0.0).r * 0.7 + textureLod(uDetailTex, p * vec2(0.021, 0.034) + 0.6, 0.0).r * 0.3;
   vec3 bodyCol = mix(near, uSeaFar, smoothstep(10.0, 110.0, offShore));
   bodyCol = mix(bodyCol, mix(uWaterScatter, uWaterMid, 0.6) * 1.12, smoothstep(0.5, 0.72, bk) * 0.75 * lagoon);
   bodyCol *= 1.0 - 0.42 * smoothstep(0.46, 0.3, bk) * lagoon;
@@ -397,7 +416,8 @@ void main() {
   float foam = clamp(vFoam, 0.0, 1.0);
   float shore = (1.0 - smoothstep(0.004, 0.03, depth)) * 0.6;
   vec2 fq = p * (1.15 / TOY) + vec2(0.0, uTime * 0.03);
-  float fm = max(foamWeb(fq, foam), shore * mix(0.4, 1.0, foamWeb(p * (2.1 / TOY) + vec2(uTime * 0.018, -uTime * 0.014), 0.8)));
+  float fm = foamWeb(fq, foam);
+  if (shore > 0.0) fm = max(fm, shore * mix(0.4, 1.0, foamWeb(p * (2.1 / TOY) + vec2(uTime * 0.018, -uTime * 0.014), 0.8)));
   fm = max(fm, waveletFoam(p, depth));
   fm *= 1.0 - smoothstep(30.0, 90.0, dist);
   vec3 foamCol = uFoamColor * (uSunColor * max(dot(N, L), 0.0) * 0.9 + uAmbient * 1.15 + pointLights(vWorld, vec3(0.0, 1.0, 0.0)));

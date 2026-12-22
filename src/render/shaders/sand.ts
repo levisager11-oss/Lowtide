@@ -159,11 +159,13 @@ vec4 sprinkle(vec3 p, float fw, out vec2 dome, out float shadow) {
   dome = vec2(0.0); shadow = 0.0;
   const float CS = 0.075 * TOY;
   vec2 cell = floor(p.xz / CS);
+  // (Most cells are empty even where they lie thickest: those need no look at where that is.)
+  vec3 h = hash33(vec3(cell, 7.0));
+  if (h.x > uPebbles * 0.262) return vec4(0.0);
   float drift = smoothstep(0.56, 0.86, vnoise2(p.xz * (0.42 / TOY) + 3.0));
   float line = exp(-pow((p.y - 0.13 - 0.07 * (vnoise2(p.xz * (0.5 / TOY) + 19.0) - 0.5)) / 0.028, 2.0))
              * smoothstep(0.3, 0.6, vnoise2(p.xz * (1.1 / TOY) + 8.0));
   float dens = uPebbles * (0.012 + 0.05 * drift + 0.2 * line);
-  vec3 h = hash33(vec3(cell, 7.0));
   if (h.x > dens) return vec4(0.0);
   vec3 h2 = hash33(vec3(cell, 19.0)), h3 = hash33(vec3(cell, 31.0));
   bool shell = h2.x < 0.62;
@@ -312,7 +314,16 @@ vec3 shadeSand(Sand s) {
   vec3 gn;
   // (Wrapped round the face as it is drawn, not as it is lit: on an upright face lit softly the
   // grains would smear.)
+#if QUALITY < 2
+  // (One look instead of up to three: from the side it faces most; the grains hide the seam.)
+  vec3 gq = tp * (6.4 / TOY), ga = abs(s.Ng);
+  bool gTop = ga.y > 0.6, gX = ga.x > ga.z;
+  vec4 gr = textureLod(uGrainTex, gTop ? gq.xz : gX ? gq.zy + 0.37 : gq.xy, log2(max(fw * (6.4 / TOY) * (QUALITY == 0 ? 400.0 : 300.0), 1.0)));
+  vec2 gd = gr.gb - 0.5;
+  gn = gTop ? vec3(gd.x, 0.0, gd.y) : gX ? vec3(0.0, gd.yx) : vec3(gd, 0.0);
+#else
   vec4 gr = wrapTex(uGrainTex, tp, s.Ng, 6.4 / TOY, gn);
+#endif
   float fine = 1.0 - smoothstep(0.0025 * TOY, 0.008 * TOY, fw);   // how much single grains show
   float smoothP = mix(1.0, 0.72, s.pack);
 

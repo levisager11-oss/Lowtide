@@ -321,7 +321,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   // edges and on the dunes, thinning to bare sand towards the water.
   // Placed at one density; lower qualities keep a share of every kind (see build() below).
   const qk = 0.85;
-  const keep = [0.4, 0.7, 1][q];
+  const keep = [0.31, 0.55, 1][q];
   const grass = new Instances();
   const species = D.species;
   const flowerInst = species.map(() => new Instances());
@@ -472,7 +472,7 @@ export function dressBeach(beach: BeachId, q: number, cx: DressCtx): Dressed {
   // The dunes behind the beach, with a wood along them.
   const wood: THREE.Vector3[] = [], face: THREE.Vector3[] = [];
   duneRidge(far, G, C(LOOKS[beach].sandDry), D.far, D.seed % 97, wood, q === 0 ? 70 : 120, q === 0 ? 6 : 9, face);
-  farTrees(far, wood.filter((_w, i) => hash2(i, 3, D.seed) < [0.13, 0.4, 0.6][q]), D.far, D.far.treeKind === "palm" ? 8.5 : 7.5, D.seed + 1, q === 2 ? 2 : 1);
+  farTrees(far, wood.filter((_w, i) => hash2(i, 3, D.seed) < [0.13, 0.25, 0.6][q]), D.far, D.far.treeKind === "palm" ? 8.5 : 7.5, D.seed + 1, q === 2 ? 2 : 1);
   // Undergrowth between their feet, down to where the beach begins.
   const under: THREE.Vector3[] = [], us = rng(D.seed + 77);
   for (let i = 0; i < [48, 100, 160][q]; i++) {
@@ -581,8 +581,8 @@ function plantShape(s: Species, g: Geo, r: () => number, q: number): void {
   switch (s.kind) {
     case "cushion": return P.cushion(g, r, leaf, [7, 11, 15][q], q);
     case "spike": return P.spikes(g, r, leaf, 3, q);
-    case "daisy": return P.daisies(g, r, leaf, [4, 5, 7][q], q);
-    case "creeper": return P.creeper(g, r, leaf, [3, 5, 7][q], q);
+    case "daisy": return P.daisies(g, r, leaf, [4, 4, 7][q], q);
+    case "creeper": return P.creeper(g, r, leaf, [3, 4, 7][q], q);
     case "rosette": return P.rosette(g, r, leaf, q);
     case "bromeliad": return P.rosette(g, r, leaf, q, 0.62, true);
     case "shrub": return P.shrub(g, r, leaf, q, "dots", few * 3);

@@ -179,9 +179,18 @@ export function createDetail(gl: THREE.WebGLRenderer, u: Shared): Detail {
   u.uDetailTex.value = detail.texture;
   return {
     setQuality(q) {
+      // Set on the graphics card itself: three.js reads a drawn texture's settings only once, when it
+      // makes it. (Below high: no stretched looks; on low only one of the smaller copies for the waves and foam.)
+      const c = gl.getContext() as WebGL2RenderingContext;
+      const stretch = c.getExtension("EXT_texture_filter_anisotropic");
       for (const t of [grain.texture, wave.texture, detail.texture]) {
-        const a = q === 0 ? 1 : q === 1 ? 2 : 6;
-        if (t.anisotropy !== a) t.anisotropy = a;
+        const own = (gl.properties.get(t) as { __webglTexture?: WebGLTexture }).__webglTexture;
+        if (!own) continue;
+        gl.state.bindTexture(c.TEXTURE_2D, own);
+        const looks = q === 2 ? 6 : 1;
+        if (stretch) c.texParameterf(c.TEXTURE_2D, stretch.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(looks, gl.capabilities.getMaxAnisotropy()));
+        c.texParameteri(c.TEXTURE_2D, c.TEXTURE_MIN_FILTER, q === 0 && t !== grain.texture ? c.LINEAR_MIPMAP_NEAREST : c.LINEAR_MIPMAP_LINEAR);
+        gl.state.unbindTexture();
       }
     },
     dispose() { grain.dispose(); wave.dispose(); detail.dispose(); },
