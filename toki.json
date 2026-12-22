@@ -1,10 +1,16 @@
 {
   "title": "Lowtide",
   "slug": "lowtide",
-  "version": "2.0.3",
-  "update_title": "A tap no longer presses twice",
+  "version": "3.0",
+  "update_title": "Lowtide goes tropical",
   "notes": [
-    "Fixed: on phones, a tap on the beach that picked up a treasure or a bottle, or that ended photo mode, could also press the button that appeared under your finger."
+    "New look for every beach: turquoise water over a colourful reef, pale sand with real grains and ripples, palms, hibiscus and thatched huts.",
+    "More life: shoals of fish, a sea turtle, rays, dolphins, flamingos and parrots, and a beach camp beside your castle.",
+    "Your castles look better too: smoother walls, windows with rooms behind them, and new plants, corals, rocks and pots.",
+    "Bigger, prettier waves, soft foam on the shallows, and new light on every beach.",
+    "You can feel the sand: molds land with a thud, things drop in and settle, and falling towers and big waves shake the picture a little.",
+    "New menus: the modes are surfboards now, challenges are painted boards you can read on every phone, and the beaches have photo postcards.",
+    "Building, tides and points work the same as before, and your castles are all still there."
   ],
   "description": "Build sandcastles with real-feeling sand at low tide, then watch the sea come in. Start with a guided first castle, then scoop, pour, pat and press towers, dig moats, plant your flag and ring the bell: the tide rises higher every time. Seven beaches, from pink coral sand to a clay delta with a river, buried treasure, challenges, the tide of the day, and a gallery to share your castles.",
   "description_de": "Bau Sandburgen aus Sand, der sich echt anfühlt, bei Ebbe, und schau zu, wie das Meer kommt. Fang mit einer geführten ersten Burg an, dann schaufeln, schütten, festklopfen und Türme formen, Gräben ziehen, die Fahne aufstellen und die Glocke läuten: Jede Flut steigt höher. Sieben Strände, von rosa Korallensand bis zum Lehmdelta mit Fluss, vergrabene Schätze, Herausforderungen, die Flut des Tages und eine Galerie für deine Burgen.",
@@ -18,9 +24,9 @@
   "cover_image": "toki/cover.jpg",
   "screenshots": [
     "toki/shot-title.jpg",
-    "toki/shot-first.jpg",
+    "toki/shot-tide.jpg",
     "toki/shot-coral.jpg",
-    "toki/shot-delta.jpg"
+    "toki/shot-night.jpg"
   ],
   "achievements": [
     {
