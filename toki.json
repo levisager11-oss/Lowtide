@@ -1,13 +1,10 @@
 {
   "title": "Lowtide",
   "slug": "lowtide",
-  "version": "2.0.2",
-  "update_title": "Faster and smoother on phones",
+  "version": "2.0.3",
+  "update_title": "A tap no longer presses twice",
   "notes": [
-    "Lowtide opens much faster, and its painted sign shows at once instead of a blank screen while the beach is made.",
-    "Smoother building and tides: less work for your phone every frame.",
-    "Easier on your battery: the title and a quiet beach draw fewer pictures, and 120 Hz phones no longer draw twice as many as they need.",
-    "New in the settings: Battery saver, for long games on a phone. Calmer 30 frames a second and less detail; your castles and the tides stay exactly the same."
+    "Fixed: on phones, a tap on the beach that picked up a treasure or a bottle, or that ended photo mode, could also press the button that appeared under your finger."
   ],
   "description": "Build sandcastles with real-feeling sand at low tide, then watch the sea come in. Start with a guided first castle, then scoop, pour, pat and press towers, dig moats, plant your flag and ring the bell: the tide rises higher every time. Seven beaches, from pink coral sand to a clay delta with a river, buried treasure, challenges, the tide of the day, and a gallery to share your castles.",
   "description_de": "Bau Sandburgen aus Sand, der sich echt anfühlt, bei Ebbe, und schau zu, wie das Meer kommt. Fang mit einer geführten ersten Burg an, dann schaufeln, schütten, festklopfen und Türme formen, Gräben ziehen, die Fahne aufstellen und die Glocke läuten: Jede Flut steigt höher. Sieben Strände, von rosa Korallensand bis zum Lehmdelta mit Fluss, vergrabene Schätze, Herausforderungen, die Flut des Tages und eine Galerie für deine Burgen.",

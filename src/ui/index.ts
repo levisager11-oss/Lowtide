@@ -32,6 +32,7 @@ import { createTideBoards } from "./tideBoards";
 import { createFeedback } from "./feedback";
 import { PANELS } from "./panels";
 import { bindKeys } from "./keys";
+import { tapGuard } from "./tapguard";
 
 export function createUi(root: HTMLElement, deps: { game: Game; bus: Bus; renderer: Renderer }): Ui {
   const { game, bus, renderer } = deps;
@@ -50,6 +51,14 @@ export function createUi(root: HTMLElement, deps: { game: Game; bus: Bus; render
   for (const type of ["pointerdown", "pointermove", "pointerup", "wheel", "touchstart", "touchmove", "contextmenu", "dblclick"]) {
     root.addEventListener(type, (e) => { if (e.target !== root) e.stopPropagation(); }, { passive: true });
   }
+
+  // And the other way round: a tap on the beach that brings up a piece of the hut under the finger as it
+  // lifts (a find's card, or the hut itself when the tap ends photo mode) must not press it with its click.
+  const onHut = (t: EventTarget | null) => t instanceof Node && t !== root && root.contains(t);
+  const guard = tapGuard();
+  window.addEventListener("pointerdown", (e) => guard.down(e.pointerType !== "mouse" && !onHut(e.target)), { capture: true, passive: true });
+  window.addEventListener("pointerup", (e) => guard.up(e.timeStamp), { capture: true, passive: true });
+  window.addEventListener("click", (e) => { if (guard.drop(e.timeStamp, onHut(e.target))) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 
   // ---- Panels: a stack (settings can open over the pause board) ----
   type Open = { name: PanelName; panel: Panel; arg: unknown; returnFocus: Element | null };
